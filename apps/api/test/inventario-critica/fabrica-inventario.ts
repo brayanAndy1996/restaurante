@@ -204,7 +204,9 @@ async function armarEmpresa(ctx: AppCarta, empresa: EscenarioCarta['A']): Promis
     refrescarSesiones: async () => {
       Object.assign(mundo.t, await abrir());
       renovaciones += 1;
-      mundo.salon = new SalonDePrueba(ctx, mundo.t.admin, S1, `Zona${renovaciones}`);
+      // Las mesas se llaman como la inicial de la etiqueta más un número: cada salón nuevo usa una inicial distinta.
+      const inicial = 'ABCDEFGHIJKLMNOPQRTUVWXYZ'[renovaciones % 25]!;
+      mundo.salon = new SalonDePrueba(ctx, mundo.t.admin, S1, `${inicial}zona ${renovaciones}`);
     },
   };
   return mundo;
