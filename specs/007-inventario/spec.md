@@ -6,8 +6,8 @@
   - **Quedan para otras secciones:** RF-81 "Stock, kardex y mermas" (sección de reportes: aquí solo quedan los datos, ver "Notas para otras secciones"); inventario por recetas e insumos y transferencias entre sucursales (fuera del MVP según los dos documentos).
   - Fuente de negocio: `fuentes.md` de esta carpeta y las decisiones de 003, 004 y 006 que siguen vigentes. Donde las fuentes no alcanzan, los criterios están escritos con la recomendación de cada pregunta de "Preguntas abiertas" y la citan como "pregunta N".
   - Las especificaciones anteriores llaman a esta sección "sección 6" (numeración del documento de requerimientos); su carpeta es `007-inventario`.
-- **Ruta crítica:** sí, en parte. Propuesta del especificador para el paso 3: P1 a P4 en 7a y P5 y P6 en 7b; el resto no es crítico. Ver "Clasificación de ruta crítica".
-- **Estado:** borrador (2026-11-29), pendiente de la aprobación del usuario y de las preguntas abiertas.
+- **Ruta crítica:** sí, en parte. Confirmado por el orquestador (paso 3, 2026-11-29): P1 a P4 en 7a y P5 y P6 en 7b; el resto no es crítico. Ver "Clasificación de ruta crítica".
+- **Estado:** aprobada por el usuario (2026-11-29), con las 14 preguntas de "Preguntas abiertas" resueltas según la recomendación de cada una. Lista para TDD de la ruta crítica.
 
 ## Objetivo
 
@@ -42,17 +42,17 @@ Se sigue el patrón de carpetas de 004 y 006: una sola carpeta con dos entregas 
 
 ## Clasificación de ruta crítica
 
-Propuesta del especificador para el paso 3. `CLAUDE.md` pone en la ruta crítica "Enviar comanda: ruteo por estación, descuento de stock (combos, modificadores y porciones) e idempotencia", los permisos con su trazabilidad de autor y auditoría, y el aislamiento entre empresas. El orquestador ya confirmó que el descuento de stock al enviar es crítico y que ingresos, ajustes, mermas, kardex y alertas no están en la lista; lo que sigue solo separa, dentro de eso, lo que necesita pruebas protegidas.
+Confirmada por el orquestador (paso 3, 2026-11-29). `CLAUDE.md` pone en la ruta crítica "Enviar comanda: ruteo por estación, descuento de stock (combos, modificadores y porciones) e idempotencia", los permisos con su trazabilidad de autor y auditoría, y el aislamiento entre empresas. El descuento de stock al enviar es crítico; ingresos, ajustes, mermas, kardex y alertas no están en esa lista. Lo que sigue separa, dentro de eso, lo que necesita pruebas protegidas (P1 a P4 en 7a, P5 y P6 en 7b).
 
 | Parte | Entrega | Crítica | Motivo |
 | --- | --- | --- | --- |
 | P1 · Reglas puras de stock: cierre pendiente y saldo vigente de las porciones, evaluación de una salida (bloqueo de porciones, aviso o bloqueo de unidades, qué se agota), diferencia de conteo, límites (criterios 4 a 8) | 7a | sí | Son la regla del descuento y del bloqueo en cero; las usan la API y la PWA. |
 | P2 · Descuento y devolución: puerto real, sin módulo, venta por producto con combos, modificadores ligados y menú del día, bloqueo en cero, aviso o bloqueo de unidades, agotado automático y su reactivación, mostrador, todo o nada, idempotencia, concurrencia sin abrazos mortales, invariante del kardex, anulación que devuelve o mermea, el tipo de la parte, el día anterior (criterios 9 a 29) | 7a | sí | Es "descuento de stock (combos, modificadores y porciones) e idempotencia" de "Enviar comanda". |
 | P3 · Aislamiento de 7a: RLS y referencias de las tablas nuevas, ids de otra empresa por HTTP, concurrencia entre empresas, el barrido del cierre con el contexto de cada empresa (criterios 58 a 62) | 7a | sí | Prueba obligatoria de aislamiento entre empresas. |
-| P4 · Permisos y auditoría de 7a: clasificación de rutas, rechazos por rol, auditoría de ajustes, mermas y configuración, trazabilidad del autor de cada movimiento, kardex que no se modifica (criterios 45, 48, 54 a 57) | 7a | sí (propuesta) | RF-13 pide auditar los ajustes de stock y `CLAUDE.md` pone en la ruta crítica la trazabilidad de autor y la auditoría. Si el orquestador prefiere no protegerlo, queda con pruebas del desarrollador. |
+| P4 · Permisos y auditoría de 7a: clasificación de rutas, rechazos por rol, auditoría de ajustes, mermas y configuración, trazabilidad del autor de cada movimiento, kardex que no se modifica (criterios 45, 48, 54 a 57) | 7a | sí | RF-13 pide auditar los ajustes de stock y `CLAUDE.md` pone en la ruta crítica la trazabilidad de autor y la auditoría. |
 | Configuración (1 a 3), carga de porciones salvo su efecto en el bloqueo (30 a 34), cierre del día (35 a 38), ajustes y mermas en su forma (39 a 44), stock y kardex (46, 47), comandero, PWA y tiempo real (49 a 53), E2E (99) | 7a | no | Mantenimiento simple, pantallas y consultas. Lo que tienen de crítico (que una carga desbloquee la venta, que un ajuste no rompa el saldo) lo cubren P2 y P4. |
 | P5 · Aislamiento de 7b: tablas nuevas, referencias, ids de otra empresa, proveedores y documentos repetidos entre empresas (criterios 96 a 98) | 7b | sí | Prueba obligatoria de aislamiento entre empresas. |
-| P6 · Permisos y auditoría de 7b: clasificación, rechazos por rol, auditoría de la anulación de un ingreso y del stock mínimo, trazabilidad (criterios 93 a 95) | 7b | sí (propuesta) | Mismo motivo que P4. |
+| P6 · Permisos y auditoría de 7b: clasificación, rechazos por rol, auditoría de la anulación de un ingreso y del stock mínimo, trazabilidad (criterios 93 a 95) | 7b | sí | Mismo motivo que P4. |
 | Proveedores, ingresos, costo promedio, anulación de ingresos, kardex con costos, mínimos, alertas, pantallas y E2E (63 a 92, 100) | 7b | no | No están en la lista: el costo promedio no es un monto de venta (no es IGV, ICBPER, descuento, redondeo ni división). Llevan pruebas unitarias del desarrollador en `packages/dominio` y de integración en la API. |
 
 ## Glosario
@@ -435,9 +435,9 @@ Todas las tablas nuevas son de empresa, con `empresa_id`, RLS forzada, política
 - **Las anulaciones no tienen índice único propio en el kardex:** el id de una anulación de orden es el de la orden y el de una anulación de ítem lo genera el cliente, así que un índice sobre ese id podría chocar entre los dos y bloquear la anulación de una orden. La unicidad la garantiza pedidos (004: el puerto se llama una vez por anulación, nunca en una réplica, protegido por sus pruebas). El ataque de esta sección debe intentarlo.
 - **Un conteo pisa las ventas hechas entre que se contó y se confirmó** (caso límite): se acepta para el MVP con el aviso en la pantalla.
 
-## Preguntas abiertas
+## Preguntas abiertas (resueltas)
 
-Cada una con mi recomendación; los criterios ya están escritos con ella. Las 9 a 14 son de 7b y se pueden responder antes de empezarla.
+El usuario aprobó las 14 recomendaciones el 2026-11-29; los criterios ya están escritos con ellas. Las 9 a 14 son de 7b.
 
 1. **¿Dividimos la sección en 7a (stock en la operación) y 7b (compras y costo promedio)?** **Recomiendo sí** ("Entregas"): 7a tiene toda la ruta crítica y se puede usar sola (unidades con ajustes, kardex sin costo); 7b agrega el dinero del inventario sin tocar el descuento. La diferencia con la propuesta del orquestador es que los ajustes, las mermas, el kardex por cantidades y el cierre de porciones van en 7a.
 2. **¿Qué pasa con una sucursal cuyo plan no incluye el módulo `INVENTARIO`?** **Recomiendo** que no se lleve stock: no se descuenta, no se bloquea en cero, no hay agotado automático ni "Quedan N", y las rutas de inventario (también la carga de porciones) responden 403 `MODULO_NO_INCLUIDO`; los agotados manuales siguen funcionando. Alternativa: el inventario funciona siempre y el módulo solo habilita compras y kardex (pero entonces RF-38 y el bloqueo en cero rigen para todos los planes).
