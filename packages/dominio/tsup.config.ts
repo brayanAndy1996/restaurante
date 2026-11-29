@@ -5,7 +5,14 @@ export default defineConfig({
   // (`@restaurante/dominio/llamados`) sin arrastrar las reglas de montos (peso de la primera carga, criterio 88).
   // `caja` también es una entrada aparte (historia 006): la PWA la carga bajo demanda, junto con `decimal.js`, solo en
   // las pantallas de caja y cobro, fuera del paquete inicial.
-  entry: { index: 'src/index.ts', llamados: 'src/llamados/index.ts', caja: 'src/caja/index.ts' },
+  // `inventario` (historia 007) también va aparte: la PWA lo carga bajo demanda, en las pantallas de stock y en el
+  // comandero, sin pasar por el paquete inicial.
+  entry: {
+    index: 'src/index.ts',
+    llamados: 'src/llamados/index.ts',
+    caja: 'src/caja/index.ts',
+    inventario: 'src/inventario/index.ts',
+  },
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,

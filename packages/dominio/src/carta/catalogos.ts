@@ -56,3 +56,7 @@ export const CANTIDAD_MAXIMA_LINEA = 999;
 
 /** Cantidad máxima de un componente de combo (criterio 6). */
 export const CANTIDAD_MAXIMA_COMPONENTE = 99;
+
+/** Qué pasa con las porciones que sobran al cierre del día (RF-73); el catálogo vive en el inventario (007). */
+export { DESTINOS_SOBRANTES } from '../inventario/catalogos';
+export type { DestinoSobrantes } from '../inventario/catalogos';

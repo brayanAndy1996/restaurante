@@ -62,6 +62,10 @@ export default defineConfig({
       '@restaurante/dominio/caja': fileURLToPath(
         new URL('../../packages/dominio/src/caja/index.ts', import.meta.url),
       ),
+      // Igual la de inventario (historia 007): reglas de stock del comandero y de las pantallas de inventario.
+      '@restaurante/dominio/inventario': fileURLToPath(
+        new URL('../../packages/dominio/src/inventario/index.ts', import.meta.url),
+      ),
       '@restaurante/dominio': fileURLToPath(
         new URL('../../packages/dominio/src/index.ts', import.meta.url),
       ),
