@@ -288,6 +288,36 @@ export class CartaDisponibilidadService {
   }
 
   /**
+   * Cuáles de los productos pedidos tienen hoy un agotado vigente en la sucursal, de cualquier origen (historia 007,
+   * criterio 30), en una consulta de agotados y una de la hora de corte. Sin bloquear nada. Un producto de otra
+   * empresa o inexistente no aparece.
+   */
+  async agotadosVigentes(
+    sucursalId: string,
+    productoIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return new Set();
+    const horaCorte = await this.sucursales.horaCorte(sucursalId);
+    if (horaCorte === null) return new Set();
+    const dia = diaOperativo(this.reloj.ahora(), horaCorte);
+    const filas = await this.conexion.query<{
+      producto_id: string;
+      dia_operativo: string;
+      hasta: HastaAgotado;
+    }>(
+      `SELECT producto_id, dia_operativo::text AS dia_operativo, hasta
+         FROM producto_agotado WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[])`,
+      { bind: [sucursalId, ids], type: QueryTypes.SELECT },
+    );
+    return new Set(
+      filas
+        .filter((f) => agotadoVigente({ diaOperativo: f.dia_operativo, hasta: f.hasta }, dia))
+        .map((f) => f.producto_id),
+    );
+  }
+
+  /**
    * Las sucursales donde el producto tiene hoy un agotado vigente (criterio 18: `agotado` de cada sucursal en
    * los ajustes del producto). Una consulta de agotados y una hora de corte por cada sucursal con fila.
    */

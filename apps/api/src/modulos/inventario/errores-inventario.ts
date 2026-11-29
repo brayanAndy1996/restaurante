@@ -45,3 +45,27 @@ export const cantidadFueraDeRango = (): ErrorAplicacion =>
  */
 export const movimientoConcurrente = (): ErrorAplicacion =>
   new ErrorAplicacion(409, 'CONFLICTO', MENSAJE_OPERACION_CONCURRENTE);
+
+/**
+ * 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`: el `id` de una carga, un ajuste o una merma ya se usó con otra petición (otras
+ * líneas, otro motivo, otro tipo u otra sucursal; criterios 33 y 43).
+ */
+export const idDeOperacionReutilizado = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    422,
+    'CLAVE_IDEMPOTENCIA_REUTILIZADA',
+    'El identificador ya se usó con otra petición',
+  );
+
+/**
+ * 422 `REFERENCIA_INVALIDA` con `campos` en `lineas.<i>.productoId` (criterios 31 y 42): el producto no es de la
+ * empresa, no existe o no tiene el control que pide la operación. El mismo cuerpo para uno de otra empresa y para uno
+ * inexistente (criterio 61): el mensaje nunca lleva el id.
+ */
+export const productosInvalidos = (indices: readonly number[], mensaje: string): ErrorAplicacion =>
+  new ErrorAplicacion(
+    422,
+    'REFERENCIA_INVALIDA',
+    'Una de las referencias no existe o no es válida',
+    indices.map((i) => ({ campo: `lineas.${i}.productoId`, mensaje })),
+  );

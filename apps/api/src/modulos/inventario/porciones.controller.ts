@@ -7,12 +7,14 @@ import {
 } from '@restaurante/contratos';
 import { PipeZod } from '../../nucleo/errores/pipes';
 import { IdempotenteObligatoria } from '../../nucleo/idempotencia';
+import { Permiso, RequiereModulo } from '../seguridad';
 import { InventarioConsultaService } from './inventario-consulta.service';
 import { OperacionesStockService } from './operaciones.service';
 
 /**
- * Porciones del día y cargas (historia 007, criterios 30 a 34): `GESTIONAR_DISPONIBILIDAD` e `INVENTARIO` sobre la
- * sucursal activa. Fase A: sin `@Permiso`, `@RequiereModulo` ni `@RequiereSucursal`; se agregan en la fase C.
+ * Porciones del día y cargas (historia 007, criterios 30 a 34): `GESTIONAR_DISPONIBILIDAD` y módulo `INVENTARIO` sobre
+ * la sucursal activa. El orden de los interceptores es el de 004: de abajo hacia arriba, el permiso, el módulo (con la
+ * sucursal activa) y la idempotencia.
  */
 @Controller('inventario')
 export class PorcionesController {
@@ -23,6 +25,8 @@ export class PorcionesController {
 
   /** 200 `porcionesRespuesta`; 403; 409 `SUCURSAL_NO_ELEGIDA`. */
   @Get('porciones')
+  @RequiereModulo('INVENTARIO')
+  @Permiso('GESTIONAR_DISPONIBILIDAD')
   porciones(): Promise<PorcionesRespuesta> {
     return this.consultas.porciones();
   }
@@ -33,6 +37,8 @@ export class PorcionesController {
    */
   @Post('cargas')
   @IdempotenteObligatoria()
+  @RequiereModulo('INVENTARIO')
+  @Permiso('GESTIONAR_DISPONIBILIDAD')
   cargar(
     @Body(new PipeZod(cargaEntradaSchema)) entrada: CargaEntrada,
   ): Promise<OperacionStockRespuesta> {
