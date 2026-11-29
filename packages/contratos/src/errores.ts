@@ -104,6 +104,9 @@ export const CODIGOS_ERROR = [
   // 404 y 503:
   'RUC_NO_ENCONTRADO',
   'PADRON_NO_DISPONIBLE',
+  // Sección "Inventario" (historia 007, entrega 7a). 422:
+  'STOCK_INSUFICIENTE',
+  'CANTIDAD_FUERA_DE_RANGO',
 ] as const;
 
 export const codigoErrorSchema = z.enum(CODIGOS_ERROR);
@@ -144,6 +147,20 @@ export const errorRespuestaSchema = z.object({
   diferencias: z.array(z.object({ medio: z.enum(MEDIOS_PAGO) })).optional(),
   /** Solo en `RUC_NO_ENCONTRADO` (criterio 139 de 006): el instante de la carga activa del padrón (igual que `padronAl` del 200). */
   padronAl: z.string().optional(),
+  /**
+   * Solo en `STOCK_INSUFICIENTE` (criterios 6, 12 y 40 de 007): lo que no alcanza, ordenado por nombre y luego por
+   * producto; `disponible` es el saldo vigente si es positivo y 0 si no, y `pedido` lo que la operación necesitaba.
+   */
+  faltantes: z
+    .array(
+      z.object({
+        productoId: uuidSchema,
+        nombre: z.string(),
+        disponible: z.number().int().nonnegative(),
+        pedido: z.number().int().positive(),
+      }),
+    )
+    .optional(),
   /** Solo en `LLAMADO_TOMADO` (criterio 43 de 005): quién ya está atendiendo el llamado. */
   atendidoPor: z.object({ id: uuidSchema, nombre: z.string() }).optional(),
   /** Solo en `LLAMADO_CERRADO` (criterios 44 y 53 de 005): el estado en que quedó el llamado. */
