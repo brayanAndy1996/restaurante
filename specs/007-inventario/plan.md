@@ -1,0 +1,161 @@
+# 007 · Plan técnico
+
+Entregas 7a (stock en la operación) y 7b (compras y costo promedio), pendientes de la aprobación del usuario. Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 7a completa y después 7b.
+
+## Módulos afectados
+
+### Entrega 7a
+
+- `packages/dominio`:
+  - `src/inventario/catalogos.ts`: `TIPOS_MOVIMIENTO` (`VENTA`, `DEVOLUCION`, `CARGA`, `AJUSTE`, `MERMA`, `INGRESO`, `ANULACION_INGRESO`), `ORIGENES_MOVIMIENTO` (`ENVIO`, `ANULACION`, `CARGA`, `AJUSTE`, `MERMA`, `CIERRE_DIA`, `INGRESO`, `ANULACION_INGRESO`), `DESTINOS_SOBRANTES` (`MERMA`, `DIA_SIGUIENTE`), `TIPOS_OPERACION_STOCK`, `LIMITE_SALDO = 9999999`, `ACTOR_CIERRE = 'sistema:cierre-porciones'`. Los de 7b se agregan ahí mismo.
+  - `src/inventario/porciones.ts` (ruta crítica P1): `cierrePendiente`, `saldoVigente`, `instanteDeCierre` (4, 5). `instanteDeCierre` se apoya en la misma aritmética de `dia-operativo.ts` (Lima sin horario de verano).
+  - `src/inventario/salidas.ts` (P1): `evaluarSalida`, `evaluarEntrada`, `diferenciaDeConteo` (6 a 8).
+  - Entrada propia `@restaurante/dominio/inventario` en `package.json` (`exports`) y alias en `apps/app/vite.config.ts`, como la de caja.
+  - `src/carta/catalogos.ts` reexporta `DESTINOS_SOBRANTES`.
+  - Pruebas protegidas en `test/inventario/`.
+- `packages/contratos`: `src/inventario.ts` (nuevo: `reglasInventarioEntrada/Respuesta`, `reglasComanderoRespuesta`, `porcionesRespuesta`, `cargaEntrada`, `ajusteEntrada`, `mermaEntrada`, `operacionStockRespuesta`, `stockSucursalRespuesta`, `stockProducto`, `kardexConsulta`, `kardexRespuesta`, `movimientoKardex`, evento `inventarioStockEvento`); `src/carta.ts` (`destinoSobrantes` opcional en las entradas de producto y obligatorio en `productoRespuesta`); `src/errores.ts` (`STOCK_INSUFICIENTE`, `CANTIDAD_FUERA_DE_RANGO`, `faltantes`).
+- `apps/api`:
+  - `src/modulos/inventario/` (nuevo, dueño de `inventario_sucursal`, `stock_sucursal`, `movimiento_kardex`, `operacion_stock`): ver "Estructura".
+  - `src/modulos/carta/`: columna `destino_sobrantes` en `productos.service.ts` (lectura, alta, edición y auditoría); `CartaDisponibilidadService.agotarPorStock` y `reactivarPorStock`; `CartaConsultaService.controlDeStock` y `productosConControl`.
+  - `src/modulos/pedidos/inventario/inventario.module.ts`: la clase pasa a `PuertoInventarioModule`; `registrar(puerto?: InventarioPuerto | 'real')` resuelve el token: un objeto → `useValue`; `'real'` → `useExisting: InventarioService`; `undefined` → `InventarioNulo` en `NODE_ENV=test` y `InventarioService` fuera de `test` (9, decisión 1). El puerto (`inventario.puerto.ts`) no cambia.
+  - `src/app.module.ts`, `src/aplicacion.ts`, `src/crear-worker.ts`: la opción `inventario` acepta `'real'`; el worker expone `cierrePorciones`.
+  - `src/modulos/facturacion/` (solo `TrabajoEnSegundoPlano`, o su equivalente del worker): programa `CierrePorciones.barrer()` cada 5 minutos junto al barrido de envíos (37).
+  - `src/migraciones/`: ver "Migraciones".
+  - Pruebas protegidas en `test/inventario-critica/`; no protegidas en `test/inventario/`.
+- `apps/app`:
+  - `src/modulos/inventario/` (nuevo, bajo demanda): `InventarioPagina` (stock), `ContarHoja` (ajuste), `MermaHoja`, `KardexPagina`, `inventario.ts` (consultas y mutaciones con IK e `id` del cliente).
+  - `src/modulos/disponibilidad/`: `PorcionesSeccion.tsx` y `porciones.ts` (lista y carga) en `DisponibilidadPagina`.
+  - `src/modulos/salon/`: `comandero.ts` (cantidades del borrador con las partes de la carta, aviso y bloqueo), `CartaDelComandero.tsx` ("Quedan N" y "Sin stock"), lectura de `GET /salon/stock` y `GET /inventario/reglas`, escucha de `inventario.stock`, manejo de `STOCK_INSUFICIENTE`.
+  - `src/modulos/carta/ProductoFormularioPagina.tsx` y `producto-form.ts`: "Al cierre del día…".
+  - `src/modulos/administracion/inventario/ReglasInventario.tsx` (Ajustes › Inventario).
+  - `src/modulos/acceso/navegacion.ts`: el destino "Inventario" para quien tiene `AJUSTAR_STOCK` con el módulo.
+  - E2E en `apps/app/e2e/` (99).
+
+### Entrega 7b
+
+- `packages/dominio/src/inventario/`: `costos.ts` (66 a 70), `alertas.ts` (`bajoMinimo(saldo, minimo)`, `cruzaMinimo(antes, despues, minimo)`), `TIPOS_DOCUMENTO_INGRESO` en `catalogos.ts`. Pruebas del desarrollador en `packages/dominio/test/inventario/costos.spec.ts` (no protegidas).
+- `packages/contratos/src/inventario.ts`: `proveedorEntrada`, `proveedorModificarEntrada`, `proveedorRespuesta`, `ingresoEntrada`, `ingresoRespuesta`, `ingresosRespuesta`, `anulacionIngresoEntrada`, `stockMinimoEntrada`, `alertasRespuesta`, evento `inventarioAlertaEvento`; `stockSucursalRespuesta.totalValorizado`.
+- `apps/api/src/modulos/inventario/`: `proveedores.controller.ts` y `proveedores.service.ts` (dueño de `proveedor`), `ingresos.controller.ts` e `ingresos.service.ts` (dueño de `ingreso_mercaderia` y su detalle), `minimos.controller.ts`, `alertas.service.ts`; cambios en `movimientos.ts` (costos de cada movimiento y el cruce del mínimo).
+- `apps/app`: `src/modulos/inventario/` (`IngresoPagina`, `IngresosLista`, `ProveedoresPagina`, `AlertasLista`, columnas de costo en stock y kardex, `MinimoHoja`), "Mercadería" en `src/modulos/caja/` para el Cajero, `AvisoDeAlertasStock` en el inicio de Supervisor y Administrador.
+
+## Diseño
+
+### Estructura
+
+```
+apps/api/src/modulos/inventario/
+  inventario.module.ts           importa Carta, Plataforma, Auditoría, Seguridad; exporta InventarioService,
+                                 InventarioConsultaService y CierrePorciones
+  inventario.service.ts          implementa InventarioPuerto (alEnviar, alAnular, disponibles)
+  movimientos.ts                 MovimientosDeStock: el único que escribe stock_sucursal y movimiento_kardex
+                                 (tomar filas en orden, cierre pendiente, evaluar, insertar, agotar/reactivar,
+                                 registrar eventos); lo usan todos los servicios de abajo
+  reglas.controller.ts           /sucursales/:sucursalId/inventario, /inventario/reglas
+  reglas.service.ts              inventario_sucursal
+  porciones.controller.ts        GET /inventario/porciones, POST /inventario/cargas
+  ajustes.controller.ts          POST /inventario/ajustes, POST /inventario/mermas
+  operaciones.service.ts         cargas, ajustes y mermas (operacion_stock, huella, réplicas, auditoría)
+  consultas.controller.ts        GET /inventario/stock, GET /inventario/productos/:productoId/kardex
+  inventario-consulta.service.ts saldos vigentes, stock y kardex (también para reportes, más adelante)
+  cierre-porciones.ts            CierrePorciones.barrer() (worker)
+  eventos-inventario.ts          inventario.stock (y en 7b inventario.alerta), después de confirmar
+  errores-inventario.ts          stockInsuficiente(faltantes), cantidadFueraDeRango()
+```
+
+Dependencias: inventario → carta (`CartaConsultaService`, `CartaDisponibilidadService`), plataforma (`SucursalesConsultaService.horaCorte`, `SuscripcionService.modulosDeSucursal`, lista de empresas para el barrido), auditoría, seguridad (`SesionActual`, `UsuariosConsultaService.nombres` para el kardex). Pedidos no depende de inventario: define el token `INVENTARIO` y `PuertoInventarioModule` lo resuelve con `useExisting` del servicio que exporta `InventarioModule` (global). Inventario no lee tablas de pedidos ni de carta.
+
+### Flujo de `alEnviar` (11 a 23; ruta crítica P2)
+
+Corre dentro de la transacción del envío (o de la venta de mostrador), después de guardar ítems y comandas, como hoy.
+
+1. Si `partes` está vacío, termina sin consultar nada.
+2. `SuscripcionService.modulosDeSucursal(sucursalId)`: sin `INVENTARIO`, termina (10).
+3. Lee las reglas de la sucursal (`bloquear_unidades_sin_stock`, sin fila `false`), la hora de corte y calcula `hoy` con el reloj de la API.
+4. `CartaConsultaService.controlDeStock(productoIds)` (una consulta): el destino de los sobrantes de cada producto (para el cierre pendiente). El tipo que rige es el de la parte (decisión 5).
+5. `MovimientosDeStock.tomar(sucursalId, productoIds)`: `INSERT INTO stock_sucursal … ON CONFLICT DO NOTHING` con las filas **en orden de `producto_id`** y después `SELECT … FOR UPDATE … ORDER BY producto_id` (ver "Orden de los cerrojos").
+6. Para cada fila con cierre pendiente (`cierrePendiente`), registra el cierre (`MERMA` con fecha `instanteDeCierre` y actor del sistema, o solo el cambio de día) y anota los productos a agotar.
+7. `evaluarSalida({ partes, saldos vigentes, bloquearUnidades })`. Si no es `ok`, lanza 422 `STOCK_INSUFICIENTE` con `faltantes` (o `CANTIDAD_FUERA_DE_RANGO`): la transacción del envío se revierte entera, también el cierre del paso 6 (lo volverá a registrar la siguiente operación o el barrido).
+8. Inserta un `VENTA` por parte (un solo `INSERT … SELECT FROM jsonb_to_recordset`), con `numero = ultimo_numero + 1`, el `saldo`, `fecha`, `dia_operativo`, origen `ENVIO` y `envioId`; en 7b además el costo (`costoDeSalida`). Actualiza las filas (`saldo`, `ultimo_numero`, `dia_saldo` = hoy para las porciones).
+9. Para los productos que se agotan (`seAgota`, y los del cierre con merma), en orden de `producto_id`: `CartaDisponibilidadService.agotarPorStock` (bloquea el producto `FOR NO KEY UPDATE`, como `marcarAgotado`; no pisa un agotado vigente; audita y registra `carta.disponibilidad`).
+10. Registra `inventario.stock` con los productos tocados (y en 7b `inventario.alerta` por cada cruce). Los eventos salen después de confirmar, como los de pedidos.
+
+`alAnular` sigue los pasos 2 a 6 y 8 con `DEVOLUCION` (+n) o el par `DEVOLUCION` y `MERMA` (25), sin el paso 7 salvo `evaluarEntrada` (rango); en el paso 9, `reactivarPorStock` para las porciones que pasan de 0 a más. `disponibles` hace los pasos 2 a 4 y una lectura sin bloqueo de las filas, y devuelve `saldoVigente` (49): cuatro consultas fijas.
+
+Las cargas, los ajustes, las mermas, el cierre del barrido y los ingresos de 7b usan el mismo `MovimientosDeStock` con su propio tipo de movimiento, así el orden de cerrojos, el cierre pendiente, el invariante del kardex (22) y los eventos son uno solo.
+
+### Orden de los cerrojos
+
+| Operación | Orden |
+| --- | --- |
+| Envío (004) | orden (`FOR UPDATE`) → ítems y comandas (inserciones) → `stock_sucursal` en orden de `producto_id` (inserción y `FOR UPDATE`) → `producto` para agotar, en orden de `producto_id` (`FOR NO KEY UPDATE`, dentro de carta) |
+| Venta de mostrador (006) | consultivo `cobro-id` → turno (`FOR SHARE`) → emisor (`FOR SHARE`) → contador de llamado → envío como arriba (orden nueva) → serie → cuota |
+| Anulación de ítem u orden (004) | orden (`FOR UPDATE`) → ítems (`FOR UPDATE`) → `stock_sucursal` en orden → `producto` para reactivar o agotar |
+| Carga, ajuste, merma | consultivo `operacion-stock:<empresaId>:<id>` (réplicas simultáneas) → `stock_sucursal` en orden → `producto` |
+| Ingreso y su anulación (7b) | consultivo `ingreso:<empresaId>:<id>` → proveedor (`FOR SHARE`, que no se desactive en medio) → `stock_sucursal` en orden |
+| Cierre del barrido | `stock_sucursal` de a una fila, `FOR UPDATE SKIP LOCKED` (si una operación la tiene, ella registra el cierre) → `producto` |
+| Agotado manual (003) | `producto` (`FOR NO KEY UPDATE`); no toca stock |
+| Edición de producto (003) | `producto` (`FOR UPDATE`); no toca stock |
+
+Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma una orden después de `stock_sucursal`: no hay ciclos (21). Las inserciones en `stock_sucursal` van ordenadas para que dos `INSERT … ON CONFLICT` con los mismos productos en otro orden no se esperen cruzados en el índice único. El `INSERT` en `stock_sucursal` toma `FOR KEY SHARE` sobre `producto` por la llave foránea, que no choca con el `FOR NO KEY UPDATE` del agotado.
+
+### Cierre del día (35 a 38)
+
+- `stock_sucursal.dia_saldo` guarda el día operativo del último movimiento de una porción. Toda lectura calcula `saldoVigente(estado, hoy)`; toda escritura registra antes el cierre pendiente (paso 6). Así no hace falta una tarea a la hora exacta.
+- `CierrePorciones.barrer()` recorre las empresas activas con un actor de sistema y su contexto de empresa (como `BarridoEnviosPse` de 6b), y por cada sucursal con su `hoy` toma con `SKIP LOCKED` las filas con `dia_saldo < hoy`, pide a carta el tipo y el destino, y registra el cierre (los `UNIDADES` solo limpian `dia_saldo`). Una transacción por sucursal; un error se registra y sigue con la siguiente. El índice único parcial por `(producto_id, sucursal_id, dia_cerrado)` es la red si una operación y el barrido lo intentan a la vez: el que pierde vuelve a leer la fila y sigue.
+- El destino que rige es el vigente cuando se registra el cierre (a lo sumo 5 minutos después de la hora de corte, por el barrido).
+
+### Réplicas e idempotencia (19, 33, 43, 74)
+
+- **Envío:** no cambia (004). Además, índice único parcial `(empresa_id, origen, origen_id, producto_id, tipo)` para origen `ENVIO`: un segundo registro de la misma venta falla con violación de unicidad y la transacción se revierte (la traducción de errores de 003 lo convierte en 409 `CONFLICTO`, que al repetirse devuelve el envío guardado).
+- **Cargas, ajustes y mermas:** como los envíos de 004. `Idempotency-Key` obligatoria (interceptor de 002) y, además, el `id` del cliente en `operacion_stock` con su `huella_entrada` (sha-256 de las líneas normalizadas: ids en minúsculas, ordenadas por producto, y el motivo): mismo `id` y misma huella → devuelve la operación guardada (se arma desde sus movimientos); otra huella → 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`. Un cerrojo consultivo de transacción por el id serializa las réplicas simultáneas.
+- **Anulaciones:** sin índice propio (riesgo aceptado en `spec.md`); las garantiza pedidos.
+- **Ingresos (7b):** igual que las cargas, con la huella de proveedor, documento, fecha, líneas y observación.
+
+### Eventos
+
+`EventosInventario.stock(sucursalId, productoIds)` acumula en la transacción los productos tocados y publica un solo `inventario.stock` al confirmar (con `null` si pasan de 100). Usa el `PublicadorEventos` de 003 (Socket.IO con el adaptador de PostgreSQL en la API; el emisor de PostgreSQL en el worker). En 7b, `inventario.alerta` por producto que cruza el mínimo.
+
+### Costos (7b)
+
+- `MovimientosDeStock` calcula el costo de cada movimiento con `packages/dominio/src/inventario/costos.ts` y guarda `costo_unitario`, `costo_total` y `costo_promedio` (después) en el movimiento, y el promedio en `stock_sucursal`. Los movimientos de 7a quedan con `null` (81).
+- El cruce del mínimo se calcula con el saldo antes y después de cada operación; `stock_sucursal.bajo_minimo_desde` guarda desde cuándo, para `GET /inventario/alertas` sin recorrer el kardex.
+
+### PWA
+
+- El comandero ya pinta "Sin stock" para un agotado `SIN_STOCK` (`comandero.ts:56`). Se agrega la cantidad: `GET /salon/stock` de los productos con control de la carta visible (más los productos ligados y componentes de los combos visibles), con un `Map` por producto; `consumoDelBorrador(borrador, carta)` suma las partes de cada línea con las mismas reglas de `partesDeStock` (se reutiliza `partesDeStock` de `packages/dominio` con una línea armada desde la vista de la carta).
+- Presupuesto: las pantallas de inventario van bajo demanda; el comandero solo suma unas decenas de líneas. Medir con `pnpm --filter @restaurante/app presupuesto` en la fase A (T1).
+
+## Decisiones
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| Una carpeta con dos entregas (7a, 7b) | Dos carpetas `007a-…` y `007b-…` | Es el patrón de 004 y 006 |
+| Ajustes, mermas, kardex y cierre de porciones en 7a | En 7b, como propuso el orquestador | Sin ajustes no hay forma de fijar el stock de unidades; el cierre define lo disponible (spec, "Entregas") |
+| Puerto real; `InventarioNulo` por defecto solo en `test` | Real en todos lados | Las pruebas protegidas de 004 a 006 envían porciones sin cargar (decisión 1) |
+| Firma del puerto sin cambios; `faltantes` por producto | Agregar las partes por línea al puerto | Las pruebas protegidas de 004 afirman la entrada exacta (decisión 2) |
+| `GET /salon/stock` sin cambios; `GET /inventario/reglas` aparte | Agregar campos a `stockSalonRespuesta` | Pruebas protegidas con `toEqual` (decisión 4) |
+| Un `MovimientosDeStock` que escribe todo | Cada servicio con su SQL | Un solo orden de cerrojos, un solo invariante |
+| Cierre perezoso más barrido | Tarea programada por sucursal a su hora de corte | Sin tareas a hora fija (patrón de 003); el resultado no depende de quién lo registra (decisión 6) |
+| `SKIP LOCKED` en el barrido | Esperar el cerrojo | El barrido nunca frena una venta; la operación que tiene la fila registra el cierre |
+| Agotado del sistema `REACTIVAR` con reactivación solo de `SIN_STOCK` | `FIN_DEL_DIA` | Una porción en 0 que pasa al día siguiente no debe aparecer vendible (decisión 8) |
+| Anulación con merma como `DEVOLUCION` + `MERMA` | Sin movimientos (el stock ya salió) | Las mermas por anulación cuentan en los reportes (decisión 7) |
+| `movimiento_kardex` solo `SELECT` e `INSERT` | `UPDATE` para correcciones | Kardex inmutable; se corrige con un movimiento (48) |
+| Saldo entero en la unidad de venta | `NUMERIC` con decimales | Las ventas son enteras; sin recetas no hay fracciones (pregunta 13) |
+| Promedio con 6 decimales, totales con 2 | 2 decimales en todo | Con 2 decimales el promedio de compras por caja se deforma rápido |
+| Rutas de proveedores bajo `/inventario` | `/proveedores` | La clasificación de rutas queda en un solo prefijo |
+| Clase del puerto renombrada a `PuertoInventarioModule` | Otro nombre para el módulo nuevo | El módulo de dominio se llama como su carpeta, igual que los demás |
+
+## Migraciones
+
+1. `202611290001-carta-destino-sobrantes.ts` (7a): `ALTER TABLE producto ADD COLUMN destino_sobrantes text NOT NULL DEFAULT 'MERMA' CHECK (…)`. Sin datos que mover (el valor por defecto rellena).
+2. `202611290002-inventario.ts` (7a): `inventario_sucursal`, `stock_sucursal`, `movimiento_kardex`, `operacion_stock`, con `sqlTablaDeEmpresaTrazable` (`llaveDeEquipo: true`), llaves foráneas compuestas, `CHECK`, índices únicos parciales y privilegios del criterio 48. El `down` borra las tablas.
+3. `2026MMDD0001-inventario-compras.ts` (7b, con la fecha en que se implemente): `proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`. `stock_sucursal` ya tiene `costo_promedio`, `stock_minimo` y `bajo_minimo_desde` desde la 2.
+
+## Riesgos
+
+- **Abrazos mortales nuevos en el envío** (21): el envío toma ahora filas de stock y productos. Mitigación: orden único de cerrojos ("Orden de los cerrojos"), inserciones ordenadas, prueba protegida con pares cruzados; el ataque adversarial debe buscar un ciclo con la edición de producto, el armado del menú del día y el mostrador.
+- **Tiempo del envío** (RNF-02, RNF-03): suma cuatro o cinco consultas por envío con partes con control. Medir en la prueba de 50 líneas de 004 con el puerto real; la cota es la de 004.
+- **Pruebas antiguas con el puerto nulo** (decisión 1): ver "Riesgos aceptados propuestos" en `spec.md`.
+- **Cierre registrado por una operación que después se revierte** (paso 7): el cierre se revierte con ella y lo registra la siguiente; el resultado es el mismo (36). Prueba del desarrollador.
+- **Formas exactas en pruebas protegidas de 003** (`productoRespuesta` con `destinoSobrantes`): si alguna falla, el implementador avisa al orquestador antes de seguir.
+- **El barrido en producción** depende del worker de 6b: si el worker no corre, las porciones se cierran igual al tocarlas, pero el agotado del cierre aparece recién con la siguiente operación. Se monitorea igual que el barrido de envíos.
