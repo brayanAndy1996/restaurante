@@ -112,9 +112,18 @@ describe('la conexión de la sesión', () => {
       [...CLAVES_TIEMPO_REAL.llamados],
       [...CLAVES_TIEMPO_REAL.turno],
       [...CLAVES_TIEMPO_REAL.facturacion],
+      [...CLAVES_TIEMPO_REAL.inventario],
     ]);
     // Si ya hay una lectura en camino, esa sirve: no se cancela para bajar lo mismo dos veces.
-    expect(opcionesDeInvalidacion).toEqual(Array(8).fill({ cancelRefetch: false }));
+    expect(opcionesDeInvalidacion).toEqual(Array(9).fill({ cancelRefetch: false }));
+  });
+
+  it('inventario.stock vuelve a pedir el stock (comandero, porciones, lista y kardex)', async () => {
+    const socket = await abrir();
+    socket.conectar();
+    invalidadas.length = 0;
+    socket.desdeElServidor('inventario.stock', { sucursalId: ORDEN, productoIds: null });
+    expect(invalidadas).toEqual([[...CLAVES_TIEMPO_REAL.inventario]]);
   });
 
   it('un aviso de cambio sí cancela la lectura en curso, que pudo salir antes del cambio', async () => {

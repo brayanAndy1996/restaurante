@@ -50,6 +50,11 @@ export const CLAVES_TIEMPO_REAL = {
   facturacionPanel: ['facturacion', 'panel'] as const,
   facturacionComprobante: (comprobanteId: string) =>
     ['facturacion', 'comprobante', comprobanteId] as const,
+  /**
+   * El stock (007): lo que muestra el comandero (`['inventario', 'comandero', sucursalId]`), la lista de porciones
+   * del día, la de stock y el kardex abierto. `inventario.stock` los vuelve a pedir; el aviso no trae cantidades.
+   */
+  inventario: ['inventario'] as const,
 } as const;
 
 /** Cada cuánto se refrescan las pantallas en vivo cuando no hay conexión de Socket.IO (criterio 97). */
@@ -144,7 +149,8 @@ export type NombreDeEvento =
   | 'llamado.cambio'
   | 'turno.cambio'
   | 'comprobante.estado'
-  | 'facturacion.alerta';
+  | 'facturacion.alerta'
+  | 'inventario.stock';
 
 const EVENTOS: readonly NombreDeEvento[] = [
   'salon.cambio',
@@ -161,6 +167,7 @@ const EVENTOS: readonly NombreDeEvento[] = [
   'turno.cambio',
   'comprobante.estado',
   'facturacion.alerta',
+  'inventario.stock',
 ];
 
 type OyenteDeEvento = (nombre: NombreDeEvento, datos: unknown) => void;
@@ -284,6 +291,11 @@ function alLlegarEvento(cliente: QueryClient, nombre: NombreDeEvento, datos: unk
       invalidar(cliente, CLAVES_TIEMPO_REAL.facturacionAlertas);
       break;
     }
+    case 'inventario.stock':
+      // Cambió el saldo de algún producto (007, criterio 53): el comandero, las porciones del día, el stock y el
+      // kardex abierto lo vuelven a pedir. El evento trae solo ids; con `null` ("todo") o con ids, se pide igual.
+      invalidar(cliente, CLAVES_TIEMPO_REAL.inventario);
+      break;
     case 'facturacion.alerta':
       // Hay una alerta nueva (rechazo, demora, envío detenido o sin configurar): el aviso y el panel la vuelven a pedir.
       invalidar(cliente, CLAVES_TIEMPO_REAL.facturacionAlertas);
@@ -304,6 +316,7 @@ function invalidarTodo(cliente: QueryClient): void {
   invalidar(cliente, CLAVES_TIEMPO_REAL.llamados, opciones);
   invalidar(cliente, CLAVES_TIEMPO_REAL.turno, opciones);
   invalidar(cliente, CLAVES_TIEMPO_REAL.facturacion, opciones);
+  invalidar(cliente, CLAVES_TIEMPO_REAL.inventario, opciones);
 }
 
 // --- La conexión de la sesión ----------------------------------------------------------------

@@ -6,6 +6,14 @@ import {
   type UsadoEn,
 } from '@restaurante/contratos';
 
+/** Un producto que no alcanza en un `STOCK_INSUFICIENTE` (007, criterio 6): lo que queda y lo que se pedía. */
+export interface FaltanteDeStock {
+  productoId: string;
+  nombre: string;
+  disponible: number;
+  pedido: number;
+}
+
 /** Códigos que solo existen en el cliente. */
 export type CodigoCliente = 'SIN_CONEXION' | 'RESPUESTA_INVALIDA' | 'ENVIO_CANCELADO';
 
@@ -37,6 +45,8 @@ export class ErrorApi extends Error {
   readonly comprobanteId: string | undefined;
   /** Solo en `RUC_NO_ENCONTRADO` (006, 6b): el instante de la carga activa del padrón de SUNAT. */
   readonly padronAl: string | undefined;
+  /** Solo en `STOCK_INSUFICIENTE` (007): lo que no alcanza, con cuánto queda de cada producto. */
+  readonly faltantes: FaltanteDeStock[] | undefined;
 
   constructor(datos: {
     estado: number;
@@ -55,6 +65,7 @@ export class ErrorApi extends Error {
     diferencias?: DiferenciaDeArqueo[];
     comprobanteId?: string;
     padronAl?: string;
+    faltantes?: FaltanteDeStock[];
   }) {
     super(datos.mensaje);
     this.name = 'ErrorApi';
@@ -73,6 +84,7 @@ export class ErrorApi extends Error {
     this.diferencias = datos.diferencias;
     this.comprobanteId = datos.comprobanteId;
     this.padronAl = datos.padronAl;
+    this.faltantes = datos.faltantes;
   }
 
   /** `true` si el servidor no llegó a contestar (red caída, tiempo agotado). */
@@ -104,6 +116,7 @@ export function errorDeRespuesta(estado: number, cuerpo: unknown, reintentada = 
       ...(e.diferencias === undefined ? {} : { diferencias: e.diferencias }),
       ...(e.comprobanteId === undefined ? {} : { comprobanteId: e.comprobanteId }),
       ...(e.padronAl === undefined ? {} : { padronAl: e.padronAl }),
+      ...(e.faltantes === undefined ? {} : { faltantes: e.faltantes }),
       reintentada,
     });
   }

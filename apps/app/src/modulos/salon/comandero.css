@@ -152,6 +152,17 @@
   font-weight: 700;
   color: var(--color-peligro);
 }
+.baldosa-producto__stock {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta);
+}
+/* Sin stock pero se vende igual (unidades sin bloqueo): advertencia, no bloqueo. */
+.baldosa-producto__stock--agotandose {
+  color: var(--color-aviso-texto);
+}
 .baldosa-producto--apagada {
   background: var(--color-inactivo);
   border-color: var(--color-junta);
@@ -315,6 +326,25 @@ button.linea__cuerpo:active {
   display: flex;
   flex-direction: column;
   gap: var(--espacio-sm);
+}
+/* Cuánto queda del producto (007): se lee de un vistazo bajo la cantidad. */
+.hoja-producto__stock {
+  margin: calc(var(--espacio-sm) * -1) 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--color-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.hoja-producto__stock b {
+  color: var(--color-tinta);
+}
+.hoja-producto__stock--falta,
+.hoja-producto__stock--falta b {
+  color: var(--color-aviso-texto);
+}
+.hoja-producto__stock--agotado,
+.hoja-producto__stock--agotado b {
+  color: var(--color-peligro-oscuro);
 }
 .hoja-producto__grupo {
   display: flex;

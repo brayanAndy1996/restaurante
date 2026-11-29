@@ -32,6 +32,7 @@ import {
   type SeleccionPorGrupo,
 } from '../salon/comandero';
 import { rechazosPorLinea } from '../salon/enviar-borrador';
+import { productosPorId as productosDeLaCarta, rechazosDeStock } from '../salon/stock';
 import { falloDeCobro, type FalloDeCobro, type FormatoDeCobro } from './cobro';
 
 /**
@@ -209,6 +210,11 @@ export function falloDeVenta(error: unknown): FalloDeVenta {
           texto:
             'No se cobró ni se envió nada: algún producto ya no se puede vender. Corrige o quita las líneas marcadas.',
         };
+      case 'STOCK_INSUFICIENTE':
+        return {
+          texto:
+            'No se cobró ni se envió nada: no alcanza el stock de algún producto. Baja la cantidad o quita las líneas marcadas.',
+        };
       case 'CLAVE_IDEMPOTENCIA_REUTILIZADA':
         return {
           texto:
@@ -317,9 +323,14 @@ export async function venderBorrador({
     });
     void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.turno });
     void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.salon });
+    // La venta descontó stock (007, criterio 18): lo que muestra la carta se vuelve a pedir.
+    void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.inventario });
     return { resultado: 'vendida', respuesta };
   } catch (error) {
     const fallo = falloDeVenta(error);
+    if (error instanceof ErrorApi && error.codigo === 'STOCK_INSUFICIENTE') {
+      void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.inventario });
+    }
     if (!(error instanceof ErrorApi) || !demuestraQueNoQuedo(error)) {
       const sinRed = error instanceof ErrorApi && error.sinConexion;
       cambiarEstadoDeEnvio(clave, {
@@ -341,7 +352,18 @@ export async function venderBorrador({
       if (fresca) cambiarBorrador(clave, (b) => ({ ...b, lineas: repreciar(b.lineas, fresca) }));
       return { resultado: 'cambio', fallo };
     }
-    const rechazos = rechazosPorLinea(error);
+    // Sin stock (007, criterio 18): las líneas con un producto de `faltantes` quedan con "Quedan N".
+    const cartaGuardada = clientes.getQueryData<VistaEnCache>(
+      CLAVES_DISPONIBILIDAD.vista(sucursalId),
+    )?.vista.familias;
+    const rechazos =
+      error.codigo === 'STOCK_INSUFICIENTE'
+        ? rechazosDeStock(
+            leerBorrador(clave).lineas,
+            error.faltantes ?? [],
+            cartaGuardada ? productosDeLaCarta(cartaGuardada) : null,
+          )
+        : rechazosPorLinea(error);
     if (rechazos.size > 0) {
       cambiarBorrador(clave, (b) => ({
         ...b,
