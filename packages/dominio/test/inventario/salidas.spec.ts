@@ -319,7 +319,7 @@ describe('evaluarSalida · CANTIDAD_FUERA_DE_RANGO · criterio 6', () => {
 
   it('un solo punto más allá del límite ya es fuera de rango', () => {
     const partes = [unidad(ID.gaseosa, 'Gaseosa 1 L', 10)];
-    expect(evaluar(partes, { [ID.gaseosa]: -9_999_989 }, false)).toEqual({
+    expect(evaluar(partes, { [ID.gaseosa]: -9_999_990 }, false)).toEqual({
       ok: false,
       codigo: 'CANTIDAD_FUERA_DE_RANGO',
       productoIds: [ID.gaseosa],
