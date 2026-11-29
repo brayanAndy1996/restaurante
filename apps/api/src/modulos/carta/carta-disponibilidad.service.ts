@@ -30,6 +30,12 @@ export interface ReactivarEntrada {
   productoId: string;
 }
 
+/** Entrada de `agotarPorStock` y `reactivarPorStock` (historia 007, criterios 15 y 17). */
+export interface CambioPorStockEntrada {
+  sucursalId: string;
+  productoId: string;
+}
+
 interface FilaAgotado {
   id: string;
   desde: Date;
@@ -204,6 +210,28 @@ export class CartaDisponibilidadService {
       hasta: null,
       origen: null,
     });
+  }
+
+  /**
+   * Agotado automático del inventario (historia 007, criterio 15): marca el producto agotado en la sucursal con
+   * `origen: 'SIN_STOCK'` y `hasta: 'REACTIVAR'`, sin pisar un agotado vigente (manual o del sistema); audita
+   * `marcar_agotado` y registra `carta.disponibilidad`. Bloquea el producto `FOR NO KEY UPDATE` como `marcarAgotado`.
+   * Devuelve `true` si agotó el producto y `false` si ya tenía un agotado vigente. Fase A: sin implementar.
+   */
+  async agotarPorStock(entrada: CambioPorStockEntrada): Promise<boolean> {
+    void entrada;
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Reactivación automática del inventario (historia 007, criterio 17): si el producto tiene un agotado vigente
+   * con `origen: 'SIN_STOCK'`, lo reactiva (borra la fila, audita `reactivar_agotado` y registra
+   * `carta.disponibilidad`); un agotado `MANUAL` no se toca nunca. Devuelve `true` si reactivó. Fase A: sin
+   * implementar.
+   */
+  async reactivarPorStock(entrada: CambioPorStockEntrada): Promise<boolean> {
+    void entrada;
+    throw new Error('No implementado');
   }
 
   /**

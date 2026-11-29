@@ -5,4 +5,4 @@ export type {
   DisponiblesEntrada,
   InventarioPuerto,
 } from './inventario.puerto';
-export { InventarioModule } from './inventario.module';
+export { PuertoInventarioModule } from './inventario.module';

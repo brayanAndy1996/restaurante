@@ -54,10 +54,11 @@ export interface OpcionesAplicacion {
    */
   almacenArchivos?: AlmacenArchivos;
   /**
-   * Puerto de inventario (`INVENTARIO`) que el envío y las anulaciones llaman dentro de su transacción; por
-   * defecto el `InventarioNulo`, que no hace nada. Las pruebas pasan un `InventarioDePrueba`.
+   * Puerto de inventario (`INVENTARIO`) que el envío y las anulaciones llaman dentro de su transacción: un objeto
+   * (las pruebas pasan un `InventarioDePrueba`), `'real'` (el `InventarioService` de la historia 007) o, sin la
+   * opción, el `InventarioNulo` con `NODE_ENV=test` (que no hace nada) y el real en los demás casos.
    */
-  inventario?: InventarioPuerto;
+  inventario?: InventarioPuerto | 'real';
   /**
    * Conector del PSE (`CONECTOR_PSE`, historia 006 6b): reemplaza el conector para todos los modos de los emisores
    * (`SIMULADO` y `REAL`). Por defecto un `SimuladorPse`. Las pruebas pasan uno propio para fijar sus reglas.
