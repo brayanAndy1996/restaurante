@@ -146,6 +146,9 @@ Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma u
 | Rutas de proveedores bajo `/inventario` | `/proveedores` | La clasificación de rutas queda en un solo prefijo |
 | Clase del puerto renombrada a `PuertoInventarioModule` | Otro nombre para el módulo nuevo | El módulo de dominio se llama como su carpeta, igual que los demás |
 | `stockSalonRespuestaSchema.disponible` pasa de `nonnegative()` a `int()` (admite negativos) | Dejarlo `nonnegative()` y truncar en 0 | El criterio 49 exige mostrar el saldo negativo de unidades vendidas de más; no es una prueba protegida de 004, así que se puede relajar (decisión del orquestador tras revisar P2) |
+| El autor del cierre del día lo pone la base: trigger `trazabilidad_cierre` (`BEFORE INSERT … WHEN (NEW.origen = 'CIERRE_DIA')`) en `movimiento_kardex` | Fijar un segundo actor en la transacción, o registrar el cierre en otra transacción | El actor de la transacción se fija una sola vez y el cierre se escribe dentro de la transacción de quien lo dispara (criterios 28, 36 y 57); en otra transacción esperaría la fila bloqueada y un rechazo dejaría el cierre escrito (decisión del implementador en C2, confirmada por el orquestador) |
+| `MovimientosDeStock.registrar` escribe el cierre pendiente junto con los movimientos de la operación, después de evaluar | Escribir el cierre al tomar las filas (paso 6 antes del 7) | El resultado es el mismo (si se rechaza, todo se revierte) y un rechazo no hace escrituras inútiles |
+| `ErrorAplicacion.detalle.faltantes` y el filtro global lo devuelven en el cuerpo del 422 | Un error propio de inventario | `faltantes` ya está en `errorRespuestaSchema`; el filtro copia los campos del detalle como con `diferencias` |
 | `CierrePorciones.barrer()` devuelve `Promise<{ empresas: number, cierres: number }>` | `Promise<void>` | P3 necesita confirmar cuántas empresas y cierres procesó el barrido sin leer el kardex entero; `crearWorker(...).cierrePorciones` expone el mismo resultado (decisión del orquestador tras revisar P3) |
 | El barrido calcula `hoy` de cada sucursal con el reloj inyectado (`Reloj`), nunca con el reloj del sistema | Leer la hora del sistema dentro del barrido | Así las pruebas con `RelojManual` controlan el barrido igual que el resto de la ruta crítica, sin depender de la fecha real (decisión del orquestador tras revisar P3) |
 
@@ -153,7 +156,8 @@ Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma u
 
 1. `202611290001-carta-destino-sobrantes.ts` (7a): `ALTER TABLE producto ADD COLUMN destino_sobrantes text NOT NULL DEFAULT 'MERMA' CHECK (…)`. Sin datos que mover (el valor por defecto rellena).
 2. `202611290002-inventario.ts` (7a): `inventario_sucursal`, `stock_sucursal`, `movimiento_kardex`, `operacion_stock`, con `sqlTablaDeEmpresaTrazable` (`llaveDeEquipo: true`), llaves foráneas compuestas, `CHECK`, índices únicos parciales y privilegios del criterio 48. El `down` borra las tablas.
-3. `2026MMDD0001-inventario-compras.ts` (7b, con la fecha en que se implemente): `proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`. `stock_sucursal` ya tiene `costo_promedio`, `stock_minimo` y `bajo_minimo_desde` desde la 2.
+3. `202611290003-inventario-actor-del-cierre.ts` (7a): función `public.trazabilidad_cierre()` y trigger del mismo nombre en `movimiento_kardex`: las filas con origen `CIERRE_DIA` quedan a nombre de `sistema:cierre-porciones`, sin importar el actor de la transacción que las registra. El `down` los quita.
+4. `2026MMDD0001-inventario-compras.ts` (7b, con la fecha en que se implemente): `proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`. `stock_sucursal` ya tiene `costo_promedio`, `stock_minimo` y `bajo_minimo_desde` desde la 2.
 
 ## Riesgos
 

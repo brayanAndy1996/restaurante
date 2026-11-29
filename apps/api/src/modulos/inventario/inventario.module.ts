@@ -5,8 +5,10 @@ import { SeguridadModule } from '../seguridad';
 import { AjustesController } from './ajustes.controller';
 import { CierrePorciones } from './cierre-porciones';
 import { ConsultasController } from './consultas.controller';
+import { EventosInventario } from './eventos-inventario';
 import { InventarioConsultaService } from './inventario-consulta.service';
 import { InventarioService } from './inventario.service';
+import { MovimientosDeStock } from './movimientos';
 import { OperacionesStockService } from './operaciones.service';
 import { PorcionesController } from './porciones.controller';
 import { ReglasController } from './reglas.controller';
@@ -26,6 +28,8 @@ import { ReglasInventarioService } from './reglas.service';
   controllers: [ReglasController, PorcionesController, AjustesController, ConsultasController],
   providers: [
     InventarioService,
+    MovimientosDeStock,
+    EventosInventario,
     InventarioConsultaService,
     ReglasInventarioService,
     OperacionesStockService,

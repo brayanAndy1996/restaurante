@@ -88,6 +88,14 @@ export class ReglasInventarioService {
     return { sucursalId: sucursal, bloquearUnidadesSinStock: despues };
   }
 
+  /**
+   * Si la sucursal bloquea las unidades sin stock (criterio 14), para el envío: una sola consulta, sin comprobar la
+   * sucursal (la sesión ya la trae) y sin escribir. Sin fila guardada, `false`.
+   */
+  async bloqueaUnidades(sucursalId: string): Promise<boolean> {
+    return (await this.leer(sucursalId, false))?.bloquear_unidades_sin_stock ?? false;
+  }
+
   /** Criterio 2: lo que necesita el comandero de la sucursal activa, también sin el módulo. */
   async paraComandero(): Promise<ReglasComanderoRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();

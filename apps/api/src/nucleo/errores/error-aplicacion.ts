@@ -1,5 +1,11 @@
 import { HttpException } from '@nestjs/common';
-import type { CampoError, CodigoError, SeQuita, UsadoEn } from '@restaurante/contratos';
+import type {
+  CampoError,
+  CodigoError,
+  ErrorRespuesta,
+  SeQuita,
+  UsadoEn,
+} from '@restaurante/contratos';
 import type { EstadoLlamado, MedioPago } from '@restaurante/dominio';
 import type { ZodError } from 'zod';
 
@@ -28,6 +34,8 @@ export interface DetalleDeError {
   ordenes?: number;
   /** Solo en `DIFERENCIA_SIN_MOTIVO` (historia 006, criterios 31 y 32): los medios que no cuadran, sin montos. */
   diferencias?: { medio: MedioPago }[];
+  /** Solo en `STOCK_INSUFICIENTE` (historia 007, criterios 6 y 12): lo que no alcanza, ordenado por nombre. */
+  faltantes?: NonNullable<ErrorRespuesta['faltantes']>;
 }
 
 /** Opciones de un `ErrorAplicacion` que no son parte de su respuesta HTTP. */
