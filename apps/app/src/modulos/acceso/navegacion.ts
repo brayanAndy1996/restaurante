@@ -6,7 +6,7 @@ import { requisitoDeSesion } from './permisos';
 type SesionDeNavegacion = Pick<SesionRespuesta, 'permisos' | 'modulos' | 'esAdministrador'>;
 
 export type IdDeDestino =
-  'inicio' | 'salon' | 'caja' | 'cocina' | 'carta' | 'disponibilidad' | 'ajustes';
+  'inicio' | 'salon' | 'caja' | 'cocina' | 'carta' | 'disponibilidad' | 'inventario' | 'ajustes';
 
 export interface Destino {
   id: IdDeDestino;
@@ -83,6 +83,28 @@ export function disponibilidadVaEnCocina(sesion: SesionDeNavegacion | null | und
 }
 
 /**
+ * "Inventario" (007, criterio 52): quien ajusta el stock (`AJUSTAR_STOCK`: Supervisor y Administrador), si la sucursal
+ * tiene el módulo de Inventario en su plan. Cuenta el stock de la sucursal, registra mermas y muestra el kardex.
+ */
+export function veElInventario(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return sesion ? puede(sesion, 'AJUSTAR_STOCK', 'INVENTARIO') : false;
+}
+
+/**
+ * El Administrador ya tiene cinco destinos en la barra, así que "Inventario" no va en ella: su puerta es un acceso en
+ * Cocina (junto a "Disponibilidad") y, si el plan no incluye Cocina, el de Ajustes › Inventario. Al Supervisor le
+ * queda un lugar: Salón, Caja, Cocina, Disponibilidad e Inventario.
+ */
+export function inventarioVaEnLaBarra(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return veElInventario(sesion) && !sesion?.esAdministrador;
+}
+
+/** El acceso a "Inventario" dentro de Cocina: el del Administrador, si su plan incluye Cocina (si no, va en Ajustes). */
+export function inventarioVaEnCocina(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return !!sesion?.esAdministrador && veElInventario(sesion) && veLaCocina(sesion);
+}
+
+/**
  * A dónde se entra (criterio 87 de 004): "Salón" para quien atiende mesas, "Cocina" para quien solo usa
  * la pantalla de cocina y "Caja" para quien solo opera la caja. `null` si no tiene ninguna (por ejemplo, el plan
  * no incluye el módulo): entonces se queda en Inicio.
@@ -99,8 +121,8 @@ export function destinoInicial(sesion: SesionDeNavegacion | null | undefined): s
  * Sale de `permisos` y `modulos` de `GET /sesion`, no del nombre del rol:
  *
  * - Mozo: Salón. Cajero: Salón, Caja y Carta. Cocina/Barra: Cocina y Disponibilidad.
- * - Supervisor: Salón, Caja, Cocina y Disponibilidad.
- * - Administrador: Salón, Caja, Cocina, Carta y Ajustes; "Disponibilidad" es un acceso dentro de Cocina.
+ * - Supervisor: Salón, Caja, Cocina, Disponibilidad e Inventario (007; este último solo con el módulo en el plan).
+ * - Administrador: Salón, Caja, Cocina, Carta y Ajustes; "Disponibilidad" e "Inventario" son accesos dentro de Cocina.
  *
  * "Caja" solo aparece con el módulo de Caja en el plan. "Inicio" solo aparece si la persona no tiene ni Salón ni
  * Cocina ni Caja, porque entonces es donde aterriza. Las acciones que no puede hacer no aparecen (no se muestran
@@ -130,6 +152,9 @@ export function destinosDeNavegacion(sesion: SesionDeNavegacion | null | undefin
       etiqueta: 'Disponibilidad',
       fin: false,
     });
+  // El stock de la sucursal (007): Supervisor. El Administrador entra por Cocina o por Ajustes (no cabe en su barra).
+  if (inventarioVaEnLaBarra(sesion))
+    destinos.push({ id: 'inventario', a: '/inventario', etiqueta: 'Inventario', fin: false });
   // "Ajustes" agrupa Usuarios, Acceso, Mapa de mesas y, en 3b, Impresión.
   if (sesion.esAdministrador)
     destinos.push({ id: 'ajustes', a: '/administracion', etiqueta: 'Ajustes', fin: false });

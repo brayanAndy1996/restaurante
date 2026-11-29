@@ -13,7 +13,8 @@ export type SeccionDeAjustes =
   | 'carta-web'
   | 'cajas'
   | 'emisores'
-  | 'comprobantes';
+  | 'comprobantes'
+  | 'inventario';
 
 const SECCIONES: readonly OpcionDeSegmento<SeccionDeAjustes>[] = [
   { valor: 'usuarios', etiqueta: 'Usuarios' },
@@ -24,6 +25,7 @@ const SECCIONES: readonly OpcionDeSegmento<SeccionDeAjustes>[] = [
   { valor: 'cajas', etiqueta: 'Cajas' },
   { valor: 'emisores', etiqueta: 'Emisores' },
   { valor: 'comprobantes', etiqueta: 'Comprobantes' },
+  { valor: 'inventario', etiqueta: 'Inventario' },
 ];
 
 export const RUTA_DE_SECCION: Record<SeccionDeAjustes, string> = {
@@ -35,6 +37,7 @@ export const RUTA_DE_SECCION: Record<SeccionDeAjustes, string> = {
   cajas: '/administracion/cajas',
   emisores: '/administracion/emisores',
   comprobantes: '/administracion/comprobantes',
+  inventario: '/administracion/inventario',
 };
 
 interface PropsMarco {
@@ -47,14 +50,19 @@ interface PropsMarco {
 
 /**
  * Ajustes del Administrador (criterio 87 de 004): una sola puerta para Usuarios, Acceso, Mapa de
- * mesas, Impresión (3b), Carta web (005), Cajas, Emisores y Comprobantes (006). Es una pantalla con el cambio de sección arriba, como la Carta, para que
+ * mesas, Impresión (3b), Carta web (005), Cajas, Emisores, Comprobantes (006) e Inventario (007). Es una pantalla con el cambio de sección arriba, como la Carta, para que
  * "Ajustes" sea un destino de la navegación y no tres.
  */
 export function MarcoDeAjustes({ actual, pie, ancho = 'estrecho', children }: PropsMarco) {
   const navegar = useNavigate();
   // «Comprobantes» (006, 6b) solo está si el plan de la sucursal incluye Facturación.
   const { sesion } = useSesion();
-  const secciones = SECCIONES.filter((s) => s.valor !== 'comprobantes' || tieneFacturacion(sesion));
+  // «Inventario» (007) también solo está si el plan incluye ese módulo.
+  const secciones = SECCIONES.filter(
+    (s) =>
+      (s.valor !== 'comprobantes' || tieneFacturacion(sesion)) &&
+      (s.valor !== 'inventario' || (sesion?.modulos.includes('INVENTARIO') ?? false)),
+  );
   return (
     <Pagina titulo="Ajustes" ancho={ancho} {...(pie ? { pie } : {})}>
       <div className="ajustes__secciones">

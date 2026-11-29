@@ -11,6 +11,7 @@ import { InicioPagina } from './modulos/acceso/InicioPagina';
 import { PinPagina } from './modulos/acceso/PinPagina';
 import { RecordarEquipoAutomatico } from './modulos/acceso/RecordarEquipo';
 import {
+  veElInventario,
   veElSalon,
   veLaCaja,
   veLaCocina,
@@ -96,6 +97,24 @@ const GrupoEditarPagina = lazy(() =>
 const DisponibilidadPagina = lazy(() =>
   import('./modulos/disponibilidad/DisponibilidadPagina').then((m) => ({
     default: m.DisponibilidadPagina,
+  })),
+);
+// El inventario (007): stock, contar, merma y kardex del Supervisor y del Administrador; todo bajo demanda.
+const InventarioPagina = lazy(() =>
+  import('./modulos/inventario/InventarioPagina').then((m) => ({ default: m.InventarioPagina })),
+);
+const ContarPagina = lazy(() =>
+  import('./modulos/inventario/OperacionDeStockPagina').then((m) => ({ default: m.ContarPagina })),
+);
+const MermaPagina = lazy(() =>
+  import('./modulos/inventario/OperacionDeStockPagina').then((m) => ({ default: m.MermaPagina })),
+);
+const KardexPagina = lazy(() =>
+  import('./modulos/inventario/KardexPagina').then((m) => ({ default: m.KardexPagina })),
+);
+const ReglasInventarioPagina = lazy(() =>
+  import('./modulos/administracion/inventario/ReglasInventario').then((m) => ({
+    default: m.ReglasInventarioPagina,
   })),
 );
 const SalonPagina = lazy(() =>
@@ -287,6 +306,16 @@ function RutaDeDisponibilidad() {
 }
 
 /**
+ * El inventario lo ve quien tiene `AJUSTAR_STOCK` con su rol en la sucursal activa y el módulo de Inventario en su plan
+ * (007, criterio 52): Supervisor y Administrador. La guarda solo ordena la pantalla: la API decide.
+ */
+function RutaDeInventario() {
+  const { sesion } = useSesion();
+  if (!veElInventario(sesion)) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
+/**
  * El salón lo ve quien tiene `ATENDER_MESA` con su rol en la sucursal activa y el módulo de Salón en su plan
  * (criterio 87 de 004). La guarda solo ordena la pantalla: la API decide.
  */
@@ -401,6 +430,12 @@ export function App() {
               <Route element={<RutaDeDisponibilidad />}>
                 <Route path="/disponibilidad" element={<DisponibilidadPagina />} />
               </Route>
+              <Route element={<RutaDeInventario />}>
+                <Route path="/inventario" element={<InventarioPagina />} />
+                <Route path="/inventario/contar" element={<ContarPagina />} />
+                <Route path="/inventario/merma" element={<MermaPagina />} />
+                <Route path="/inventario/:productoId" element={<KardexPagina />} />
+              </Route>
               <Route element={<RutaDeAdministrador />}>
                 <Route
                   path="/administracion"
@@ -416,6 +451,7 @@ export function App() {
                 <Route path="/administracion/carta-web" element={<CartaWebPagina />} />
                 <Route path="/administracion/cajas" element={<CajasPagina />} />
                 <Route path="/administracion/emisores" element={<EmisoresPagina />} />
+                <Route path="/administracion/inventario" element={<ReglasInventarioPagina />} />
                 <Route element={<RutaDeComprobantes />}>
                   <Route
                     path="/administracion/comprobantes"

@@ -6,6 +6,7 @@ import {
   IconoCocina,
   IconoDisponibilidad,
   IconoInicio,
+  IconoInventario,
   IconoPago,
   IconoSalon,
   Navegacion,
@@ -40,6 +41,7 @@ const ICONO_DE_DESTINO: Record<IdDeDestino, LucideIcon> = {
   cocina: IconoCocina,
   carta: IconoCarta,
   disponibilidad: IconoDisponibilidad,
+  inventario: IconoInventario,
   ajustes: IconoAjustes,
 };
 
@@ -53,8 +55,8 @@ export function AppLayout() {
   const { sesion } = useSesion();
   const estado = useEstadoDeCenefa();
   const destinos = destinosDeNavegacion(sesion);
-  // "Disponibilidad" no cabe en el riel de 72 px: con ese destino el riel mide 96.
-  const rielAncho = destinos.some((d) => d.id === 'disponibilidad');
+  // "Disponibilidad" no cabe en el riel de 72 px: con ese destino el riel mide 96. "Inventario" tampoco, con su icono.
+  const rielAncho = destinos.some((d) => d.id === 'disponibilidad' || d.id === 'inventario');
   return (
     <div className={rielAncho ? 'app app--riel-ancho' : 'app'}>
       <TiempoRealDeSesion />

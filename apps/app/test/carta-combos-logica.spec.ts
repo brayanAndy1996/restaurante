@@ -531,8 +531,12 @@ describe('menú del día: repetir las de otro día', () => {
 });
 
 describe('secciones de Disponibilidad', () => {
-  it('las secciones son "Agotados" (la primera) y el menú del día', () => {
-    expect(SECCIONES_DE_DISPONIBILIDAD.map((s) => s.valor)).toEqual(['agotados', 'menu']);
+  it('las secciones son "Agotados" (la primera), el menú del día y, con Inventario (007), las porciones', () => {
+    expect(SECCIONES_DE_DISPONIBILIDAD.map((s) => s.valor)).toEqual([
+      'agotados',
+      'menu',
+      'porciones',
+    ]);
   });
 
   it('una sección desconocida o ausente cae en la primera', () => {
