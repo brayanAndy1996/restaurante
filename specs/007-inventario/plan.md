@@ -145,6 +145,9 @@ Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma u
 | Promedio con 6 decimales, totales con 2 | 2 decimales en todo | Con 2 decimales el promedio de compras por caja se deforma rápido |
 | Rutas de proveedores bajo `/inventario` | `/proveedores` | La clasificación de rutas queda en un solo prefijo |
 | Clase del puerto renombrada a `PuertoInventarioModule` | Otro nombre para el módulo nuevo | El módulo de dominio se llama como su carpeta, igual que los demás |
+| `stockSalonRespuestaSchema.disponible` pasa de `nonnegative()` a `int()` (admite negativos) | Dejarlo `nonnegative()` y truncar en 0 | El criterio 49 exige mostrar el saldo negativo de unidades vendidas de más; no es una prueba protegida de 004, así que se puede relajar (decisión del orquestador tras revisar P2) |
+| `CierrePorciones.barrer()` devuelve `Promise<{ empresas: number, cierres: number }>` | `Promise<void>` | P3 necesita confirmar cuántas empresas y cierres procesó el barrido sin leer el kardex entero; `crearWorker(...).cierrePorciones` expone el mismo resultado (decisión del orquestador tras revisar P3) |
+| El barrido calcula `hoy` de cada sucursal con el reloj inyectado (`Reloj`), nunca con el reloj del sistema | Leer la hora del sistema dentro del barrido | Así las pruebas con `RelojManual` controlan el barrido igual que el resto de la ruta crítica, sin depender de la fecha real (decisión del orquestador tras revisar P3) |
 
 ## Migraciones
 
