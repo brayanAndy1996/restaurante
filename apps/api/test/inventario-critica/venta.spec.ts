@@ -59,6 +59,16 @@ let ctx: AppInventario;
 let admin: Client;
 let mundo: Mundo;
 const A = (): MundoEmpresa => mundo.A;
+
+/** Los ids de las filas de auditoría que ya hay de una acción. */
+const idsDeAuditoria = async (accion: string) =>
+  new Set((await auditoriaDe(admin, A().empresaId, accion)).map((f) => String(f.id)));
+/**
+ * Las filas nuevas de una acción, reconocidas por su id y no por su posición: con el reloj congelado las
+ * filas empatan en `ocurrido_en` y su orden no es estable.
+ */
+const auditoriaNueva = async (accion: string, antes: Set<string>) =>
+  (await auditoriaDe(admin, A().empresaId, accion)).filter((f) => !antes.has(String(f.id)));
 const c = () => A().carta;
 const L = () => lineas(A());
 
@@ -298,11 +308,13 @@ describe('criterio 12 · una porción que no alcanza rechaza el envío entero (t
   });
 
   it('con dos porciones que faltan en el mismo envío, salen las dos faltantes ordenadas por nombre (Chicha morada primero)', async () => {
-    await fijarSaldos(A(), { [c().hamburguesa]: 2, [c().chichaMorada]: 0 });
+    // La Chicha queda en 1 y no en 0: un ajuste que deja una porción en 0 la agota sola (criterio 41) y
+    // la carta rechazaría la opción antes de llegar al inventario.
+    await fijarSaldos(A(), { [c().hamburguesa]: 2, [c().chichaMorada]: 1 });
     const res = await enviarCrudo(A(), [L().combo(['Chicha', 'Papas'], 3)]);
     esperarError(res, 422, 'STOCK_INSUFICIENTE');
     expect(res.body.faltantes).toEqual([
-      { productoId: c().chichaMorada, nombre: 'Chicha morada', disponible: 0, pedido: 3 },
+      { productoId: c().chichaMorada, nombre: 'Chicha morada', disponible: 1, pedido: 3 },
       { productoId: c().hamburguesa, nombre: 'Hamburguesa clásica', disponible: 2, pedido: 3 },
     ]);
     expect(res.body.mensaje).toContain('Chicha morada');
@@ -443,7 +455,7 @@ describe('criterio 15 · una porción que llega a 0 queda agotada por el sistema
 
   it('con la Hamburguesa en 3, Combo (Inca Kola, Papas) × 3 responde 201, deja 0 y la agota con SIN_STOCK, auditoría y evento', async () => {
     await fijarSaldos(A(), { [c().hamburguesa]: 3 });
-    const filasAntes = (await auditoriaDe(admin, A().empresaId, 'marcar_agotado')).length;
+    const filasAntes = await idsDeAuditoria('marcar_agotado');
     const { resultado: res, eventos } = await conEventos(ctx, () =>
       enviarCrudo(A(), [L().combo(['Inca Kola', 'Papas'], 3)]),
     );
@@ -454,7 +466,7 @@ describe('criterio 15 · una porción que llega a 0 queda agotada por el sistema
       origen: 'SIN_STOCK',
     });
     // La fila de auditoría `marcar_agotado` de 003, con quien envió y el origen en el detalle.
-    const filas = (await auditoriaDe(admin, A().empresaId, 'marcar_agotado')).slice(filasAntes);
+    const filas = await auditoriaNueva('marcar_agotado', filasAntes);
     expect(filas).toHaveLength(1);
     expect(filas[0]).toMatchObject({
       entidad: 'producto',
@@ -600,13 +612,13 @@ describe('criterio 17 · cuando el saldo de una porción vuelve a ser positivo, 
 
   it('una carga reactiva la porción: borra el agotado, deja `reactivar_agotado` y publica carta.disponibilidad con agotado false', async () => {
     await agotarHamburguesa();
-    const filasAntes = (await auditoriaDe(admin, A().empresaId, 'reactivar_agotado')).length;
+    const filasAntes = await idsDeAuditoria('reactivar_agotado');
     const { eventos } = await conEventos(ctx, () =>
       cargarOk(ctx, A().t.cocina, [{ productoId: c().hamburguesa, cantidad: 5 }]),
     );
     expect(await saldoDe(admin, A().S1, c().hamburguesa)).toBe(5);
     expect(await agotadoDe(admin, A().S1, c().hamburguesa)).toBeNull();
-    const filas = (await auditoriaDe(admin, A().empresaId, 'reactivar_agotado')).slice(filasAntes);
+    const filas = await auditoriaNueva('reactivar_agotado', filasAntes);
     expect(filas).toHaveLength(1);
     expect(filas[0]).toMatchObject({ entidad: 'producto', entidad_id: c().hamburguesa });
     const disponibilidad = eventos.filter((ev) => ev.nombre === 'carta.disponibilidad');

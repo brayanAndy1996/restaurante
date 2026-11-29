@@ -593,11 +593,16 @@ describe('criterio 55 · sin el módulo INVENTARIO en el plan, 403 MODULO_NO_INC
 // 45 y 56 · Auditoría
 // ===================================================================================================
 
-/** Las filas nuevas de una acción desde que había `antes`. */
-async function nuevas(accion: string, antes: number): Promise<Libre[]> {
-  return (await auditoriaDe(admin, A().empresaId, accion)).slice(antes);
+/**
+ * Las filas nuevas de una acción: las que no estaban entre las `antes`. Se reconocen por su id y no por su
+ * posición: con el reloj congelado las filas empatan en `ocurrido_en` y su orden no es estable.
+ */
+async function nuevas(accion: string, antes: Set<string>): Promise<Libre[]> {
+  return (await auditoriaDe(admin, A().empresaId, accion)).filter((f) => !antes.has(String(f.id)));
 }
-const cuantas = async (accion: string) => (await auditoriaDe(admin, A().empresaId, accion)).length;
+/** Los ids de las filas que ya hay de una acción. */
+const yaHabia = async (accion: string) =>
+  new Set((await auditoriaDe(admin, A().empresaId, accion)).map((f) => String(f.id)));
 
 const ordenarPorProducto = (lineasAuditadas: Libre[]) =>
   [...lineasAuditadas].sort((a, b) => String(a.productoId).localeCompare(String(b.productoId)));
@@ -608,7 +613,7 @@ describe('criterios 45 y 56 · el ajuste por conteo deja exactamente una fila aj
     await fijarSaldos(A(), { [c().hamburguesa]: 10, [c().gaseosa]: 10, [c().incaKola500]: 24 });
     const id = randomUUID();
     const claveDelAjuste = randomUUID();
-    const antes = await cuantas('ajustar_stock');
+    const antes = await yaHabia('ajustar_stock');
     const respuesta = await ajustarOk(
       ctx,
       A().t.supervisor,
@@ -691,7 +696,7 @@ describe('criterios 45 y 56 · el ajuste por conteo deja exactamente una fila aj
 
   it('un ajuste en el que ninguna línea cambia nada igual deja su fila (es un conteo hecho) y ningún movimiento', async () => {
     await fijarSaldos(A(), { [c().gaseosa]: 10 });
-    const antes = await cuantas('ajustar_stock');
+    const antes = await yaHabia('ajustar_stock');
     const numero = await ultimoNumero(admin, A().S1, c().gaseosa);
     const respuesta = await ajustarOk(ctx, A().t.supervisor, [
       { productoId: c().gaseosa, cantidadContada: 10 },
@@ -719,7 +724,7 @@ describe('criterios 45 y 56 · el ajuste por conteo deja exactamente una fila aj
   });
 
   it('ninguna fila en un rechazo: producto sin control, producto de otra empresa, cuerpo inválido', async () => {
-    const antes = await cuantas('ajustar_stock');
+    const antes = await yaHabia('ajustar_stock');
     const sinControl = await ajustarCrudo(ctx, A().t.supervisor, [
       { productoId: c().lomo, cantidadContada: 3 },
     ]);
@@ -748,7 +753,7 @@ describe('criterios 45 y 56 · la merma deja exactamente una fila registrar_merm
     await fijarSaldos(A(), { [c().cervezaPilsen]: 24, [c().chichaMorada]: 10 });
     const id = randomUUID();
     const claveDeLaMerma = randomUUID();
-    const antes = await cuantas('registrar_merma');
+    const antes = await yaHabia('registrar_merma');
     await mermarOk(
       ctx,
       A().t.supervisor,
@@ -835,7 +840,7 @@ describe('criterio 56 · la carga no audita; la configuración deja configurar_i
   });
 
   it('cambiar la regla deja una fila con el antes y el después; repetirla sin cambios responde 200 sin fila', async () => {
-    const antes = await cuantas('configurar_inventario_sucursal');
+    const antes = await yaHabia('configurar_inventario_sucursal');
     const cambiar = (valor: boolean, token = A().t.admin) =>
       llamar(ctx, token, {
         metodo: 'patch',
@@ -870,7 +875,7 @@ describe('criterio 56 · la carga no audita; la configuración deja configurar_i
   });
 
   it('un cuerpo inválido o una sucursal de otra empresa no dejan fila', async () => {
-    const antes = await cuantas('configurar_inventario_sucursal');
+    const antes = await yaHabia('configurar_inventario_sucursal');
     esperarError(
       await llamar(ctx, A().t.admin, {
         metodo: 'patch',
