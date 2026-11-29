@@ -9,8 +9,11 @@ import { Injectable } from '@nestjs/common';
  */
 @Injectable()
 export class CierrePorciones {
-  /** Una vuelta del barrido; con `NODE_ENV=test` las pruebas la llaman a mano. */
-  async barrer(): Promise<void> {
+  /**
+   * Una vuelta del barrido; con `NODE_ENV=test` las pruebas la llaman a mano. Devuelve cuántas empresas recorrió y
+   * cuántos cierres registró (decisión del plan). El "hoy" de cada sucursal sale del reloj inyectado.
+   */
+  async barrer(): Promise<{ empresas: number; cierres: number }> {
     throw new Error('No implementado');
   }
 }
