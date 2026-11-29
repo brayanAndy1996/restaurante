@@ -9,18 +9,21 @@ export interface EstacionVisible {
   nombre: string;
 }
 
-/** El control de stock de un producto (historia 007): su tipo y el destino de sus sobrantes. */
+/**
+ * Lo que inventario lee de un producto (historia 007): su tipo de control, el destino de sus sobrantes, su nombre, si
+ * está activo y su familia. Inventario no consulta las tablas de la carta.
+ */
 export interface ControlDeStock {
   tipoControlStock: TipoControlStock;
   destinoSobrantes: DestinoSobrantes;
+  nombre: string;
+  activo: boolean;
+  familia: { id: string; nombre: string };
 }
 
 /** Un producto con control de stock (`UNIDADES` o `PORCIONES`) visto por el inventario (historia 007, criterios 30 y 46). */
 export interface ProductoConControl extends ControlDeStock {
   productoId: string;
-  nombre: string;
-  familia: { id: string; nombre: string };
-  activo: boolean;
 }
 
 /** Filtros de `productosConControl`. */
@@ -31,7 +34,40 @@ export interface FiltroProductosConControl {
   buscar?: string;
   /** Además de los activos y disponibles en la sucursal, estos productos aunque estén inactivos (los que tienen saldo). */
   incluirIds?: readonly string[];
+  /**
+   * `CARTA` (por defecto): familias y productos en el orden de la carta (criterio 30). `NOMBRE`: las familias en el
+   * orden de la carta y dentro de cada una por nombre (criterio 46).
+   */
+  orden?: 'CARTA' | 'NOMBRE';
 }
+
+interface FilaControl {
+  id: string;
+  nombre: string;
+  tipo_control_stock: TipoControlStock;
+  destino_sobrantes: DestinoSobrantes;
+  activo: boolean;
+  familia_id: string;
+  familia_nombre: string;
+}
+
+const COLUMNAS_CONTROL = `p.id, p.nombre, p.tipo_control_stock, p.destino_sobrantes, p.activo, p.familia_id,
+            f.nombre AS familia_nombre`;
+
+const aControl = (f: FilaControl): ControlDeStock => ({
+  tipoControlStock: f.tipo_control_stock,
+  destinoSobrantes: f.destino_sobrantes,
+  nombre: f.nombre,
+  activo: f.activo,
+  familia: { id: f.familia_id, nombre: f.familia_nombre },
+});
+
+/** Texto en minúsculas y sin tildes (también la eñe), igual que lo hace `translate` en la consulta. */
+const normalizarBusqueda = (texto: string): string =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 /**
  * Lecturas de las estaciones para otros módulos (historia 004): `carta` es dueño de `estacion` y nadie más la
@@ -67,31 +103,61 @@ export class CartaConsultaService {
   }
 
   /**
-   * El tipo de control y el destino de los sobrantes de cada producto pedido (historia 007, plan paso 4), en una sola
-   * consulta. Un producto de otra empresa o inexistente no aparece. Fase A: sin implementar.
+   * El tipo de control, el destino de los sobrantes, el nombre, si está activo y la familia de cada producto pedido
+   * (historia 007, plan paso 4), en una sola consulta. Un producto de otra empresa o inexistente no aparece.
    */
   async controlDeStock(
     productoIds: readonly string[],
     transaccion?: Transaction,
   ): Promise<Map<string, ControlDeStock>> {
-    void productoIds;
-    void transaccion;
-    throw new Error('No implementado');
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return new Map();
+    const filas = await this.conexion.query<FilaControl>(
+      `SELECT ${COLUMNAS_CONTROL}
+         FROM producto p JOIN familia f ON f.id = p.familia_id
+        WHERE p.id = ANY($1::uuid[])`,
+      { bind: [ids], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    return new Map(filas.map((f) => [f.id, aControl(f)]));
   }
 
   /**
    * Los productos con control de la empresa que están activos y disponibles en la sucursal (más los de
    * `incluirIds`), por familia y nombre, con su familia y el destino de sus sobrantes (historia 007, criterios 30 y
-   * 46), en una sola consulta. Fase A: sin implementar.
+   * 46), en una sola consulta.
    */
   async productosConControl(
     sucursalId: string,
-    filtro?: FiltroProductosConControl,
+    filtro: FiltroProductosConControl = {},
     transaccion?: Transaction,
   ): Promise<ProductoConControl[]> {
-    void sucursalId;
-    void filtro;
-    void transaccion;
-    throw new Error('No implementado');
+    const incluir = [...new Set((filtro.incluirIds ?? []).map((id) => id.toLowerCase()))];
+    const buscar = filtro.buscar === undefined ? '' : normalizarBusqueda(filtro.buscar.trim());
+    const orden =
+      filtro.orden === 'NOMBRE'
+        ? 'f.orden, f.id, lower(p.nombre), p.id'
+        : 'f.orden, f.id, p.orden, p.id';
+    const filas = await this.conexion.query<FilaControl>(
+      `SELECT ${COLUMNAS_CONTROL}
+         FROM producto p
+         JOIN familia f ON f.id = p.familia_id
+         LEFT JOIN producto_sucursal ps ON ps.producto_id = p.id AND ps.sucursal_id = $1
+        WHERE p.tipo_control_stock = ANY($2::text[])
+          AND ((p.activo AND coalesce(ps.disponible, true)) OR p.id = ANY($3::uuid[]))
+          AND ($4 = '' OR strpos(
+                translate(lower(p.nombre), 'áàäâéèëêíìïîóòöôúùüûñ', 'aaaaeeeeiiiioooouuuun'), $4) > 0)
+        ORDER BY ${orden}`,
+      {
+        bind: [
+          sucursalId.toLowerCase(),
+          filtro.control === undefined ? ['UNIDADES', 'PORCIONES'] : [filtro.control],
+          incluir,
+          buscar,
+        ],
+        type: QueryTypes.SELECT,
+        transaction: transaccion,
+      },
+    );
+    return filas.map((f) => ({ productoId: f.id, ...aControl(f) }));
   }
 }

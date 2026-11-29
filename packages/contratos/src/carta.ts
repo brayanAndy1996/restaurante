@@ -295,11 +295,10 @@ export const productoRespuestaSchema = productoResumenSchema.extend({
   afectacionIgv: afectacionIgvSchema,
   aplicaIcbper: z.boolean(),
   /**
-   * Destino de los sobrantes de un producto por porciones (historia 007, criterio 3). Obligatorio según la
-   * especificación; opcional mientras la API no lo devuelva (fase A de 7a: sin columna todavía). La fase C lo vuelve
-   * obligatorio junto con la migración y `productos.service.ts`.
+   * Destino de los sobrantes de un producto por porciones (historia 007, criterio 3): se guarda para cualquier
+   * producto y solo se usa en los `PORCIONES`.
    */
-  destinoSobrantes: destinoSobrantesSchema.optional(),
+  destinoSobrantes: destinoSobrantesSchema,
   /** Grupos asignados, en orden. */
   grupos: z.array(z.object({ id: uuidSchema, nombre: z.string() })),
   componentes: z.array(

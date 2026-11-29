@@ -382,6 +382,7 @@ describe('grupos en el formulario del producto', () => {
     descripcion: null,
     afectacionIgv: 'GRAVADO',
     aplicaIcbper: false,
+    destinoSobrantes: 'MERMA',
     grupos,
     componentes: [],
     usadoEn: { combos: [], modificadores: [] },

@@ -7,7 +7,7 @@ import type {
   ProductoRespuesta,
   ProductoResumen,
 } from '@restaurante/contratos';
-import { precioEfectivo } from '@restaurante/dominio';
+import { precioEfectivo, type DestinoSobrantes } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API, SQLSTATE, restriccionDe, sqlstateDe } from '../../nucleo/base-de-datos';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../nucleo/archivos';
@@ -54,6 +54,7 @@ interface FilaProducto {
   aplica_icbper: boolean;
   estacion_id: string | null;
   tipo_control_stock: 'UNIDADES' | 'PORCIONES' | 'SIN_CONTROL';
+  destino_sobrantes: DestinoSobrantes;
   foto_clave: string | null;
   orden: number;
   activo: boolean;
@@ -62,7 +63,7 @@ interface FilaProducto {
 }
 
 const COLUMNAS = `p.id, p.familia_id, p.tipo, p.nombre, p.descripcion, p.precio, p.se_vende_solo,
-  p.afectacion_igv, p.aplica_icbper, p.estacion_id, p.tipo_control_stock, p.foto_clave, p.orden, p.activo,
+  p.afectacion_igv, p.aplica_icbper, p.estacion_id, p.tipo_control_stock, p.destino_sobrantes, p.foto_clave, p.orden, p.activo,
   p.creado_en, p.actualizado_en`;
 
 /** Estado de un producto en los nombres de la API: lo que se compara y lo que va a la auditoría. */
@@ -77,6 +78,7 @@ interface EstadoProducto extends Record<string, unknown> {
   aplicaIcbper: boolean;
   estacionId: string | null;
   tipoControlStock: string;
+  destinoSobrantes: DestinoSobrantes;
   activo: boolean;
 }
 
@@ -91,6 +93,7 @@ const CAMPOS_AUDITADOS = [
   'aplicaIcbper',
   'estacionId',
   'tipoControlStock',
+  'destinoSobrantes',
   'activo',
 ] as const;
 
@@ -105,6 +108,7 @@ const estadoDe = (f: FilaProducto): EstadoProducto => ({
   aplicaIcbper: f.aplica_icbper,
   estacionId: f.estacion_id,
   tipoControlStock: f.tipo_control_stock,
+  destinoSobrantes: f.destino_sobrantes,
   activo: f.activo,
 });
 
@@ -186,6 +190,7 @@ export class ProductosService {
       descripcion: f.descripcion,
       afectacionIgv: f.afectacion_igv,
       aplicaIcbper: f.aplica_icbper,
+      destinoSobrantes: f.destino_sobrantes,
       grupos: await this.gruposDe(id),
       componentes: await this.componentesDe(id),
       usadoEn: await usadoEnDe(this.conexion, id),
@@ -348,9 +353,9 @@ export class ProductosService {
     try {
       const filas = await this.conexion.query<{ id: string }>(
         `INSERT INTO producto (empresa_id, familia_id, tipo, nombre, descripcion, precio, se_vende_solo,
-                               afectacion_igv, aplica_icbper, estacion_id, tipo_control_stock, orden,
-                               activo, creado_en, actualizado_en)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                               afectacion_igv, aplica_icbper, estacion_id, tipo_control_stock, destino_sobrantes,
+                               orden, activo, creado_en, actualizado_en)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $13,
                  (SELECT coalesce(max(orden), 0) + 1 FROM producto WHERE familia_id = $2),
                  true, $12, $12)
          RETURNING id`,
@@ -368,6 +373,7 @@ export class ProductosService {
             entrada.estacionId ?? null,
             entrada.tipoControlStock,
             ahora,
+            entrada.destinoSobrantes ?? 'MERMA',
           ],
           type: QueryTypes.SELECT,
         },
@@ -401,6 +407,7 @@ export class ProductosService {
         aplicaIcbper: entrada.aplicaIcbper,
         estacionId: entrada.estacionId ?? null,
         tipoControlStock: entrada.tipoControlStock,
+        destinoSobrantes: entrada.destinoSobrantes ?? 'MERMA',
         ...(grupos.length > 0 ? { gruposModificadores: grupos } : {}),
         ...(componentes.length > 0 ? { componentes } : {}),
         ...(noDisponibleEn.length > 0 ? { noDisponibleEn } : {}),
@@ -451,6 +458,7 @@ export class ProductosService {
             ? antes.estacionId
             : null,
       tipoControlStock: cambios.tipoControlStock ?? antes.tipoControlStock,
+      destinoSobrantes: cambios.destinoSobrantes ?? antes.destinoSobrantes,
       activo: cambios.activo ?? antes.activo,
     };
 
@@ -560,7 +568,7 @@ export class ProductosService {
       await this.conexion.query(
         `UPDATE producto SET tipo = $14, nombre = $2, descripcion = $3, familia_id = $4, precio = $5,
                 se_vende_solo = $6, afectacion_igv = $7, aplica_icbper = $8, estacion_id = $9,
-                tipo_control_stock = $10, activo = $11, actualizado_en = $12,
+                tipo_control_stock = $10, activo = $11, actualizado_en = $12, destino_sobrantes = $15,
                 orden = CASE WHEN $13::boolean
                   THEN (SELECT coalesce(max(orden), 0) + 1 FROM producto WHERE familia_id = $4)
                   ELSE orden END
@@ -581,6 +589,7 @@ export class ProductosService {
             ahora,
             cambiaFamilia, // un producto que cambia de familia queda el último de la nueva (criterio 13)
             despues.tipo,
+            despues.destinoSobrantes,
           ],
         },
       );

@@ -99,6 +99,7 @@ const completo = (base: ProductoResumen, extra = {}): ProductoRespuesta => ({
   descripcion: null,
   afectacionIgv: 'GRAVADO',
   aplicaIcbper: false,
+  destinoSobrantes: 'MERMA',
   grupos: [],
   componentes: [],
   usadoEn: { combos: [], modificadores: [] },
