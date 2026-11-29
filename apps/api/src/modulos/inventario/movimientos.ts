@@ -226,6 +226,47 @@ export class MovimientosDeStock {
           FOR UPDATE`,
       { bind: [sucursalId, ids], type: QueryTypes.SELECT },
     );
+    return this.armarLote(sucursalId, filas, tipos, destinos, dia);
+  }
+
+  /**
+   * Las filas de la sucursal con un día de saldo anterior a `hoy` (un cierre que nadie registró todavía) para el
+   * barrido del cierre (criterios 35 y 37): las toma con `FOR UPDATE SKIP LOCKED` en orden de `producto_id`. Si una
+   * operación tiene una fila, esa operación registra el cierre y el barrido no la espera (nunca frena una venta). El
+   * tipo y el destino salen de la carta de ahora; lo que ya no es una porción solo limpia su día. `null` si no hay nada
+   * que cerrar.
+   */
+  async abrirVencidas(
+    sucursalId: string,
+    dia: { horaCorte: string; hoy: string; ahora: Date },
+  ): Promise<LoteDeStock | null> {
+    const filas = await this.conexion.query<FilaStock>(
+      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo_numero
+         FROM stock_sucursal
+        WHERE sucursal_id = $1 AND dia_saldo < $2::date
+        ORDER BY producto_id
+          FOR UPDATE SKIP LOCKED`,
+      { bind: [sucursalId, dia.hoy], type: QueryTypes.SELECT },
+    );
+    if (filas.length === 0) return null;
+    const destinos = await this.carta.controlDeStock(filas.map((f) => f.producto_id));
+    const tipos = new Map<string, ControlConStock>(
+      filas.map((f) => [
+        f.producto_id,
+        destinos.get(f.producto_id)?.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES',
+      ]),
+    );
+    return this.armarLote(sucursalId, filas, tipos, destinos, dia);
+  }
+
+  /** El lote de una operación: el estado de cada fila tomada con su cierre pendiente. */
+  private armarLote(
+    sucursalId: string,
+    filas: readonly FilaStock[],
+    tipos: ReadonlyMap<string, ControlConStock>,
+    destinos: ReadonlyMap<string, ControlDeStock>,
+    dia: { horaCorte: string; hoy: string; ahora: Date },
+  ): LoteDeStock {
     const estados = new Map<string, EstadoDeProducto>();
     for (const fila of filas) {
       const tipo = tipos.get(fila.producto_id) ?? 'UNIDADES';
@@ -324,9 +365,14 @@ export class MovimientosDeStock {
       resultados.set(id, { productoId: id, saldoAntes: estado.vigente, saldoDespues: saldo });
       const esPorcion = estado.tipoControlStock === 'PORCIONES';
       // Si el reloj retrocedió, el día del saldo no se adelanta ni se atrasa: no se cierra nada (criterio 38).
-      const diaSaldo =
-        esPorcion && (estado.diaSaldo === null || estado.diaSaldo < lote.hoy)
+      // Lo que ya no es una porción (cambió de tipo después de guardarse) solo limpia su día vencido.
+      const vencido = estado.diaSaldo !== null && estado.diaSaldo < lote.hoy;
+      const diaSaldo = esPorcion
+        ? estado.diaSaldo === null || vencido
           ? lote.hoy
+          : estado.diaSaldo
+        : vencido
+          ? null
           : estado.diaSaldo;
       if (lista.length > 0 || diaSaldo !== estado.diaSaldo) {
         filasStock.push({ producto_id: id, saldo, ultimo_numero: numero, dia_saldo: diaSaldo });
