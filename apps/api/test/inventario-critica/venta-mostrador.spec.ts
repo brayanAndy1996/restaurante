@@ -98,7 +98,9 @@ async function huella() {
     ordenes: await n(
       `SELECT count(*) AS n FROM orden WHERE sucursal_id = $1 AND tipo = 'MOSTRADOR'`,
     ),
-    envios: await n('SELECT count(*) AS n FROM envio WHERE sucursal_id = $1'),
+    envios: await n(
+      'SELECT count(*) AS n FROM envio e JOIN orden o ON o.id = e.orden_id WHERE o.sucursal_id = $1',
+    ),
     items: await n(
       'SELECT count(*) AS n FROM item i JOIN orden o ON o.id = i.orden_id WHERE o.sucursal_id = $1',
     ),

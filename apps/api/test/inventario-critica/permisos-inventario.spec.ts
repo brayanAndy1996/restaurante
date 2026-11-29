@@ -62,6 +62,7 @@ import {
   TODOS_LOS_MODULOS,
   ultimoNumero,
   type AppInventario,
+  type Libre,
   type Mundo,
   type MundoEmpresa,
 } from './fabrica-inventario';
@@ -593,12 +594,12 @@ describe('criterio 55 · sin el módulo INVENTARIO en el plan, 403 MODULO_NO_INC
 // ===================================================================================================
 
 /** Las filas nuevas de una acción desde que había `antes`. */
-async function nuevas(accion: string, antes: number): Promise<Record<string, any>[]> {
+async function nuevas(accion: string, antes: number): Promise<Libre[]> {
   return (await auditoriaDe(admin, A().empresaId, accion)).slice(antes);
 }
 const cuantas = async (accion: string) => (await auditoriaDe(admin, A().empresaId, accion)).length;
 
-const ordenarPorProducto = (lineasAuditadas: Record<string, any>[]) =>
+const ordenarPorProducto = (lineasAuditadas: Libre[]) =>
   [...lineasAuditadas].sort((a, b) => String(a.productoId).localeCompare(String(b.productoId)));
 
 describe('criterios 45 y 56 · el ajuste por conteo deja exactamente una fila ajustar_stock', () => {
