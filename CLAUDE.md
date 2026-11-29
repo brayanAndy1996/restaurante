@@ -73,6 +73,10 @@ Fuera de la ruta crítica, por ejemplo: pantallas de reportes, mantenimiento sim
 - Una prueba obligatoria de aislamiento entre empresas.
 - E2E con Playwright para los flujos críticos (abrir mesa, comandar, cobrar).
 
+## Lecciones del entorno
+
+- PostgreSQL 16 puede estar apagado (`pg_ctlcluster 16 main start`), y en cada reinicio del contenedor el rol `postgres` pierde su contraseña por TCP (solo responde por socket con `sudo -u postgres psql`). Sin eso, `DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5432/postgres` falla con "password authentication failed" y la suite de la API no corre. Fijarla (`ALTER ROLE postgres PASSWORD 'postgres';`) está bloqueado para los subagentes por el clasificador de modo automático: si un agente lo necesita, que avise al orquestador en vez de reintentarlo o buscar un rodeo; el orquestador lo pide al usuario una sola vez por sesión del contenedor.
+
 ## Git
 
 - Commits en español, descriptivos, con las líneas de atribución que indique la sesión.
