@@ -124,6 +124,7 @@ Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma u
 
 - El comandero ya pinta "Sin stock" para un agotado `SIN_STOCK` (`comandero.ts:56`). Se agrega la cantidad: `GET /salon/stock` de los productos con control de la carta visible (más los productos ligados y componentes de los combos visibles), con un `Map` por producto; `consumoDelBorrador(borrador, carta)` suma las partes de cada línea con las mismas reglas de `partesDeStock` (se reutiliza `partesDeStock` de `packages/dominio` con una línea armada desde la vista de la carta).
 - Presupuesto: las pantallas de inventario van bajo demanda; el comandero solo suma unas decenas de líneas. Medir con `pnpm --filter @restaurante/app presupuesto` en la fase A (T1).
+- Línea de base medida (2026-11-29, fase A, T1; antes de tocar la PWA): paquete inicial de **160,6 kB gzip** de un límite de 170 kB, es decir, un margen de **9,4 kB**; 128 bloques bajo demanda. Para medir hay que construir antes los `dist` de `@restaurante/dominio`, `@restaurante/contratos` y `@restaurante/ui`.
 
 ## Decisiones
 
