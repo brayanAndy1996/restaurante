@@ -864,3 +864,14 @@ Lo que `test-writer` puede usar para escribir P5 y P6 sin mirar la implementaci�
 - **Pruebas no protegidas de 6a que 6b ajustó:** `apps/api/test/impresion/escpos/comprobante-y-reportes.spec.ts` (la leyenda del ticket del comprobante) y `apps/api/test/caja/impresion-caja.spec.ts` (el ticket definitivo y la reimpresión de la nota).
 - **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/facturacion-critica` (necesita `DATABASE_ADMIN_URL`), `pnpm --filter @restaurante/dominio test` y `pnpm --filter @restaurante/app test nota-credito-ataque` (sin base de datos).
 - **Al cerrar 6b** (2026-11-06, en la verificación de T49): la API corre 6324 pruebas, todas en verde; `packages/dominio` 1154, `packages/contratos` 391, `packages/ui` 113, `apps/web` 134 y `apps/app` 1635, también en verde. Las E2E de la PWA son 77 (61 en celular y 16 en tableta) y las de `apps/web`, 71 y 6, todas en verde.
+
+## Historia 007 · 7a (inventario): pruebas protegidas y no protegidas
+
+- **Protegidas**, con la cabecera `// spec: 007-inventario (pruebas protegidas)`, en `inventario-critica/`: 36 archivos de prueba, más la fábrica compartida `fabrica-inventario.ts` y el auxiliar `ronda4-ayudas.ts`. Por parte crítica:
+  - **P2, descuento y devolución (criterios 9 a 29):** `puerto-real.spec.ts`, `venta.spec.ts`, `venta-idempotencia.spec.ts`, `venta-concurrencia.spec.ts`, `venta-mostrador.spec.ts` y `anulacion.spec.ts`.
+  - **P3, aislamiento (criterios 58 a 62):** `rls-inventario.spec.ts`, `referencias-inventario.spec.ts` y `aislamiento-inventario.spec.ts`.
+  - **P4, permisos y auditoría (criterios 45, 48 y 54 a 57):** `permisos-inventario.spec.ts`.
+  - **Ataques:** `ronda1-…` a `ronda13-…`, y `ronda-cierre-saldo-negativo.spec.ts` (un producto vendido en negativo por unidades que pasa a porciones; decisión del orquestador del 2026-11-30). Cada falla que encontraron las rondas es una prueba nueva de la misma carpeta.
+- **P1, reglas puras (criterios 4 a 8):** en `packages/dominio/test/inventario/`: `porciones.spec.ts`, `salidas.spec.ts` y `entradas.spec.ts`, más las de huso horario de las rondas 8 y 9 (`ronda8-huso-horario.spec.ts` y `ronda9-huso-horario.spec.ts`). No usan base de datos.
+- **No protegidas** en `apps/api/test/inventario/`: `reglas.spec.ts`, `carta-stock.spec.ts`, `puerto-real.spec.ts`, `operaciones.spec.ts`, `consultas.spec.ts` y `cierre.spec.ts`. Las ajusta quien implementa, sin tocar las protegidas.
+- **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/inventario` (necesita `DATABASE_ADMIN_URL`; incluye `inventario-critica/` y las de desarrollo), `pnpm --filter @restaurante/dominio test` y `pnpm --filter @restaurante/app e2e inventario.spec.ts` (el E2E está en [`apps/app/README.md`](../../app/README.md#e2e-del-inventario)).

@@ -1,7 +1,7 @@
 # App del personal (PWA)
 
 PWA de React + Vite, móvil primero (se diseña a 360 px y se adapta a tableta y escritorio). Es lo que cada
-trabajador abre en su celular: acceso con PIN, carta, disponibilidad y administración. Usa
+trabajador abre en su celular: acceso con PIN, carta, disponibilidad, inventario y administración. Usa
 `packages/ui`, `packages/contratos` y `packages/dominio`; la interfaz nunca calcula montos.
 
 ## Cómo correrla
@@ -50,6 +50,14 @@ Necesita la base preparada, migrada y con la semilla, y en el `.env` de la raíz
 
 ```bash
 pnpm --filter @restaurante/app e2e facturacion.spec.ts
+```
+
+## E2E del inventario
+
+`e2e/inventario.spec.ts` (7a, criterio 99) recorre el flujo de comandar con inventario, en serie, contra la API real y PostgreSQL, sin mocks. Cuatro personas de la misma empresa (Cocina/Barra, Mozo, Supervisor y Administrador), en celulares de 360 px: Cocina/Barra carga dos porciones de «Hamburguesa clásica» en Disponibilidad › Porciones del día; el Mozo ve «Quedan 2» en el combo, agrega dos, no puede agregar un tercero, envía y ve «Sin stock»; el Supervisor anula un combo con «Vuelve al stock» y el comandero del Mozo, sin recargar, vuelve a mostrar «Quedan 1»; el Supervisor cuenta y merma la cerveza (por unidades) y lee su kardex; y el Administrador ve la regla de la sucursal en Ajustes › Inventario y el destino de los sobrantes en el producto. Una prueba más mira la pantalla en una tableta (768 × 1024), donde el stock y el kardex pasan a tabla. La empresa, las personas, las mesas y la carta se crean por la API (`e2e/ayudas-inventario.ts`); lo demás se hace desde la PWA, y cada escritura se comprueba con la `Idempotency-Key` que mandó la PWA. Necesita la base preparada y con la semilla, como las demás E2E.
+
+```bash
+pnpm --filter @restaurante/app e2e inventario.spec.ts
 ```
 
 ## "Pendiente de envío"

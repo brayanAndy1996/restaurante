@@ -76,8 +76,12 @@ IGV ya incluido.
 | "Por porciones" | Lo que se prepara en cantidad cada día y se acaba: pollo, guisos     |
 | "Sin control"   | Lo que no quieres contar; lo marcas "agotado" a mano cuando se acaba |
 
-Hoy esta elección **solo se guarda**: el conteo de stock llegará con el módulo de inventario. Mientras
-tanto, ningún producto se bloquea por stock; los agotados se marcan a mano (paso 2.8).
+Si la sucursal tiene el módulo **Inventario** en su plan, esta elección cuenta. "Por porciones" deja de
+vender al llegar a cero y queda agotado solo; sus porciones se cargan en **Cocina › Disponibilidad ›
+Porciones del día**. "Por unidades" muestra cuántas quedan y avisa si se vende de más, o no deja venderlo
+si el Administrador activa **"Bloquear la venta de productos por unidades sin stock"** en **Ajustes ›
+Inventario**. Sin ese módulo, ningún producto se bloquea por stock. Los productos "Por unidades" y "Sin
+control" se marcan agotados a mano (paso 2.8).
 
 **Foto:** se agrega después de crear el producto. Abre el producto ("Guardar cambios" ya está hecho),
 en la sección "Foto" toca **"Tomar o elegir foto"** y elige una imagen JPEG, PNG o WebP de al menos 200
@@ -140,8 +144,8 @@ Resumen esperado: **"Hasta 3, opcional"**. Guarda.
 | `Limonada frozen`  | `4.00`         | Limonada frozen   |
 
 **Para qué sirve el "Producto ligado":** cuando el cliente elige Inca Kola en el combo, el sistema
-sabe que salió una Inca Kola de verdad: la manda a la **Barra** y, cuando exista el inventario,
-descontará su stock.
+sabe que salió una Inca Kola de verdad: la manda a la **Barra** y, si la sucursal tiene el módulo
+Inventario y el producto lleva control de stock, descuenta su stock.
 
 ### Asignar grupos a productos
 

@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -74,6 +74,8 @@ La entrega 6a de la especificación 006, «Caja, cobro y comprobante sin PSE» (
 La entrega 6b de la especificación 006, «Facturación electrónica» (HU-27, HU-29 y HU-31; RF-57 en el envío, RF-58, RF-62 a RF-64 y RF-66), está terminada el 2026-11-06 **salvo la tarea T34**: el adaptador del PSE real, que se hace cuando se elija el PSE. Está en `main`. Hasta que haya adaptador real, todo corre con un PSE simulado. Incluye la revisión, nueve rondas de ataque adversarial sobre la ruta crítica (envío al PSE, notas de crédito, aislamiento y secretos, permisos) y la verificación de la suite, el lint, los tipos, el build, el presupuesto de la PWA y las E2E. Ver «Facturación electrónica (6b)» más abajo.
 
 **Sin T34 no se sale a producción:** sin adaptador real, los emisores solo pueden facturar en modo `SIMULADO`, y sus comprobantes no tienen valor tributario.
+
+La entrega 7a de la especificación 007, «Inventario: stock en la operación» (HU-20 y HU-33; HU-11 en «Quedan N»; RF-13, RF-25, RF-38, RF-67 a RF-70, RF-72, RF-73 y RF-74 en cantidades), está terminada y pendiente de integrarla a `main`. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/). Incluye la revisión, catorce rondas de ataque adversarial sobre la ruta crítica (descuento al enviar, permisos y aislamiento) y la verificación de la suite, el lint y los tipos. Ver «Inventario: stock en la operación (7a)» más abajo. La 7b (compras, costo promedio, mínimos y alertas) no ha empezado.
 
 ## Requisitos
 
@@ -249,7 +251,7 @@ superusuario, `DB_PROTECCION_CATALOGO=omitir` (ver arriba).
 | `pnpm db:semilla`                       | Superadministrador y dos empresas de demostración, con usuarios por rol                                                                                              |
 | `pnpm plataforma:superadmin`            | Crea, desactiva o desbloquea un superadministrador (ver "Superadministrador")                                                                                        |
 | `pnpm puente:simular`                   | Puente de impresión de mentira, para probar la impresión sin un Android (ver "Impresión")                                                                            |
-| `pnpm --filter @restaurante/api worker` | Worker de envíos al PSE y de la carga del padrón, como proceso aparte (compila antes con `pnpm --filter @restaurante/api build`; ver "Facturación electrónica (6b)") |
+| `pnpm --filter @restaurante/api worker` | Worker de envíos al PSE, padrón y cierre de porciones, proceso aparte (compila antes con `pnpm --filter @restaurante/api build`; ver "Facturación electrónica (6b)") |
 
 ## La app del personal (`apps/app`) y `packages/ui`
 
@@ -534,7 +536,7 @@ La 6b envía los comprobantes al PSE por un worker, con sus estados, sus reinten
 
 ### El worker
 
-El worker hace el trabajo lento de la 6b: manda los envíos al PSE, arma los PDF, barre los envíos vencidos o a medias, publica las alertas y carga el padrón cada día. Puede correr de dos formas:
+El worker hace el trabajo lento de la 6b y de la 7a: manda los envíos al PSE, arma los PDF, barre los envíos vencidos o a medias, publica las alertas, carga el padrón cada día y registra cada 5 minutos el cierre del día de las porciones (ver «Inventario: stock en la operación (7a)»). Puede correr de dos formas:
 
 - **Dentro de la API**, con `WORKER=habilitado` en el `.env` de la raíz. La API lo arranca y lo detiene con ella. Es lo más simple en local.
 - **Como proceso aparte**, con el mismo código y el mismo `.env`:
@@ -639,6 +641,74 @@ pnpm --filter @restaurante/dominio test                                   # regl
 pnpm --filter @restaurante/api exec vitest run test/facturacion-critica   # pruebas protegidas de 6b (necesitan DATABASE_ADMIN_URL)
 pnpm --filter @restaurante/app test nota-credito-ataque                    # hoja de la nota de crédito, rondas 2 a 9
 pnpm --filter @restaurante/app e2e facturacion.spec.ts                     # E2E de facturación, en celular y en tableta
+```
+
+## Inventario: stock en la operación (7a)
+
+La 7a incluye la API (`apps/api/src/modulos/inventario/`), el puerto real que descuenta al enviar, el destino de los sobrantes en la carta, la sección «Porciones del día» de Cocina › Disponibilidad, la pantalla **Inventario** de la PWA (stock, Contar, Merma y kardex), Ajustes › Inventario y el comandero con «Quedan N» y «Sin stock». Las compras, los costos, los proveedores y las alertas de stock mínimo son de la 7b y todavía no están: el kardex muestra cantidades sin costo. La especificación, el plan y las tareas están en [`specs/007-inventario/`](specs/007-inventario/), y el plan guarda las decisiones de las catorce rondas de ataque adversarial.
+
+### Qué hace
+
+- **Descuento al enviar** (RF-68, HU-11): con el módulo `INVENTARIO` en el plan de la sucursal, cada envío a cocina descuenta una vez por producto, con sus partes: los componentes de un combo, los productos ligados a un modificador y el menú del día. La venta de mostrador y las anulaciones usan el mismo puerto. Sin el módulo no se descuenta, no se bloquea, no se marca agotado y el comandero no muestra cantidades.
+- **Porciones: bloqueo en cero** (RF-69): si un envío dejaría en negativo el saldo de un producto por porciones, responde 422 `STOCK_INSUFICIENTE` con los faltantes (producto, disponible y pedido) y no se guarda nada del envío: ni ítems, ni comandas, ni movimientos.
+- **Unidades: aviso o bloqueo** (RF-69): por defecto, un producto por unidades se vende aunque no alcance, y su saldo puede quedar negativo. Si el Administrador activa «Bloquear la venta de productos por unidades sin stock» en Ajustes › Inventario (`PATCH /sucursales/:sucursalId/inventario`), se bloquea igual que las porciones.
+- **Agotado automático** (RF-70, HU-20): una porción que llega a cero queda agotada en la sucursal con origen `SIN_STOCK`; la carta web la oculta, y vuelve a ofrecerse al cargar porciones. Un agotado manual no se toca. Las unidades no se agotan solas.
+- **Anulaciones:** «Vuelve al stock» registra una devolución por cada parte. Anular con merma registra la devolución y una merma de la misma cantidad: el saldo no cambia y la merma queda en el kardex. Solo se devuelve lo que el envío de origen descontó.
+- **Cargas de porciones** (HU-20, RF-38): Cocina/Barra, el Supervisor y el Administrador cargan las porciones del día en Cocina › Disponibilidad › Porciones del día. Las cargas se suman; un error se corrige con un ajuste por conteo.
+- **Cierre del día de las porciones** (RF-73): cada producto por porciones tiene un destino para sus sobrantes, `MERMA` (por defecto) o `DIA_SIGUIENTE`. A la hora de corte de la sucursal (05:00 por defecto), lo que sobra con destino `MERMA` se registra como merma (`CIERRE_DIA`) y deja el producto agotado; con `DIA_SIGUIENTE`, el saldo pasa al día nuevo. El cierre es perezoso: toda lectura muestra el saldo vigente, y toda escritura registra antes el cierre pendiente. Además, el worker lo registra cada 5 minutos (`CierrePorciones.barrer()`), para que el agotado aparezca aunque nadie toque el producto.
+- **Ajustes y mermas** (HU-33, RF-72, RF-13): el Supervisor y el Administrador escriben la cantidad contada (`POST /inventario/ajustes`) y el sistema registra la diferencia, o registran una merma con motivo (`POST /inventario/mermas`), que no puede dejar el saldo en negativo. No piden clave de supervisor. Cada ajuste y cada merma dejan su fila de auditoría (`ajustar_stock` o `registrar_merma`); las cargas no, porque no son ajustes y quedan en el kardex.
+- **Stock y kardex** (RF-74, en cantidades): `GET /inventario/stock` lista el saldo de cada producto con control, con búsqueda sin tildes. `GET /inventario/productos/:productoId/kardex` muestra sus movimientos, del más nuevo al más viejo, con tipo, origen, cantidad, saldo, motivo y autor. El kardex no se edita: la API solo puede leerlo y agregarle movimientos. Un error se corrige con un ajuste.
+- **Comandero** (HU-11, RF-25): cada producto con control muestra «Quedan N» o «Sin stock». Al armar el pedido, la PWA descuenta lo que ya está en el borrador y no deja agregar más de lo que queda; con unidades sin bloqueo solo avisa («Quedan 2. Se enviará igual.»). Si el servidor responde `STOCK_INSUFICIENTE`, marca las líneas afectadas sin perder el borrador.
+- **Tiempo real:** después de confirmar, cada cambio de saldo publica `inventario.stock` en la sala de la sucursal, y el comandero vuelve a pedir sus cantidades.
+
+### Configurar una sucursal para llevar stock
+
+1. **Módulo.** El plan de la sucursal debe incluir `INVENTARIO`; el plan base lo trae. Sin él, no hay descuento, bloqueo ni agotado automático, y el comandero no muestra cantidades.
+2. **Unidades sin stock** (Ajustes › Inventario): por defecto se avisa y se deja vender. El Administrador puede activar el bloqueo.
+3. **Carta.** Cada producto tiene su control de stock: «Por porciones», «Por unidades» o «Sin control». Los de porciones tienen además el destino de sus sobrantes, que se elige en el formulario del producto.
+4. **Primera carga.** Cocina/Barra carga las porciones del día en Disponibilidad › Porciones del día, y las unidades se cuentan en Inventario › Contar. La semilla de demostración no carga stock.
+5. **Quién.** Cocina/Barra, el Supervisor y el Administrador cargan porciones. El Supervisor y el Administrador cuentan, registran mermas y leen el kardex. Solo el Administrador cambia la regla de la sucursal.
+
+### Cómo se relaciona con carta y pedidos
+
+- **Tablas.** `inventario` es dueño de `inventario_sucursal` (las reglas), `stock_sucursal` (el saldo de cada producto en cada sucursal), `movimiento_kardex` y `operacion_stock` (cargas, ajustes y mermas). No lee tablas de otro módulo: lo que necesita le llega por servicios y puertos.
+- **Carta** (`carta`) no se consulta por sus tablas. Inventario le pide el tipo de control y el destino de los sobrantes con `CartaConsultaService` (`controlDeStock`, `productosConControl`, `bloquearYLeerControlDeStock`), y le pide agotar o reactivar con `CartaDisponibilidadService` (`agotarPorStock`, que no pisa un agotado vigente, y `reactivarPorStock`, que solo quita uno de origen `SIN_STOCK`). Carta guarda `producto.destino_sobrantes`.
+- **Pedidos** (`pedidos`) no depende de `inventario`. Define el token `INVENTARIO`, y `PuertoInventarioModule` lo resuelve con el servicio que exporta el módulo `inventario`. El puerto no cambió de firma: `alEnviar`, `alAnular` y `disponibles`, más `alAnularDeEnvios`, opcional, que devuelve solo lo que cada envío descontó. El envío, la venta de mostrador y las anulaciones lo llaman una vez por operación, dentro de su transacción.
+- **Plataforma** (`plataforma`) le da el plan de la sucursal, su hora de corte y la lista de empresas que recorre el barrido del worker.
+- **Orden de los cerrojos:** el envío toma sus cerrojos en el orden de [`specs/007-inventario/plan.md`](specs/007-inventario/plan.md) («Orden de los cerrojos»): primero la orden, luego los productos de todas sus partes (ascendente por id), después el stock (también ascendente) y al final los productos que se agotan.
+
+### Decisiones de negocio tomadas
+
+El usuario aprobó el 2026-11-29 las recomendaciones de las preguntas abiertas de `specs/007-inventario/spec.md`. Las que afectan la operación:
+
+- El módulo `INVENTARIO` va en el plan: una sucursal sin él no lleva stock (pregunta 2).
+- Las cargas de porciones suman, y un error lo corrige el Supervisor con un ajuste por conteo (pregunta 3).
+- Lo que sobra de las porciones se mermea por defecto; un producto puede pasarlo al día siguiente (pregunta 4).
+- Las unidades no se agotan solas: el comandero muestra «Sin stock», y si la sucursal bloquea, el envío se rechaza (pregunta 5).
+- El cierre del día es la hora de corte de la sucursal, sin esperar a que se cierre la caja (pregunta 6).
+- Los ajustes y las mermas los hacen solo el Supervisor y el Administrador, sin clave (pregunta 7).
+- El comandero muestra la cantidad también de los productos por unidades, y con unidades sin bloqueo el aviso no detiene el envío (pregunta 8).
+
+### Límites conocidos
+
+- Un conteo pisa las ventas que se hagan entre que se cuenta y se confirma: se acepta para el MVP (riesgo aceptado en `specs/007-inventario/spec.md`).
+- Sin worker, el cierre de porciones se registra igual cuando alguien toca el producto, pero su agotado aparece recién con la siguiente operación.
+- Si el envío o la anulación no consiguen a tiempo la conexión aparte que registra el cierre (o hay más de 50 productos con cierre pendiente), el cierre queda dentro de su transacción: si la operación se rechaza, se revierte, y lo registra la siguiente operación o el barrido.
+- Un producto vendido en negativo por unidades que después pasa a «Por porciones» conserva su saldo negativo: el cierre no lo mermea, porque no hay nada que mermar.
+- Un cierre vencido en una sucursal sin el módulo no se registra si, con el módulo apagado, el producto deja de ser por porciones (riesgo aceptado, criterio 10).
+- Las anulaciones no tienen índice único propio en el kardex: la unicidad la garantiza `pedidos`, que llama al puerto una sola vez por anulación.
+- Medición local (PostgreSQL en la misma máquina): un envío de 50 líneas con inventario real tarda 182,5 ms en promedio (peor caso, 211,3 ms). No concluye para producción: `prepararLineas`, de 004, lee la carta línea por línea (unas 350 de las 391 consultas del envío), y con la latencia de red el presupuesto de 1 s puede no alcanzarse. Conviene medirlo contra la base de producción antes de confiar en el margen.
+- Fuera de esta entrega: recetas e insumos, transferencias entre sucursales, lotes y fechas de vencimiento, y los reportes de stock (RF-81), que irán en la sección de reportes.
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/inventario-critica/` (la API contra PostgreSQL real, con su fábrica compartida; incluye los ataques de las rondas 1 a 13 y la prueba del cierre con saldo negativo) y `packages/dominio/test/inventario/` (reglas puras de porciones y salidas, con las pruebas de huso horario de las rondas 8 y 9; no usan base de datos). Las de desarrollo están en `apps/api/test/inventario/`.
+- **E2E:** `apps/app/e2e/inventario.spec.ts` recorre el flujo de comandar con inventario (criterio 99) y tiene una prueba en tableta. Corre en el proyecto `celular` de Playwright y necesita la base preparada y con la semilla, como las demás E2E de la PWA.
+
+```bash
+pnpm --filter @restaurante/dominio test                                 # reglas puras (corre toda la suite de dominio)
+pnpm --filter @restaurante/api exec vitest run test/inventario-critica  # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
+pnpm --filter @restaurante/app e2e inventario.spec.ts                   # E2E del inventario
 ```
 
 ## Pruebas
