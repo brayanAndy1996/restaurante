@@ -553,7 +553,7 @@ describe('criterio 28 · una operación con un cierre pendiente registra primero
     await cuadra();
   });
 
-  it('una venta con el cierre pendiente: la Hamburguesa del día anterior ya no alcanza (vigente 0), el rechazo no deja ni el cierre, y la primera carga lo registra antes', async () => {
+  it('una venta con el cierre pendiente: la Hamburguesa del día anterior ya no alcanza (vigente 0), el rechazo no deja la venta pero sí el cierre confirmado y el agotado, y la primera carga ya no lo registra', async () => {
     ctx.reloj.fijar('2026-11-04T23:00:00-05:00');
     await A().refrescarSesiones();
     const antesNumero = await ultimoNumero(admin, A().S1, c().hamburguesa);
@@ -568,8 +568,26 @@ describe('criterio 28 · una operación con un cierre pendiente registra primero
     expect(res.body.faltantes).toEqual([
       { productoId: c().hamburguesa, nombre: 'Hamburguesa clásica', disponible: 0, pedido: 1 },
     ]);
-    expect(await huella(admin, A().empresaId)).toEqual(antes); // nada se guarda, tampoco el cierre
+    // La venta rechazada no deja nada suyo (ronda 8: el cierre pendiente se confirma aparte, antes de la venta)...
+    const despues = await huella(admin, A().empresaId);
+    for (const tabla of ['orden', 'envio', 'item', 'comanda', 'trabajo_impresion']) {
+      expect(despues[tabla], tabla).toBe(antes[tabla]);
+    }
+    // ...pero el cierre ya quedó confirmado y la porción, agotada por el sistema.
+    expect(
+      (await kardexDesde(admin, A().S1, c().hamburguesa, antesNumero)).map((f) => [
+        f.tipo,
+        f.cantidad,
+        f.saldo,
+        f.origen,
+      ]),
+    ).toEqual([['MERMA', -10, 0, 'CIERRE_DIA']]);
+    expect(await agotadoDe(admin, A().S1, c().hamburguesa)).toEqual({
+      hasta: 'REACTIVAR',
+      origen: 'SIN_STOCK',
+    });
 
+    // La primera carga ya no tiene que registrar el cierre: solo suma y reactiva.
     await cargarOk(ctx, A().t.cocina, [{ productoId: c().hamburguesa, cantidad: 5 }]);
     const filas = await kardexDesde(admin, A().S1, c().hamburguesa, antesNumero);
     expect(filas.map((f) => [f.tipo, f.cantidad, f.saldo, f.origen, f.dia_operativo])).toEqual([
