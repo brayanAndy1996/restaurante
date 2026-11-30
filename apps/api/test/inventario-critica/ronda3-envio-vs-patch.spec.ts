@@ -49,6 +49,18 @@ let mundo: Mundo;
 const A = (): MundoEmpresa => mundo.A;
 const c = () => A().carta;
 
+/** Cuántas filas de auditoría de inventario y de agotados hay: lo que un envío rechazado no debe dejar. */
+async function auditoriaDeInventario(): Promise<Record<string, number>> {
+  const { rows } = await admin.query(
+    `SELECT accion, count(*)::int AS n FROM auditoria
+      WHERE empresa_id = $1
+        AND accion IN ('ajustar_stock', 'registrar_merma', 'marcar_agotado', 'reactivar_agotado')
+      GROUP BY accion`,
+    [A().empresaId],
+  );
+  return Object.fromEntries((rows as { accion: string; n: number }[]).map((f) => [f.accion, f.n]));
+}
+
 const dormir = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
 
 beforeAll(async () => {
@@ -140,6 +152,7 @@ describe('falla 1 · el envío usa el tipo de control que tiene la carta cuando 
   it('SIN_CONTROL -> PORCIONES: el producto ya no se puede vender con saldo 0; responde 422 STOCK_INSUFICIENTE y no se guarda nada', async () => {
     const { z, w } = await dosOrdenados('SIN_CONTROL');
     const antes = await huella(admin, A().empresaId);
+    const auditoriaAntes = await auditoriaDeInventario();
     const { envio, patch } = await envioContraPatch([linea(z, 1), linea(w, 1)], z, w, 'PORCIONES');
     expect(patch.status, `PATCH: ${patch.text}`).toBe(200);
     esperarError(envio, 422, 'STOCK_INSUFICIENTE');
@@ -151,7 +164,12 @@ describe('falla 1 · el envío usa el tipo de control que tiene la carta cuando 
     expect(await kardexDe(admin, A().S1, w)).toEqual([]);
     expect(await kardexDe(admin, A().S1, z)).toEqual([]);
     const despues = await huella(admin, A().empresaId);
-    expect({ ...despues, orden: antes.orden }).toEqual({ ...antes, orden: antes.orden });
+    // La auditoría en bruto no sirve: el montaje deja las suyas (el PATCH de la carrera y crear_mesa/crear_zona del helper
+    // de la orden). Se compara todo lo demás y que el envío rechazado no dejó ninguna fila de inventario ni de agotados.
+    const { orden: _o1, auditoria: _a1, ...sinRuido } = antes;
+    const { orden: _o2, auditoria: _a2, ...sinRuidoDespues } = despues;
+    expect(sinRuidoDespues).toEqual(sinRuido);
+    expect(await auditoriaDeInventario()).toEqual(auditoriaAntes);
     expect(await fallasDelKardex(admin, A().empresaId)).toEqual([]);
   });
 
@@ -193,6 +211,7 @@ describe('falla 1 · el envío usa el tipo de control que tiene la carta cuando 
       throw new Error('No se logró un combo con id menor que el de su componente');
 
     const antes = await huella(admin, A().empresaId);
+    const auditoriaAntes = await auditoriaDeInventario();
     const { envio, patch } = await envioContraPatch([linea(combo, 2)], combo, w, 'PORCIONES');
     expect(patch.status, `PATCH: ${patch.text}`).toBe(200);
     esperarError(envio, 422, 'STOCK_INSUFICIENTE');
@@ -201,6 +220,11 @@ describe('falla 1 · el envío usa el tipo de control que tiene la carta cuando 
     ]);
     expect(await kardexDe(admin, A().S1, w)).toEqual([]);
     const despues = await huella(admin, A().empresaId);
-    expect({ ...despues, orden: antes.orden }).toEqual({ ...antes, orden: antes.orden });
+    // La auditoría en bruto no sirve: el montaje deja las suyas (el PATCH de la carrera y crear_mesa/crear_zona del helper
+    // de la orden). Se compara todo lo demás y que el envío rechazado no dejó ninguna fila de inventario ni de agotados.
+    const { orden: _o1, auditoria: _a1, ...sinRuido } = antes;
+    const { orden: _o2, auditoria: _a2, ...sinRuidoDespues } = despues;
+    expect(sinRuidoDespues).toEqual(sinRuido);
+    expect(await auditoriaDeInventario()).toEqual(auditoriaAntes);
   });
 });
