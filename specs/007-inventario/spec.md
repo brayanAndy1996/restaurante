@@ -532,3 +532,5 @@ El usuario aprobó las 14 recomendaciones el 2026-11-29; los criterios ya están
 
 - Requerimientos: en HU-20, "en cero, el plato se marca agotado; vuelve a ofrecerse cuando se cargan porciones". En RF-69, aclarar que sin el módulo `INVENTARIO` no se bloquea (pregunta 2). En RF-73, "al empezar el día operativo siguiente (hora de corte)" (pregunta 6).
 - Diseño: en el modelo de datos, fila Inventario, agregar "Detalle del ingreso" y "Reglas de inventario de la sucursal"; en "Inventario", "las anulaciones con merma quedan en el kardex como devolución y merma".
+
+**Aplicados (2026-11-30, cierre de 7a):** el orquestador aplicó los cuatro cambios de arriba a los dos documentos compartidos (RF-69 queda "...; todo esto solo si la sucursal tiene el módulo Inventario en su plan").
