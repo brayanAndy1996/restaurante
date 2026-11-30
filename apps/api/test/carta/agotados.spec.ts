@@ -268,6 +268,7 @@ describe('criterio 40 · repetir', () => {
   it('si el agotado anterior ya había vencido, marcarlo es un agotado nuevo (sin antes en la auditoría)', async () => {
     const producto = await crearSimple(ctx, tokenA, base);
     exigirEstado(await marcar(producto.id), 200, 'marcar hoy');
+    const [primera] = await filas(producto.id);
     await mover('2026-11-03T10:00:00-05:00');
     ctx.publicador.limpiar();
     const res = await marcar(producto.id);
@@ -276,6 +277,12 @@ describe('criterio 40 · repetir', () => {
       diaOperativo: '2026-11-03',
       desde: '2026-11-03T15:00:00.000Z',
     });
+    // La fila vencida se reutiliza, pero el agotado es un episodio nuevo: `creado_en` es la fecha de la escritura
+    // actual (igual a `actualizado_en`), no la del episodio anterior.
+    const [segunda] = await filas(producto.id);
+    expect(new Date(primera.creado_en).toISOString()).toBe('2026-11-02T15:00:00.000Z');
+    expect(new Date(segunda.creado_en).toISOString()).toBe('2026-11-03T15:00:00.000Z');
+    expect(new Date(segunda.creado_en).getTime()).toBe(new Date(segunda.actualizado_en).getTime());
     const auditoria = await auditoriaDe(producto.id, 'marcar_agotado');
     expect(auditoria).toHaveLength(2);
     expect(auditoria[1]!.detalle).toMatchObject({ antes: null });

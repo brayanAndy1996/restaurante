@@ -166,7 +166,7 @@ export class CartaDisponibilidadService {
        ON CONFLICT (producto_id, sucursal_id)
        DO UPDATE SET desde = EXCLUDED.desde, dia_operativo = EXCLUDED.dia_operativo,
                      hasta = EXCLUDED.hasta, origen = EXCLUDED.origen,
-                     actualizado_en = EXCLUDED.actualizado_en,
+                     creado_en = EXCLUDED.creado_en, actualizado_en = EXCLUDED.actualizado_en,
                      causado_por_sistema = EXCLUDED.causado_por_sistema`,
       {
         bind: [
