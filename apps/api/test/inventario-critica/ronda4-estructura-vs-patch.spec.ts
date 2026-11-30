@@ -48,7 +48,8 @@ import {
   patchProducto,
   retenerProducto,
   simpleDeRonda4,
-  simpleMenorQue,
+  crearConIdMayorQue,
+  vendiblesOrdenados,
 } from './ronda4-ayudas';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 300_000 });
@@ -126,19 +127,23 @@ const enviosGuardados = async (envioId: string): Promise<number> =>
 
 /** Un combo K con un solo componente X y un L que se vende solo con id menor que los dos. */
 async function comboConUnComponente(): Promise<{ x: string; k: string; l: string }> {
-  const x = await simpleDeRonda4(A(), { seVendeSolo: false });
-  const k = (
-    await crearEnCarta(ctx, A().t.admin, '/carta/productos', {
-      tipo: 'COMBO',
-      nombre: `Combo R4 ${randomUUID().slice(0, 8)}`,
-      familiaId: c().familiaId,
-      precio: '20.00',
-      tipoControlStock: 'SIN_CONTROL',
-      componentes: [{ productoId: x, cantidad: 1 }],
-    })
-  ).id;
-  const l = await simpleMenorQue(A(), x < k ? x : k);
-  return { x, k, l };
+  const [l] = await vendiblesOrdenados(A());
+  const x = await crearConIdMayorQue(() => simpleDeRonda4(A(), { seVendeSolo: false }), l!);
+  const k = await crearConIdMayorQue(
+    async () =>
+      (
+        await crearEnCarta(ctx, A().t.admin, '/carta/productos', {
+          tipo: 'COMBO',
+          nombre: `Combo R4 ${randomUUID().slice(0, 8)}`,
+          familiaId: c().familiaId,
+          precio: '20.00',
+          tipoControlStock: 'SIN_CONTROL',
+          componentes: [{ productoId: x, cantidad: 1 }],
+        })
+      ).id,
+    l!,
+  );
+  return { x, k, l: l! };
 }
 
 /** Un simple S que se vende solo con un grupo `Op A` (liga P0) y `Op B`, y un L con id menor que S y P0. */
@@ -150,7 +155,8 @@ async function productoConGrupo(): Promise<{
   opA: string;
   opB: string;
 }> {
-  const p0 = await simpleDeRonda4(A(), { seVendeSolo: false });
+  const [l] = await vendiblesOrdenados(A());
+  const p0 = await crearConIdMayorQue(() => simpleDeRonda4(A(), { seVendeSolo: false }), l!);
   const grupo = await crearEnCarta(ctx, A().t.admin, '/carta/grupos-modificadores', {
     nombre: `Grupo R4 ${randomUUID().slice(0, 8)}`,
     seleccion: 'UNICA',
@@ -162,9 +168,11 @@ async function productoConGrupo(): Promise<{
   });
   const opA = grupo.modificadores!.find((m) => m.nombre === 'Op A')!.id;
   const opB = grupo.modificadores!.find((m) => m.nombre === 'Op B')!.id;
-  const s = await simpleDeRonda4(A(), { gruposModificadores: [grupo.id] });
-  const l = await simpleMenorQue(A(), s < p0 ? s : p0);
-  return { s, p0, l, grupoId: grupo.id, opA, opB };
+  const s = await crearConIdMayorQue(
+    () => simpleDeRonda4(A(), { gruposModificadores: [grupo.id] }),
+    l!,
+  );
+  return { s, p0, l: l!, grupoId: grupo.id, opA, opB };
 }
 
 /** `PATCH` del grupo: la opción A pasa a ligar `productoId`. */

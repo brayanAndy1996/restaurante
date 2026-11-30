@@ -32,7 +32,14 @@ import {
   type Mundo,
   type MundoEmpresa,
 } from './fabrica-inventario';
-import { dormir, patchProducto, retenerProducto, simpleDeRonda4 } from './ronda4-ayudas';
+import {
+  crearConIdMayorQue,
+  dormir,
+  patchProducto,
+  retenerProducto,
+  simpleDeRonda4,
+  vendiblesOrdenados,
+} from './ronda4-ayudas';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 300_000 });
 
@@ -75,26 +82,24 @@ afterAll(async () => {
 
 /** Un combo K con el componente X y dos simples L < N con id menor que el de X y el de K. */
 async function armarIds(): Promise<{ l: string; n: string; x: string; k: string }> {
-  const x = await simpleDeRonda4(A(), { seVendeSolo: false });
-  const k = (
-    await crearEnCarta(ctx, A().t.admin, '/carta/productos', {
-      tipo: 'COMBO',
-      nombre: `Combo R4 ${randomUUID().slice(0, 8)}`,
-      familiaId: A().carta.familiaId,
-      precio: '20.00',
-      tipoControlStock: 'SIN_CONTROL',
-      componentes: [{ productoId: x, cantidad: 1 }],
-    })
-  ).id;
-  const tope = x < k ? x : k;
-  const menores: string[] = [];
-  for (let intento = 0; intento < 120 && menores.length < 2; intento++) {
-    const id = await simpleDeRonda4(A());
-    if (id < tope) menores.push(id);
-  }
-  if (menores.length < 2) throw new Error('No se lograron dos productos con id menor que X y K');
-  const [l, n] = menores.sort() as [string, string];
-  return { l, n, x, k };
+  // Los dos menores de ocho candidatos son L < N; X y K se crean hasta que sus ids pasen de N.
+  const [l, n] = await vendiblesOrdenados(A(), 8);
+  const x = await crearConIdMayorQue(() => simpleDeRonda4(A(), { seVendeSolo: false }), n!);
+  const k = await crearConIdMayorQue(
+    async () =>
+      (
+        await crearEnCarta(ctx, A().t.admin, '/carta/productos', {
+          tipo: 'COMBO',
+          nombre: `Combo R4 ${randomUUID().slice(0, 8)}`,
+          familiaId: A().carta.familiaId,
+          precio: '20.00',
+          tipoControlStock: 'SIN_CONTROL',
+          componentes: [{ productoId: x, cantidad: 1 }],
+        })
+      ).id,
+    n!,
+  );
+  return { l: l!, n: n!, x, k };
 }
 
 describe('falla 2 · el envío y el PATCH de un combo no se abrazan por un candado fuera de orden', () => {

@@ -31,15 +31,31 @@ export async function simpleDeRonda4(
 }
 
 /**
- * Crea simples que se venden solos hasta tener uno con id menor que `tope` (el orden de candados es por id): así el producto
- * retenido por la prueba es el primero que el envío pide. Falla si en 80 intentos no sale.
+ * Crea `cuantos` simples que se venden solos y devuelve sus ids de menor a mayor. El orden de candados es por id: el primero
+ * es el menor de todos (con 6 candidatos queda, en promedio, por debajo de 0,15 del rango de los UUID) y sirve de producto
+ * retenido por la prueba, el primero que el envío pide.
  */
-export async function simpleMenorQue(m: MundoEmpresa, tope: string): Promise<string> {
-  for (let intento = 0; intento < 80; intento++) {
-    const id = await simpleDeRonda4(m);
-    if (id < tope) return id;
+export async function vendiblesOrdenados(m: MundoEmpresa, cuantos = 6): Promise<string[]> {
+  const ids: string[] = [];
+  for (let i = 0; i < cuantos; i++) ids.push(await simpleDeRonda4(m));
+  return ids.sort();
+}
+
+/**
+ * Crea con `crear` hasta obtener un id mayor que `tope`. El `tope` ya es de los menores de varios candidatos, así que cada
+ * intento sale bien con probabilidad alta (más de 0,7) y 60 intentos seguidos fallando no ocurren en la práctica
+ * (menos de 0,3^60), a diferencia de buscar un id por debajo de un tope que puede quedar cerca de 0.
+ */
+export async function crearConIdMayorQue(
+  crear: () => Promise<string>,
+  tope: string,
+  maximo = 60,
+): Promise<string> {
+  for (let intento = 0; intento < maximo; intento++) {
+    const id = await crear();
+    if (id > tope) return id;
   }
-  throw new Error(`No se logró un producto con id menor que ${tope}`);
+  throw new Error(`No se logró un producto con id mayor que ${tope}`);
 }
 
 /** Retiene `FOR UPDATE` un producto: el envío que lo necesite espera a que se suelte. */
