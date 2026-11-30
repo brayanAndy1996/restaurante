@@ -30,6 +30,17 @@ export interface ReactivarEntrada {
   productoId: string;
 }
 
+/** Entrada de `agotarPorStock` y `reactivarPorStock` (historia 007, criterios 15 y 17). */
+export interface CambioPorStockEntrada {
+  sucursalId: string;
+  productoId: string;
+  /**
+   * Solo `agotarPorStock`: el actor de sistema al que se atribuye la fila de auditoría `marcar_agotado` (sin sesión) cuando el
+   * agotado lo causó una operación del sistema y no la persona de la transacción (historia 007, ronda 12: el cierre del día).
+   */
+  actorSistema?: string;
+}
+
 interface FilaAgotado {
   id: string;
   desde: Date;
@@ -127,15 +138,36 @@ export class CartaDisponibilidadService {
       return aRespuesta(producto, sucursal, actual);
     }
 
+    return this.escribirAgotado(
+      { sucursal, producto, dia },
+      { hasta: entrada.hasta, origen: entrada.origen },
+      vigente ? actual : undefined,
+    );
+  }
+
+  /**
+   * Escribe el agotado (alta o cambio de `hasta` u `origen`), deja la fila de auditoría `marcar_agotado` y registra
+   * `carta.disponibilidad`. `anterior` es el agotado vigente que se reemplaza, si había.
+   */
+  private async escribirAgotado(
+    { sucursal, producto, dia }: { sucursal: string; producto: string; dia: string },
+    nuevo: { hasta: HastaAgotado; origen: OrigenAgotado },
+    anterior: FilaAgotado | undefined,
+    actorSistema?: string,
+  ): Promise<AgotadoRespuesta> {
     const ahora = this.reloj.ahora();
+    // Si el agotado lo causa el cierre del día, la fila misma también queda a nombre del sistema: la columna
+    // `causado_por_sistema` es la señal que lee el trigger `trazabilidad_cierre_agotado` (migración 202611300003).
+    // Se escribe siempre, también en el `DO UPDATE`, para no heredar la señal de un agotado anterior.
     await this.conexion.query(
       `INSERT INTO producto_agotado (empresa_id, producto_id, sucursal_id, desde, dia_operativo, hasta,
-                                     origen, creado_en, actualizado_en)
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $4, $4)
+                                     origen, creado_en, actualizado_en, causado_por_sistema)
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $4, $4, $8)
        ON CONFLICT (producto_id, sucursal_id)
        DO UPDATE SET desde = EXCLUDED.desde, dia_operativo = EXCLUDED.dia_operativo,
                      hasta = EXCLUDED.hasta, origen = EXCLUDED.origen,
-                     actualizado_en = EXCLUDED.actualizado_en`,
+                     creado_en = EXCLUDED.creado_en, actualizado_en = EXCLUDED.actualizado_en,
+                     causado_por_sistema = EXCLUDED.causado_por_sistema`,
       {
         bind: [
           this.contexto.empresaActual(),
@@ -143,8 +175,9 @@ export class CartaDisponibilidadService {
           sucursal,
           ahora,
           dia,
-          entrada.hasta,
-          entrada.origen,
+          nuevo.hasta,
+          nuevo.origen,
+          actorSistema ?? null,
         ],
       },
     );
@@ -154,39 +187,40 @@ export class CartaDisponibilidadService {
       entidadId: producto,
       sucursalId: sucursal,
       detalle: {
-        antes: vigente ? paraAuditoria({ ...actual, diaOperativo: actual.dia_operativo }) : null,
-        despues: paraAuditoria({ diaOperativo: dia, hasta: entrada.hasta, origen: entrada.origen }),
+        antes:
+          anterior === undefined
+            ? null
+            : paraAuditoria({ ...anterior, diaOperativo: anterior.dia_operativo }),
+        despues: paraAuditoria({ diaOperativo: dia, hasta: nuevo.hasta, origen: nuevo.origen }),
       },
+      actorSistema,
     });
     this.eventos.disponibilidad({
       sucursalId: sucursal,
       productoId: producto,
       agotado: true,
-      hasta: entrada.hasta,
-      origen: entrada.origen,
+      hasta: nuevo.hasta,
+      origen: nuevo.origen,
     });
     return {
       productoId: producto,
       sucursalId: sucursal,
       desde: aIso(ahora),
-      hasta: entrada.hasta,
+      hasta: nuevo.hasta,
       diaOperativo: dia,
-      origen: entrada.origen,
+      origen: nuevo.origen,
     };
   }
 
-  /**
-   * Criterio 41: reactiva el producto en la sucursal. Si había un agotado vigente, borra la fila, audita y
-   * publica; si no lo había, o ya había vencido, borra la fila vencida (si existe) sin auditar ni publicar.
-   */
-  async reactivar(entrada: ReactivarEntrada): Promise<void> {
-    const { sucursal, producto, dia } = await this.preparar(entrada.sucursalId, entrada.productoId);
-    const actual = await this.leerBloqueado(producto, sucursal);
-    if (actual === undefined) return;
+  /** Borra un agotado vigente, deja `reactivar_agotado` y registra `carta.disponibilidad` con `agotado: false`. */
+  private async quitarAgotadoVigente(
+    sucursal: string,
+    producto: string,
+    actual: FilaAgotado,
+  ): Promise<void> {
     await this.conexion.query('DELETE FROM producto_agotado WHERE id = $1', {
       bind: [actual.id],
     });
-    if (!agotadoVigente({ diaOperativo: actual.dia_operativo, hasta: actual.hasta }, dia)) return;
     await this.auditoria.registrar({
       accion: 'reactivar_agotado',
       entidad: 'producto',
@@ -204,6 +238,113 @@ export class CartaDisponibilidadService {
       hasta: null,
       origen: null,
     });
+  }
+
+  /**
+   * Criterio 41: reactiva el producto en la sucursal. Si había un agotado vigente, borra la fila, audita y
+   * publica; si no lo había, o ya había vencido, borra la fila vencida (si existe) sin auditar ni publicar.
+   */
+  async reactivar(entrada: ReactivarEntrada): Promise<void> {
+    const { sucursal, producto, dia } = await this.preparar(entrada.sucursalId, entrada.productoId);
+    const actual = await this.leerBloqueado(producto, sucursal);
+    if (actual === undefined) return;
+    if (!agotadoVigente({ diaOperativo: actual.dia_operativo, hasta: actual.hasta }, dia)) {
+      await this.conexion.query('DELETE FROM producto_agotado WHERE id = $1', {
+        bind: [actual.id],
+      });
+      return;
+    }
+    await this.quitarAgotadoVigente(sucursal, producto, actual);
+  }
+
+  /**
+   * Agotado automático del inventario (historia 007, criterio 15): marca el producto agotado en la sucursal con
+   * `origen: 'SIN_STOCK'` y `hasta: 'REACTIVAR'`, sin pisar un agotado vigente (manual o del sistema); audita
+   * `marcar_agotado` y registra `carta.disponibilidad`. Bloquea el producto `FOR NO KEY UPDATE` como `marcarAgotado`.
+   * Devuelve `true` si agotó el producto y `false` si ya tenía un agotado vigente.
+   */
+  async agotarPorStock(entrada: CambioPorStockEntrada): Promise<boolean> {
+    const { sucursal, producto, dia } = await this.preparar(entrada.sucursalId, entrada.productoId);
+    const actual = await this.leerBloqueado(producto, sucursal);
+    if (
+      actual !== undefined &&
+      agotadoVigente({ diaOperativo: actual.dia_operativo, hasta: actual.hasta }, dia)
+    ) {
+      return false;
+    }
+    await this.escribirAgotado(
+      { sucursal, producto, dia },
+      { hasta: 'REACTIVAR', origen: 'SIN_STOCK' },
+      undefined,
+      entrada.actorSistema,
+    );
+    return true;
+  }
+
+  /**
+   * Reactivación automática del inventario (historia 007, criterio 17): si el producto tiene un agotado vigente
+   * con `origen: 'SIN_STOCK'`, lo reactiva (borra la fila, audita `reactivar_agotado` y registra
+   * `carta.disponibilidad`); un agotado `MANUAL` no se toca nunca. Devuelve `true` si reactivó.
+   */
+  async reactivarPorStock(entrada: CambioPorStockEntrada): Promise<boolean> {
+    const { sucursal, producto, dia } = await this.preparar(entrada.sucursalId, entrada.productoId);
+    const actual = await this.leerBloqueado(producto, sucursal);
+    if (
+      actual === undefined ||
+      actual.origen !== 'SIN_STOCK' ||
+      !agotadoVigente({ diaOperativo: actual.dia_operativo, hasta: actual.hasta }, dia)
+    ) {
+      return false;
+    }
+    await this.quitarAgotadoVigente(sucursal, producto, actual);
+    return true;
+  }
+
+  /**
+   * Reactiva el producto en todas las sucursales donde tenga un agotado vigente con `origen: 'SIN_STOCK'` (historia 007,
+   * criterios 16 y 17): lo usa el `PATCH` del producto cuando deja de ser una porción. Cada sucursal sigue las
+   * reglas de `reactivarPorStock` (fila `reactivar_agotado` y evento `carta.disponibilidad`); un agotado `MANUAL` no se
+   * toca. Las sucursales se recorren en orden de id.
+   */
+  async reactivarSinStockDeProducto(productoId: string): Promise<void> {
+    const filas = await this.conexion.query<{ sucursal_id: string }>(
+      `SELECT sucursal_id FROM producto_agotado
+        WHERE producto_id = $1 AND origen = 'SIN_STOCK' ORDER BY sucursal_id`,
+      { bind: [productoId], type: QueryTypes.SELECT },
+    );
+    for (const { sucursal_id: sucursalId } of filas) {
+      await this.reactivarPorStock({ sucursalId, productoId });
+    }
+  }
+
+  /**
+   * Cuáles de los productos pedidos tienen hoy un agotado vigente en la sucursal, de cualquier origen (historia 007,
+   * criterio 30), en una consulta de agotados y una de la hora de corte. Sin bloquear nada. Un producto de otra
+   * empresa o inexistente no aparece.
+   */
+  async agotadosVigentes(
+    sucursalId: string,
+    productoIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return new Set();
+    const horaCorte = await this.sucursales.horaCorte(sucursalId);
+    if (horaCorte === null) return new Set();
+    const dia = diaOperativo(this.reloj.ahora(), horaCorte);
+    const filas = await this.conexion.query<{
+      producto_id: string;
+      dia_operativo: string;
+      hasta: HastaAgotado;
+    }>(
+      `SELECT producto_id, dia_operativo::text AS dia_operativo, hasta
+         FROM producto_agotado WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[])`,
+      { bind: [sucursalId, ids], type: QueryTypes.SELECT },
+    );
+    return new Set(
+      filas
+        .filter((f) => agotadoVigente({ diaOperativo: f.dia_operativo, hasta: f.hasta }, dia))
+        .map((f) => f.producto_id),
+    );
   }
 
   /**

@@ -163,5 +163,5 @@ pedidos que el cliente envía desde el QR de su mesa están en el capítulo 7.
 - **Abrieron una mesa por error:** si no se envió nada, toca **"Liberar la mesa"**. No pide clave.
 - **Anular toda la cuenta:** **"Anular la orden"**, con el mismo flujo de clave de supervisor.
 - **Productos que no se pueden pedir** aparecen apagados en el comandero con el motivo: "Agotado",
-  "Menú sin armar", "No disponible"…
+  "Sin stock", "Menú sin armar", "No disponible"…
 - **Sin conexión en vivo:** el salón y la cocina se actualizan cada 30 segundos hasta que vuelve.

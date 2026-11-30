@@ -7,7 +7,7 @@ import type {
   ProductoRespuesta,
   ProductoResumen,
 } from '@restaurante/contratos';
-import { precioEfectivo } from '@restaurante/dominio';
+import { precioEfectivo, type DestinoSobrantes } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API, SQLSTATE, restriccionDe, sqlstateDe } from '../../nucleo/base-de-datos';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../nucleo/archivos';
@@ -24,7 +24,9 @@ import {
   noEncontrado,
   referenciaInvalida,
 } from './errores-carta';
+import { CartaDisponibilidadService } from './carta-disponibilidad.service';
 import { EventosCarta } from './eventos-carta';
+import { GanchosDeProducto } from './ganchos-de-producto';
 import { PermisosCarta } from './permisos-carta';
 import {
   borrarOpcionesDelDia,
@@ -54,6 +56,7 @@ interface FilaProducto {
   aplica_icbper: boolean;
   estacion_id: string | null;
   tipo_control_stock: 'UNIDADES' | 'PORCIONES' | 'SIN_CONTROL';
+  destino_sobrantes: DestinoSobrantes;
   foto_clave: string | null;
   orden: number;
   activo: boolean;
@@ -62,7 +65,7 @@ interface FilaProducto {
 }
 
 const COLUMNAS = `p.id, p.familia_id, p.tipo, p.nombre, p.descripcion, p.precio, p.se_vende_solo,
-  p.afectacion_igv, p.aplica_icbper, p.estacion_id, p.tipo_control_stock, p.foto_clave, p.orden, p.activo,
+  p.afectacion_igv, p.aplica_icbper, p.estacion_id, p.tipo_control_stock, p.destino_sobrantes, p.foto_clave, p.orden, p.activo,
   p.creado_en, p.actualizado_en`;
 
 /** Estado de un producto en los nombres de la API: lo que se compara y lo que va a la auditoría. */
@@ -77,6 +80,7 @@ interface EstadoProducto extends Record<string, unknown> {
   aplicaIcbper: boolean;
   estacionId: string | null;
   tipoControlStock: string;
+  destinoSobrantes: DestinoSobrantes;
   activo: boolean;
 }
 
@@ -91,6 +95,7 @@ const CAMPOS_AUDITADOS = [
   'aplicaIcbper',
   'estacionId',
   'tipoControlStock',
+  'destinoSobrantes',
   'activo',
 ] as const;
 
@@ -105,6 +110,7 @@ const estadoDe = (f: FilaProducto): EstadoProducto => ({
   aplicaIcbper: f.aplica_icbper,
   estacionId: f.estacion_id,
   tipoControlStock: f.tipo_control_stock,
+  destinoSobrantes: f.destino_sobrantes,
   activo: f.activo,
 });
 
@@ -121,12 +127,12 @@ const ordenInvalido = () =>
  * (criterios 10b a 10d). Todo corre dentro de la transacción de la petición y deja su fila de auditoría en
  * ella, con el antes y el después de cada cambio (los precios como texto exacto).
  *
- * **Orden de bloqueo** (para no formar esperas cruzadas con `GruposService`, que bloquea el grupo y después
- * los productos ligados, y con el orden de una familia): familia, estación, grupos y, al final, productos
- * (varios productos, siempre ordenados por id). Un `PATCH` toma primero un cerrojo por producto y después
- * bloquea antes de leer el producto la familia de destino, los grupos que el cuerpo menciona y, juntos y en
- * orden de id, el producto y sus componentes (`bloquearEnOrden`); un alta lee familia, estación, grupos y
- * componentes en ese orden.
+ * **Orden de bloqueo** (para no formar esperas cruzadas con `GruposService`, que bloquea los productos ligados
+ * y después el grupo y sus modificadores, ni con el stock y el menú del día; regla "producto antes que grupo o
+ * modificador", ronda 5 de 007): familia, estación, productos (varios, siempre ordenados por id) y, al final,
+ * grupos. Un `PATCH` toma primero un cerrojo por producto y después bloquea antes de leer el producto la
+ * familia de destino, juntos y en orden de id el producto y sus componentes y, por último, los grupos que el
+ * cuerpo menciona (`bloquearEnOrden`); un alta lee familia, estación, componentes y grupos en ese orden.
  */
 @Injectable()
 export class ProductosService {
@@ -139,6 +145,8 @@ export class ProductosService {
     @Inject(ALMACEN_ARCHIVOS) private readonly almacen: AlmacenArchivos,
     @Inject(SucursalesConsultaService) private readonly sucursales: SucursalesConsultaService,
     @Inject(PermisosCarta) private readonly permisos: PermisosCarta,
+    @Inject(CartaDisponibilidadService) private readonly disponibilidad: CartaDisponibilidadService,
+    @Inject(GanchosDeProducto) private readonly ganchos: GanchosDeProducto,
   ) {}
 
   private fotoUrl(clave: string | null): string | null {
@@ -186,6 +194,7 @@ export class ProductosService {
       descripcion: f.descripcion,
       afectacionIgv: f.afectacion_igv,
       aplicaIcbper: f.aplica_icbper,
+      destinoSobrantes: f.destino_sobrantes,
       grupos: await this.gruposDe(id),
       componentes: await this.componentesDe(id),
       usadoEn: await usadoEnDe(this.conexion, id),
@@ -332,12 +341,16 @@ export class ProductosService {
       });
     }
     const grupos = (entrada.gruposModificadores ?? []).map((id) => id.toLowerCase());
-    fallan.push(...(await this.gruposNoAsignables(grupos)));
     const componentes = (entrada.componentes ?? []).map((c) => ({
       productoId: c.productoId.toLowerCase(),
       cantidad: c.cantidad,
     }));
-    fallan.push(...(await this.componentesNoAgregables(componentes.map((c) => c.productoId))));
+    // Los componentes (productos) se leen antes que los grupos (regla "producto antes que grupo o modificador"),
+    // pero los errores salen en el orden de siempre: grupos y después componentes.
+    const fallanComponentes = await this.componentesNoAgregables(
+      componentes.map((c) => c.productoId),
+    );
+    fallan.push(...(await this.gruposNoAsignables(grupos)), ...fallanComponentes);
     if (fallan.length > 0) throw referenciaInvalida(fallan);
     await this.permisos.exigirAjustarSucursales(noDisponibleEn);
 
@@ -348,9 +361,9 @@ export class ProductosService {
     try {
       const filas = await this.conexion.query<{ id: string }>(
         `INSERT INTO producto (empresa_id, familia_id, tipo, nombre, descripcion, precio, se_vende_solo,
-                               afectacion_igv, aplica_icbper, estacion_id, tipo_control_stock, orden,
-                               activo, creado_en, actualizado_en)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                               afectacion_igv, aplica_icbper, estacion_id, tipo_control_stock, destino_sobrantes,
+                               orden, activo, creado_en, actualizado_en)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $13,
                  (SELECT coalesce(max(orden), 0) + 1 FROM producto WHERE familia_id = $2),
                  true, $12, $12)
          RETURNING id`,
@@ -368,6 +381,7 @@ export class ProductosService {
             entrada.estacionId ?? null,
             entrada.tipoControlStock,
             ahora,
+            entrada.destinoSobrantes ?? 'MERMA',
           ],
           type: QueryTypes.SELECT,
         },
@@ -401,6 +415,7 @@ export class ProductosService {
         aplicaIcbper: entrada.aplicaIcbper,
         estacionId: entrada.estacionId ?? null,
         tipoControlStock: entrada.tipoControlStock,
+        destinoSobrantes: entrada.destinoSobrantes ?? 'MERMA',
         ...(grupos.length > 0 ? { gruposModificadores: grupos } : {}),
         ...(componentes.length > 0 ? { componentes } : {}),
         ...(noDisponibleEn.length > 0 ? { noDisponibleEn } : {}),
@@ -451,6 +466,7 @@ export class ProductosService {
             ? antes.estacionId
             : null,
       tipoControlStock: cambios.tipoControlStock ?? antes.tipoControlStock,
+      destinoSobrantes: cambios.destinoSobrantes ?? antes.destinoSobrantes,
       activo: cambios.activo ?? antes.activo,
     };
 
@@ -560,7 +576,7 @@ export class ProductosService {
       await this.conexion.query(
         `UPDATE producto SET tipo = $14, nombre = $2, descripcion = $3, familia_id = $4, precio = $5,
                 se_vende_solo = $6, afectacion_igv = $7, aplica_icbper = $8, estacion_id = $9,
-                tipo_control_stock = $10, activo = $11, actualizado_en = $12,
+                tipo_control_stock = $10, activo = $11, actualizado_en = $12, destino_sobrantes = $15,
                 orden = CASE WHEN $13::boolean
                   THEN (SELECT coalesce(max(orden), 0) + 1 FROM producto WHERE familia_id = $4)
                   ELSE orden END
@@ -581,6 +597,7 @@ export class ProductosService {
             ahora,
             cambiaFamilia, // un producto que cambia de familia queda el último de la nueva (criterio 13)
             despues.tipo,
+            despues.destinoSobrantes,
           ],
         },
       );
@@ -605,6 +622,19 @@ export class ProductosService {
     } catch (error) {
       throw this.traducir(error);
     }
+    // Un producto que deja de ser porción ya no se agota solo (criterio 16): su agotado `SIN_STOCK` quedaría huérfano, así
+    // que se reactiva aquí mismo, en todas las sucursales; un agotado `MANUAL` no se toca nunca (criterio 17). El
+    // inventario se entera por su gancho para borrar el día del saldo de sus filas (historia 007, ronda 1, falla 2).
+    if (antes.tipoControlStock !== despues.tipoControlStock) {
+      if (antes.tipoControlStock === 'PORCIONES') {
+        await this.disponibilidad.reactivarSinStockDeProducto(id);
+      }
+      await this.ganchos.cambioDeControl({
+        productoId: id,
+        desde: antes.tipoControlStock,
+        hacia: despues.tipoControlStock,
+      });
+    }
     await this.auditoria.registrar({
       accion: 'modificar_producto',
       entidad: 'producto',
@@ -616,12 +646,12 @@ export class ProductosService {
   }
 
   /**
-   * Bloquea, antes del producto, lo que el `PATCH` va a validar y que debe tomarse antes (orden de bloqueo:
-   * familia, grupos y producto; ver la descripción de la clase). Quien cambia un grupo (`GruposService`)
-   * bloquea el grupo y luego sus productos ligados `FOR SHARE`; si este `PATCH` tomara primero el producto
-   * `FOR UPDATE` y después el grupo `FOR SHARE`, dos peticiones que se esperen entre sí (un producto que es
-   * el ligado de un grupo que se le asigna) formarían un abrazo mortal. Lo mismo vale para la familia, que
-   * `ordenarDeFamilia` bloquea antes que sus productos.
+   * Bloquea, antes de leer el producto, lo que el `PATCH` va a validar y que debe tomarse antes (orden de
+   * bloqueo: familia, productos y grupos; ver la descripción de la clase). Quien cambia un grupo
+   * (`GruposService`) bloquea sus productos ligados `FOR SHARE` y luego el grupo `FOR UPDATE`; si este `PATCH`
+   * tomara primero el grupo `FOR SHARE` y después el producto `FOR UPDATE`, dos peticiones que se esperen entre
+   * sí (un producto que es el ligado de un grupo que se le asigna) formarían un abrazo mortal. La familia, en
+   * cambio, va primero: `ordenarDeFamilia` la bloquea antes que sus productos.
    *
    * **Por qué primero un cerrojo por producto.** Qué familia y qué grupos hay que bloquear depende de la
    * familia, el estado `activo` y los grupos que el producto tiene guardados, y los tres solo los cambia otro
@@ -635,10 +665,12 @@ export class ProductosService {
    * Si el producto no existe no se bloquea más y el 404 sale al leerlo.
    */
   private async bloquearEnOrden(id: string, cambios: ProductoModificarEntrada): Promise<void> {
-    await this.conexion.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))', {
-      bind: [id],
-      type: QueryTypes.SELECT,
-    });
+    // La clave lleva la empresa (ronda 6): sin ella, conocer el id de un producto ajeno bastaría para esperar a la
+    // transacción de otra empresa.
+    await this.conexion.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':producto:' || $2::uuid::text, 0))`,
+      { bind: [this.contexto.empresaActual(), id], type: QueryTypes.SELECT },
+    );
     const previo = (
       await this.conexion.query<{ familia_id: string; activo: boolean }>(
         'SELECT familia_id, activo FROM producto WHERE id = $1',
@@ -656,25 +688,27 @@ export class ProductosService {
     }
     const grupos = new Set((cambios.gruposModificadores ?? []).map((g) => g.toLowerCase()));
     if (reactiva) for (const g of await this.gruposDe(id)) grupos.add(g.id);
-    if (grupos.size > 0) {
-      await this.conexion.query(
-        'SELECT id FROM grupo_modificadores WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE',
-        { bind: [[...grupos]], type: QueryTypes.SELECT },
-      );
-    }
     // Productos: el propio y los componentes que el cuerpo menciona, en una sola consulta ordenada por id y
     // `FOR UPDATE`. Si este `PATCH` tomara primero su producto y después leyera los componentes `FOR SHARE`, dos
     // `PATCH` cruzados (A pasa a combo con B de componente y B pasa a combo con A) se esperarían entre sí
     // (`40P01`). Con un solo orden global por id, el segundo espera al primero, ve el tipo nuevo y responde
-    // 422 `REFERENCIA_INVALIDA` (el componente ya no es simple) o 409 `EN_USO`.
-    if (cambios.componentes !== undefined && cambios.componentes.length > 0) {
-      const productos = new Set([
-        id,
-        ...cambios.componentes.map((c) => c.productoId.toLowerCase()),
-      ]);
+    // 422 `REFERENCIA_INVALIDA` (el componente ya no es simple) o 409 `EN_USO`. Va antes que los grupos (regla
+    // "producto antes que grupo o modificador" de la ronda 5 de 007): el `PATCH` de un grupo toma sus productos
+    // ligados `FOR SHARE` y después el grupo `FOR UPDATE`; el producto de aquí, ligado de un grupo que se le
+    // asigna, tiene que tomarse antes que el grupo para no cruzarse con él. Solo hace falta si hay algo que
+    // tomar después (grupos) o componentes que ordenar con él.
+    const componentes = (cambios.componentes ?? []).map((c) => c.productoId.toLowerCase());
+    if (componentes.length > 0 || grupos.size > 0) {
+      const productos = new Set([id, ...componentes]);
       await this.conexion.query(
         'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         { bind: [[...productos]], type: QueryTypes.SELECT },
+      );
+    }
+    if (grupos.size > 0) {
+      await this.conexion.query(
+        'SELECT id FROM grupo_modificadores WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE',
+        { bind: [[...grupos]], type: QueryTypes.SELECT },
       );
     }
   }

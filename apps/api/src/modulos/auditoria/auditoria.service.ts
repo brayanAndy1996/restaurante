@@ -10,12 +10,13 @@ import type { EntradaAuditoria, EntradaAuditoriaPlataforma } from './tipos';
  * Inserta una fila de `auditoria`. El actor (`actor_usuario_id`, `actor_superadministrador_id` o
  * `actor_sistema`) y el equipo no se envían: los pone el trigger de la base a partir del contexto de
  * actor de la transacción (criterio 119), así que la fila y el cambio que registra tienen siempre el
- * mismo actor y nadie puede falsearlo desde la API.
+ * mismo actor y nadie puede falsearlo desde la API. La única excepción es `entrada.actorSistema` (ver `EntradaAuditoria`):
+ * la base solo lo respeta para el agotado que dispara el cierre del día.
  */
 const SQL_INSERTAR = `INSERT INTO auditoria
     (empresa_id, sucursal_id, ocurrido_en, origen, accion, sesion_id, autorizado_por_id,
-     autorizacion_id, motivo, entidad, entidad_id, detalle)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)`;
+     autorizacion_id, motivo, entidad, entidad_id, detalle, actor_sistema)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)`;
 
 function accionValida(accion: unknown): string {
   if (typeof accion !== 'string' || accion.trim() === '') {
@@ -64,6 +65,7 @@ export class AuditoriaService {
         entrada.entidad ?? null,
         entrada.entidadId ?? null,
         detalleJson(entrada.detalle),
+        entrada.actorSistema ?? null,
       ],
       type: QueryTypes.INSERT,
     });
@@ -113,6 +115,7 @@ export async function insertarAuditoriaPlataforma(
       entrada.entidad ?? null,
       entrada.entidadId ?? null,
       detalleJson(entrada.detalle),
+      null,
     ],
     type: QueryTypes.INSERT,
   });

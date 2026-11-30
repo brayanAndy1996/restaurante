@@ -89,6 +89,10 @@ export {
   Receipt as IconoCuenta,
   FileText as IconoDocumento,
   Share2 as IconoCompartir,
+  Boxes as IconoInventario,
+  ClipboardCheck as IconoContar,
+  PackageMinus as IconoMerma,
+  PackagePlus as IconoCargar,
 } from 'lucide-react';
 
 interface PropsIcono {

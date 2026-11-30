@@ -9,6 +9,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { COLA_PSE, type ColaPse } from '../../../nucleo/colas';
+import { CierrePorciones } from '../../inventario';
 import { CargaPadron } from '../padron/carga-padron';
 import { BarridoEnviosPse } from './barrido-envios';
 import { ProcesadorEnviosPse } from './procesador-envios';
@@ -52,6 +53,7 @@ export class TrabajoEnSegundoPlano implements OnApplicationBootstrap, OnApplicat
   constructor(
     @Inject(ProcesadorEnviosPse) private readonly procesador: ProcesadorEnviosPse,
     @Inject(BarridoEnviosPse) private readonly barrido: BarridoEnviosPse,
+    @Inject(CierrePorciones) private readonly cierrePorciones: CierrePorciones,
     @Inject(CargaPadron) private readonly padron: CargaPadron,
     @Inject(COLA_PSE) private readonly cola: ColaPse,
     @Optional() @Inject(OPCIONES_WORKER) private readonly opciones: OpcionesWorker | null = null,
@@ -82,6 +84,8 @@ export class TrabajoEnSegundoPlano implements OnApplicationBootstrap, OnApplicat
       throw error;
     }
     this.barrido.iniciar();
+    // El cierre del día de las porciones (historia 007, criterio 37): cada 5 minutos, junto al barrido de envíos.
+    this.cierrePorciones.iniciar();
   }
 
   /** Detiene el barrido y la cola (espera la vuelta y los trabajos en curso). */
@@ -89,6 +93,7 @@ export class TrabajoEnSegundoPlano implements OnApplicationBootstrap, OnApplicat
     if (!this.iniciado) return;
     this.iniciado = false;
     await this.barrido.detener();
+    await this.cierrePorciones.detener();
     await this.cola.detener();
   }
 }

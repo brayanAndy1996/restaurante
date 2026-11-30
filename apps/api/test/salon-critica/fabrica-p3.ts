@@ -957,7 +957,8 @@ export const RUTAS_SALON: RutaSalon[] = [
   {
     clave: 'GET /salon/stock',
     accion: 'ATENDER_MESA',
-    modulo: 'SALON',
+    // Ronda 8 de 007 (criterio 49): esta ruta ya no exige el módulo SALON; solo el de inventario la vacía.
+    modulo: null,
     construir: (ids) => ({ metodo: 'get', ruta: `/salon/stock?productoIds=${ids.productoId}` }),
   },
   {

@@ -58,6 +58,7 @@ const completo = (
   descripcion: null,
   afectacionIgv: 'GRAVADO',
   aplicaIcbper: false,
+  destinoSobrantes: 'MERMA',
   grupos: [],
   componentes: [],
   usadoEn: { combos: [], modificadores: [] },

@@ -2,6 +2,7 @@ import {
   AFECTACIONES_IGV,
   CANTIDAD_MAXIMA_COMPONENTE,
   CANTIDAD_MAXIMA_LINEA,
+  DESTINOS_SOBRANTES,
   HASTA_AGOTADO,
   MOTIVOS_NO_VENDIBLE,
   ORIGENES_AGOTADO,
@@ -35,6 +36,8 @@ export const seleccionSchema = z.enum(SELECCIONES);
 export const hastaAgotadoSchema = z.enum(HASTA_AGOTADO);
 export const origenAgotadoSchema = z.enum(ORIGENES_AGOTADO);
 export const motivoNoVendibleSchema = z.enum(MOTIVOS_NO_VENDIBLE);
+/** Qué pasa con las porciones que sobran al cierre del día (historia 007, criterio 3). */
+export const destinoSobrantesSchema = z.enum(DESTINOS_SOBRANTES);
 
 /** Máximos de cordura (decisiones del especificador del borrador de 003). */
 export const MAXIMO_GRUPOS_POR_PRODUCTO = 10;
@@ -169,6 +172,8 @@ export const productoCrearEntradaSchema = z
     /** `null` = ninguna estación; sin enviar, solo vale en combos y menús. */
     estacionId: uuidSchema.nullable().optional(),
     tipoControlStock: tipoControlStockSchema,
+    /** Qué pasa con las porciones que sobran al cierre del día; sin enviar, `MERMA` (historia 007, criterio 3). */
+    destinoSobrantes: destinoSobrantesSchema.optional(),
     gruposModificadores: gruposModificadoresCampo.optional(),
     componentes: componentesCampo.optional(),
     /** Sucursales donde el producto nace no disponible (criterio 23). */
@@ -226,6 +231,7 @@ export const productoModificarEntradaSchema = z
     aplicaIcbper: z.boolean().optional(),
     estacionId: uuidSchema.nullable().optional(),
     tipoControlStock: tipoControlStockSchema.optional(),
+    destinoSobrantes: destinoSobrantesSchema.optional(),
     gruposModificadores: gruposModificadoresCampo.optional(),
     componentes: componentesCampo.optional(),
     activo: z.boolean().optional(),
@@ -288,6 +294,11 @@ export const productoRespuestaSchema = productoResumenSchema.extend({
   descripcion: z.string().nullable(),
   afectacionIgv: afectacionIgvSchema,
   aplicaIcbper: z.boolean(),
+  /**
+   * Destino de los sobrantes de un producto por porciones (historia 007, criterio 3): se guarda para cualquier
+   * producto y solo se usa en los `PORCIONES`.
+   */
+  destinoSobrantes: destinoSobrantesSchema,
   /** Grupos asignados, en orden. */
   grupos: z.array(z.object({ id: uuidSchema, nombre: z.string() })),
   componentes: z.array(

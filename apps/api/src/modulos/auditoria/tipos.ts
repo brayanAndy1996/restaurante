@@ -16,6 +16,12 @@ export interface EntradaAuditoria {
   autorizacionId?: string | null;
   /** Antes y después de los campos cambiados, sin secretos (criterio 59). */
   detalle?: unknown;
+  /**
+   * Pide que la fila quede a nombre de este actor de sistema en vez del actor de la transacción, sin sesión (historia 007,
+   * ronda 12: el agotado que dispara el cierre del día). La base solo lo respeta para `marcar_agotado` de un `producto` con
+   * `sistema:cierre-porciones`; en cualquier otro caso lo descarta y la fila queda con el actor de la transacción.
+   */
+  actorSistema?: string | null;
 }
 
 /** Fila de auditoría de una operación de plataforma (la escribe `OperacionPlataforma`). */

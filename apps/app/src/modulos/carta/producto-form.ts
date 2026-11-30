@@ -8,7 +8,12 @@ import {
   type UsadoEn,
 } from '@restaurante/contratos';
 import { CANTIDAD_MAXIMA_COMPONENTE } from '@restaurante/dominio';
-import type { AfectacionIgv, TipoControlStock, TipoProducto } from '@restaurante/dominio';
+import type {
+  AfectacionIgv,
+  DestinoSobrantes,
+  TipoControlStock,
+  TipoProducto,
+} from '@restaurante/dominio';
 import { diaConFecha } from '../../lib/formato';
 import { comoDecimal, montoComoTexto } from '../../lib/monto';
 import { definicionDeTipo, tipoEnFrase } from './tipos';
@@ -41,6 +46,8 @@ export interface EstadoDelProducto {
   estacionId: string;
   /** `''` si todavía no se eligió (no tiene valor por defecto, HU-05). */
   tipoControlStock: TipoControlStock | '';
+  /** Qué pasa con las porciones que sobran al cierre del día (007); solo cuenta si el control es por porciones. */
+  destinoSobrantes: DestinoSobrantes;
   afectacionIgv: AfectacionIgv;
   aplicaIcbper: boolean;
   /** Grupos de modificadores, en orden. */
@@ -78,6 +85,7 @@ export function formularioVacio(sucursalIds: readonly string[]): EstadoDelProduc
     precio: '',
     estacionId: '',
     tipoControlStock: '',
+    destinoSobrantes: 'MERMA',
     afectacionIgv: 'GRAVADO',
     aplicaIcbper: false,
     grupos: [],
@@ -96,6 +104,7 @@ export function formularioDeProducto(producto: ProductoRespuesta): EstadoDelProd
     precio: producto.precio ?? '',
     estacionId: producto.estacionId ?? SIN_ESTACION,
     tipoControlStock: producto.tipoControlStock,
+    destinoSobrantes: producto.destinoSobrantes,
     afectacionIgv: producto.afectacionIgv,
     aplicaIcbper: producto.aplicaIcbper,
     grupos: producto.grupos.map((g) => ({ id: g.id, nombre: g.nombre })),
@@ -183,6 +192,10 @@ export function entradaDeCreacion(estado: EstadoDelProducto): ProductoCrearEntra
     aplicaIcbper: estado.aplicaIcbper,
     ...(campos.estacion ? { estacionId: estacionParaApi(estado) } : {}),
     tipoControlStock: estado.tipoControlStock as TipoControlStock,
+    // Solo se manda si se usa: sin porciones el destino no cuenta y la API lo deja en su valor por defecto.
+    ...(estado.tipoControlStock === 'PORCIONES'
+      ? { destinoSobrantes: estado.destinoSobrantes }
+      : {}),
     ...(estado.grupos.length > 0 ? { gruposModificadores: estado.grupos.map((g) => g.id) } : {}),
     ...(campos.componentes && estado.componentes.length > 0
       ? { componentes: componentesParaApi(estado.componentes) }
@@ -231,6 +244,12 @@ export function cambiosDelProducto(
   }
   if (estado.tipoControlStock !== '' && estado.tipoControlStock !== original.tipoControlStock) {
     cambios.tipoControlStock = estado.tipoControlStock;
+  }
+  if (
+    estado.tipoControlStock === 'PORCIONES' &&
+    estado.destinoSobrantes !== original.destinoSobrantes
+  ) {
+    cambios.destinoSobrantes = estado.destinoSobrantes;
   }
   if (estado.afectacionIgv !== original.afectacionIgv) cambios.afectacionIgv = estado.afectacionIgv;
   if (estado.aplicaIcbper !== original.aplicaIcbper) cambios.aplicaIcbper = estado.aplicaIcbper;

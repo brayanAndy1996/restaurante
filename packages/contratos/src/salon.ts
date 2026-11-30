@@ -224,8 +224,12 @@ export const stockSalonConsultaSchema = z.strictObject({
   productoIds: listaDeIdsEnUrlSchema(200),
 });
 
+/**
+ * `disponible` es el saldo vigente en la sucursal: entero, y negativo si se vendió de más por unidades (historia 007,
+ * criterio 49; decisión del orquestador).
+ */
 export const stockSalonRespuestaSchema = z.object({
-  productos: z.array(z.object({ productoId: uuidSchema, disponible: z.number().nonnegative() })),
+  productos: z.array(z.object({ productoId: uuidSchema, disponible: z.number().int() })),
 });
 
 // ---------------------------------------------------------------------------------------------------

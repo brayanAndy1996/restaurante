@@ -17,6 +17,15 @@ export interface OpcionesEjecucion {
    * verificar las credenciales con `ContextoEmpresa.fijarActor`.
    */
   actor?: ActorTransaccion;
+  /**
+   * Abre una transacción propia aunque ya haya un contexto de la misma empresa en curso, en lugar de reutilizar la
+   * transacción de ese contexto (que es lo normal). Se confirma o se revierte por separado: lo que escribe sigue
+   * vigente aunque la operación que la abrió se revierta después (historia 007, ronda 8: el cierre del día de las
+   * porciones no se pierde con una venta rechazada). Dentro de `fn` el contexto vigente es el nuevo; al terminar,
+   * la operación que la abrió sigue con el suyo. Quien la use no debe esperar nada que la transacción de afuera haya
+   * escrito sin confirmar, ni dejar que ambas se esperen entre sí por una fila.
+   */
+  independiente?: boolean;
 }
 
 /** Argumentos de `fijar_contexto_actor(usuario, equipo, superadministrador, sistema)`. */

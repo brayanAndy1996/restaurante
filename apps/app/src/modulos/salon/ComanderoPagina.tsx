@@ -35,7 +35,9 @@ import { HojaDeProducto } from './HojaDeProducto';
 import { estaAbierta, textoDeItems, tituloDeMesas } from './ordenes';
 import { PorEnviar } from './PorEnviar';
 import { rutaDeComandero, rutaDeOrden } from './salon';
+import { consumoDelBorrador, productosPorId } from './stock';
 import { useOrden } from './useOrden';
+import { useStockDelComandero } from './useStockDelComandero';
 import './comandero.css';
 
 type Panel = 'carta' | 'borrador';
@@ -119,6 +121,23 @@ function Comandero({
   const orden = consultaOrden.data?.orden;
   const carta = consultaCarta.data?.vista;
   const familias = useMemo(() => familiasParaVender(carta?.familias ?? []), [carta]);
+  // El stock (007): cuánto queda y lo que el borrador ya consume. Sin control activo, `stock` es `null`.
+  const stock = useStockDelComandero(sucursalId, carta);
+  const productos = useMemo(() => productosPorId(carta?.familias ?? []), [carta]);
+  const consumido = useMemo(
+    () => (stock ? consumoDelBorrador(borrador.lineas, stock.productos) : undefined),
+    [stock, borrador.lineas],
+  );
+  // Al editar una línea, lo que consume ella misma no cuenta: se cambia por lo nuevo.
+  const consumidoSinLaLinea = useMemo(
+    () =>
+      stock
+        ? consumoDelBorrador(borrador.lineas, stock.productos, {
+            ...(abierto?.linea ? { salvo: abierto.linea.clave } : {}),
+          })
+        : undefined,
+    [stock, borrador.lineas, abierto?.linea],
+  );
 
   // La cuenta se unió a otra: el borrador pasa a la nueva. Si hay un envío sin terminar no se toca; se
   // reintenta con su mismo id y el servidor dice si llegó o a qué cuenta ir (criterio 29).
@@ -162,7 +181,7 @@ function Comandero({
   }
 
   async function enviar() {
-    const resultado = await enviarBorrador({ clave, ordenId, clientes });
+    const resultado = await enviarBorrador({ clave, ordenId, clientes, productos });
     if (!montado.current) return;
     if (resultado.resultado === 'enviado') {
       navegar(rutaDeOrden(ordenId), {
@@ -288,7 +307,12 @@ function Comandero({
                     Lo que ves puede estar desactualizado. Seguimos intentando.
                   </Aviso>
                 ) : null}
-                <CartaDelComandero familias={familias} onElegir={elegir} />
+                <CartaDelComandero
+                  familias={familias}
+                  onElegir={elegir}
+                  stock={stock}
+                  {...(consumido ? { consumido } : {})}
+                />
               </>
             )}
           </section>
@@ -318,6 +342,8 @@ function Comandero({
         linea={abierto?.linea ?? null}
         onGuardar={guardar}
         onCerrar={() => setAbierto(null)}
+        stock={stock}
+        {...(consumidoSinLaLinea ? { consumido: consumidoSinLaLinea } : {})}
       />
     </Pagina>
   );

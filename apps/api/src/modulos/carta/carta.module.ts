@@ -9,6 +9,7 @@ import { CartaVentaService } from './carta-venta.service';
 import { DisponibilidadController } from './disponibilidad.controller';
 import { EstacionesController } from './estaciones.controller';
 import { EstacionesService } from './estaciones.service';
+import { GanchosDeProducto } from './ganchos-de-producto';
 import { EventosCarta } from './eventos-carta';
 import { FamiliasController } from './familias.controller';
 import { FamiliasService } from './familias.service';
@@ -46,6 +47,7 @@ import { VistaSucursalController } from './vista-sucursal.controller';
   ],
   providers: [
     EventosCarta,
+    GanchosDeProducto,
     PermisosCarta,
     EstacionesService,
     FamiliasService,
@@ -58,6 +60,6 @@ import { VistaSucursalController } from './vista-sucursal.controller';
     CartaConsultaService,
     CartaDisponibilidadService,
   ],
-  exports: [CartaVentaService, CartaConsultaService, CartaDisponibilidadService],
+  exports: [CartaVentaService, CartaConsultaService, CartaDisponibilidadService, GanchosDeProducto],
 })
 export class CartaModule {}

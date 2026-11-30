@@ -10,6 +10,7 @@ import {
   IconoDisponibilidad,
   IconoImpresora,
   IconoInfo,
+  IconoInventario,
   IconoOk,
   Interruptor,
   Plegable,
@@ -23,7 +24,7 @@ import { Pagina } from '../../componentes/Pagina';
 import { AvisoPendiente } from '../../componentes/PendienteDeEnvio';
 import { useConexion } from '../../lib/conexion';
 import { useEstadoTiempoReal } from '../../lib/tiempo-real';
-import { disponibilidadVaEnCocina } from '../acceso/navegacion';
+import { disponibilidadVaEnCocina, inventarioVaEnCocina } from '../acceso/navegacion';
 import { useSesionActiva } from '../acceso/sesion';
 import { resumenDeImpresion, useEstadoDeImpresion } from '../impresion/estado';
 import { etiquetaDeOrden, pendientesEnOrden, recientesEnOrden } from './cocina';
@@ -219,6 +220,14 @@ function CocinaDeSucursal({ empresaId, sucursalId }: { empresaId: string; sucurs
               <Icono icono={IconoDisponibilidad} tamano={20} />
               Disponibilidad
               <span className="cocina__acceso-ayuda">Agotados y menú del día</span>
+            </Link>
+          ) : null}
+          {inventarioVaEnCocina(sesion) ? (
+            // Tampoco cabe en la barra del Administrador (007): su puerta al stock, al lado de Disponibilidad.
+            <Link to="/inventario" className={clases(claseBoton(), 'cocina__acceso')}>
+              <Icono icono={IconoInventario} tamano={20} />
+              Inventario
+              <span className="cocina__acceso-ayuda">Stock, conteos y mermas</span>
             </Link>
           ) : null}
           {filtrables.length > 1 ? (

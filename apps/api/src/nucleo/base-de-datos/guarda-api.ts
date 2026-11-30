@@ -76,13 +76,29 @@ const PROHIBIDO_SENTENCIA =
  *    demás (`LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`…) se rechaza antes de pedir la conexión. No depende
  *    de nombres de funciones: es la capa que no se puede esquivar con una función nueva.
  *
+ * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
+ * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
+ * cualquiera de las dos instancias, el registro de transacciones autorizadas (`autorizadas`) y la cola de sentencias por
+ * transacción (`cola`) se crean una sola vez y se pasan a todas las instalaciones (ronda 10): una transacción autorizada por
+ * una instancia lo está en las dos, y sus sentencias se encolan en un solo orden sin importar por cuál lleguen.
+ *
  * Esto sustituye al CLS de Sequelize (`useCLS` es global para toda la clase `Sequelize` y mezclaría
  * la API con la plataforma): la transacción de la petición se toma del `AsyncLocalStorage` aquí,
  * sin tocar la instancia de plataforma.
  */
-export function instalarGuardaApi(sequelize: Sequelize): void {
-  const autorizadas = new WeakSet<Transaction>();
-  const cola = new ColaPorTransaccion();
+export function instalarGuardaApi(
+  sequelize: Sequelize,
+  opciones: {
+    hermanas?: readonly Sequelize[];
+    /** Registro de transacciones autorizadas, compartido con las hermanas (ronda 10); sin él, la instancia crea el suyo. */
+    autorizadas?: WeakSet<Transaction>;
+    /** Cola de sentencias por transacción, compartida con las hermanas (ronda 10); sin ella, la instancia crea la suya. */
+    cola?: ColaPorTransaccion;
+  } = {},
+): void {
+  const hermanas = opciones.hermanas ?? [];
+  const autorizadas = opciones.autorizadas ?? new WeakSet<Transaction>();
+  const cola = opciones.cola ?? new ColaPorTransaccion();
   const consultar = sequelize.query.bind(sequelize) as (
     sql: unknown,
     opciones?: unknown,
@@ -112,7 +128,11 @@ export function instalarGuardaApi(sequelize: Sequelize): void {
 
     const transaccion = (opts.transaction ?? estadoActual()?.transaccion) as
       TransaccionInterna | undefined;
-    if (!transaccion || transaccion.sequelize !== sequelize) {
+    // Una transacción abierta en el pool separado (`hermanas`, ronda 9) también es de esta guarda: sus sentencias pasan por aquí.
+    if (
+      !transaccion ||
+      (transaccion.sequelize !== sequelize && !hermanas.includes(transaccion.sequelize))
+    ) {
       throw new ContextoEmpresaAusenteError();
     }
     opts.transaction = transaccion;

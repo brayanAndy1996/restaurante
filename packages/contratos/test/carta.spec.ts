@@ -806,6 +806,7 @@ describe('respuestas de producto, vista y línea preparada', () => {
         descripcion: null,
         afectacionIgv: 'GRAVADO',
         aplicaIcbper: false,
+        destinoSobrantes: 'MERMA',
         grupos: [{ id: ID_3, nombre: 'Término' }],
         componentes: [],
         usadoEn: { combos: [], modificadores: [] },

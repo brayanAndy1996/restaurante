@@ -22,6 +22,7 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { CartaVentaService, ErrorProductoNoVendible, ErrorSeleccionInvalida } from '../carta';
 import { SesionActual } from '../seguridad';
 import { bloquearOrden, exigirOrdenAbierta } from './bloqueos-orden';
+import { productosDeLineas } from './bloqueos-productos';
 import { guardarComandas, type ParteParaGuardar } from './comandas';
 import { COBROS, exigirCambioConCobros, type CobrosPuerto } from './cobros';
 import { cuentaDeDatos, leerDatosDeCuenta } from './cuenta-de-orden';
@@ -31,6 +32,7 @@ import {
   lineasRechazadas,
   montoFueraDeRango,
   nadaQueMarchar,
+  operacionConcurrente,
 } from './errores-pedidos';
 import { EventosPedidos } from './eventos-pedidos';
 import { IMPRESION, type ImpresionPuerto } from './impresion';
@@ -40,6 +42,9 @@ import { cerrarCuentaSinNadaQueFaltar, invalidarPrecuentaVigente } from './precu
 import { huellaDeEnvio, huellaDeMarcha, normalizarLineas } from './replica';
 import { TicketsDePedidos } from './tickets-de-pedidos';
 import { VistaOrdenService } from './vista-orden';
+
+/** Cuántas veces se lee la carta del envío antes de rendirse con 409 `CONFLICTO` (historia 007, ronda 4). */
+const TOPE_DE_LECTURAS = 5;
 
 interface FilaReplica {
   orden_id: string;
@@ -113,8 +118,23 @@ export class EnviosService {
     }
     exigirOrdenAbierta(orden);
 
+    // El candado de producto es un punto fijo (historia 007, rondas 3 y 4): primero se toma `FOR KEY SHARE`, en una sola
+    // pasada ascendente por id, sobre todo lo que las líneas pueden tocar (carta lo repite desde cero, en la base, si la
+    // estructura cambia mientras espera); solo entonces se lee la carta, que fija el `tipoControlStock` de cada parte. Ya no
+    // hay un segundo candado después de insertar el envío: pedir un id menor que uno ya tomado cerraba un ciclo con el
+    // `PATCH` de un combo.
+    const bloqueados = await this.carta.bloquearProductosDeLineas(
+      entrada.lineas.map((l) => l.productoId),
+    );
+    if (bloqueados === null) throw operacionConcurrente();
+
     const ahora = this.reloj.ahora();
-    const preparadas = await this.prepararLineas(sucursalId, entrada, ahora);
+    const preparadas = await this.prepararLineasConvergentes(
+      sucursalId,
+      entrada,
+      ahora,
+      bloqueados,
+    );
     await this.exigirMontosEnRango(orden.id, preparadas);
 
     // El número del envío y "es adición" se calculan con la orden bloqueada (criterio 28). Es adición si la
@@ -276,6 +296,31 @@ export class EnviosService {
     }
 
     return this.vista.armarEnvio(envioId, sucursalId);
+  }
+
+  /**
+   * Lee la carta (`prepararLineas`) y comprueba que lo que las líneas preparadas tocan de verdad (componentes y ligados
+   * reales) está dentro de lo ya bloqueado. Casi siempre lo está, porque carta ya verificó la estructura con los candados
+   * tomados. Si la carta cambió de estructura justo entre ese chequeo y esta lectura, aparece un producto sin candado: se
+   * pide **sin esperar** (un cerrojo que no espera no cierra ningún ciclo, aunque su id sea menor que los ya tomados) y se
+   * vuelve a leer, hasta `TOPE_DE_LECTURAS`; si estaba retenido por otra transacción o no converge, 409 `CONFLICTO` sin
+   * haber escrito nada.
+   */
+  private async prepararLineasConvergentes(
+    sucursalId: string,
+    entrada: EnvioEntradaValidada,
+    instante: Date,
+    bloqueados: Set<string>,
+  ): Promise<LineaPreparada[]> {
+    for (let lectura = 1; ; lectura++) {
+      const preparadas = await this.prepararLineas(sucursalId, entrada, instante);
+      const nuevos = productosDeLineas(preparadas).filter((id) => !bloqueados.has(id));
+      if (nuevos.length === 0) return preparadas;
+      if (lectura >= TOPE_DE_LECTURAS || !(await this.carta.bloquearSinEsperar(nuevos))) {
+        throw operacionConcurrente();
+      }
+      for (const id of nuevos) bloqueados.add(id);
+    }
   }
 
   /**

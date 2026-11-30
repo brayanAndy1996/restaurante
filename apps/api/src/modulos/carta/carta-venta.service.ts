@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CartaSucursalRespuesta, LineaPreparada } from '@restaurante/contratos';
 import { calcularLinea, diaOperativo, type ProductoParaLinea } from '@restaurante/dominio';
-import { type Sequelize } from 'sequelize';
+import { QueryTypes, type Sequelize } from 'sequelize';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../nucleo/archivos';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { SucursalesConsultaService } from '../plataforma';
@@ -100,6 +100,64 @@ export class CartaVentaService {
         return { ok: false, error };
       }
     });
+  }
+
+  /**
+   * Toma el candado `FOR KEY SHARE` de todos los productos que las líneas pueden tocar, **antes** de leer la carta con
+   * `prepararLinea` (historia 007, rondas 3 y 4 de ataque). Se determinan por estructura, sin mirar el tipo de control:
+   * cada producto, los componentes de sus combos y menús, y los productos ligados por los modificadores de sus grupos (los
+   * mismos que carga `cargarCarta`; puede ser un conjunto algo mayor al que elija la línea, nunca menor). Una sola pasada
+   * ordenada por id, el mismo orden ascendente que usan `bloquearProductosDeLineas` de pedidos, la anulación, las
+   * operaciones de inventario y los `PATCH` de la carta: no hay ciclo posible. Con el candado, el `PATCH` de
+   * `tipoControlStock` se turna con el envío y la lectura que sigue ve el tipo que seguirá vigente hasta confirmar.
+   *
+   * Es un punto fijo (ronda 4): la estructura puede cambiar mientras se espera un cerrojo, así que con los cerrojos ya
+   * tomados la función `bloquear_productos_de_venta` vuelve a mirar la estructura y, si aparece un producto que no se
+   * bloqueó, suelta todo y repite desde cero con el conjunto ampliado (en la base, con un bloque `EXCEPTION`, porque la
+   * API no puede mandar un `SAVEPOINT`). Cada intento es una sola pasada ascendente. Devuelve los ids bloqueados, o `null`
+   * si en 5 intentos no convergió (no queda ningún cerrojo tomado y quien llama responde 409 `CONFLICTO`). Los ids que no
+   * son uuid, no existen o son de otra empresa no se bloquean (el rechazo lo da `prepararLinea`).
+   */
+  async bloquearProductosDeLineas(productoIds: readonly string[]): Promise<Set<string> | null> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()).filter((id) => esUuid(id)))];
+    if (ids.length === 0) return new Set();
+    const [fila] = await this.conexion.query<{ ids: string[] | null }>(
+      'SELECT public.bloquear_productos_de_venta($1::uuid[]) AS ids',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+    return fila?.ids == null ? null : new Set(fila.ids);
+  }
+
+  /**
+   * Toma `FOR KEY SHARE` de los productos dados, esperando si hace falta, en una sola pasada `ORDER BY id` (ascendente: el
+   * mismo orden global de `bloquearProductosDeLineas`, las operaciones de inventario y los `PATCH` de la carta, así que no
+   * hay ciclo posible). Es el candado de la anulación de pedidos (historia 007, ronda 1 de ataque, falla 3), que ya tiene
+   * los ids por estructura de las líneas guardadas del ítem: antes de agotar o reactivar un producto (`FOR NO KEY UPDATE`).
+   * `producto` es tabla de este módulo, por eso la consulta vive aquí. Los ids deben ser uuid (vienen de líneas guardadas).
+   */
+  async bloquearProductosEnOrden(productoIds: readonly string[]): Promise<void> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return;
+    await this.conexion.query(
+      'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+  }
+
+  /**
+   * Toma `FOR KEY SHARE` de los productos dados **sin esperar** (`SKIP LOCKED`): un cerrojo que no espera no puede cerrar
+   * un ciclo, así que se puede pedir aunque ya se tengan otros de id mayor (la lectura de la carta descubrió un producto
+   * después de la pasada ascendente, un caso de unos pocos milisegundos). Devuelve `false` si alguno estaba retenido por
+   * otra transacción (o ya no existe): quien llama no puede fiarse de su tipo de control y responde 409 `CONFLICTO`.
+   */
+  async bloquearSinEsperar(productoIds: readonly string[]): Promise<boolean> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()).filter((id) => esUuid(id)))];
+    if (ids.length === 0) return true;
+    const filas = await this.conexion.query<{ id: string }>(
+      'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE SKIP LOCKED',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+    return filas.length === ids.length;
   }
 
   /**

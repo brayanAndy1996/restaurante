@@ -130,6 +130,7 @@ const lomo = (grupos: { id: string; nombre: string }[] = []): ProductoRespuesta 
   descripcion: null,
   afectacionIgv: 'GRAVADO',
   aplicaIcbper: false,
+  destinoSobrantes: 'MERMA',
   grupos,
   componentes: [],
   usadoEn: { combos: [], modificadores: [] },

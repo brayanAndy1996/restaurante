@@ -34,7 +34,7 @@ import { VistaOrdenService } from './vista-orden';
  * Pedidos (historia 004): dueño de `orden`, `orden_mesa`, `envio`, `marcha`, `item`, `comanda`,
  * `comanda_linea` (migración `202610300002-pedidos`), `anulacion_item` y `precuenta` (T22). Usa
  * `MesasConsultaService` (salón), `CartaVentaService` y `CartaConsultaService` (carta) y `UsuariosConsultaService`
- * (seguridad); nunca consulta tablas ajenas. `INVENTARIO` lo provee `InventarioModule` (global) e `IMPRESION`,
+ * (seguridad); nunca consulta tablas ajenas. `INVENTARIO` lo provee `PuertoInventarioModule` (global) e `IMPRESION`,
  * `ImpresionModule` (3b). Exporta solo
  * `PedidosConsultaService` (la sección 4 y los llamados de la 005) y `AperturaDeMesasService` (los llamados);
  * nada del envío de comandas.

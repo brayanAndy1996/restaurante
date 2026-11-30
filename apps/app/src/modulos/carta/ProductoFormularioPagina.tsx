@@ -1,5 +1,10 @@
 import type { ProductoRespuesta, SeQuita, UsadoEn } from '@restaurante/contratos';
-import { AFECTACIONES_IGV, TIPOS_CONTROL_STOCK, type TipoProducto } from '@restaurante/dominio';
+import {
+  AFECTACIONES_IGV,
+  TIPOS_CONTROL_STOCK,
+  type DestinoSobrantes,
+  type TipoProducto,
+} from '@restaurante/dominio';
 import {
   Aviso,
   Boton,
@@ -16,6 +21,7 @@ import {
   OpcionesConAyuda,
   Plegable,
   claseBoton,
+  type OpcionConAyuda,
 } from '@restaurante/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -75,6 +81,20 @@ const OPCIONES_DE_CONTROL = TIPOS_CONTROL_STOCK.map((valor) => ({
   titulo: ETIQUETA_DE_CONTROL[valor],
   ayuda: AYUDA_DE_CONTROL[valor],
 }));
+
+/** Qué pasa con las porciones que sobran al cierre del día (007, criterio 52). */
+const OPCIONES_DE_SOBRANTES: readonly OpcionConAyuda<DestinoSobrantes>[] = [
+  {
+    valor: 'MERMA',
+    titulo: 'Se mermean',
+    ayuda: 'Lo que sobra se descarta al empezar el día y queda en el kardex como merma.',
+  },
+  {
+    valor: 'DIA_SIGUIENTE',
+    titulo: 'Pasan al día siguiente',
+    ayuda: 'Lo que sobra sigue disponible mañana, por ejemplo un guiso que rinde dos días.',
+  },
+];
 
 const CAMPOS_CON_ERROR: readonly CampoDelProducto[] = [
   'nombre',
@@ -667,6 +687,14 @@ function FormularioDeProducto({ modo, original, familias, estaciones }: PropsFor
             }}
             error={errores.tipoControlStock}
           />
+          {estado.tipoControlStock === 'PORCIONES' ? (
+            <OpcionesConAyuda
+              etiqueta="Al cierre del día, las porciones que sobran"
+              opciones={OPCIONES_DE_SOBRANTES}
+              valor={estado.destinoSobrantes}
+              onCambio={(destinoSobrantes) => cambiar({ destinoSobrantes })}
+            />
+          ) : null}
         </section>
       </form>
 

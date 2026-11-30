@@ -10,6 +10,7 @@ import {
   TrabajoEnSegundoPlano,
   type ConectorPse,
 } from './modulos/facturacion';
+import { CierrePorciones } from './modulos/inventario';
 import type { InventarioPuerto } from './modulos/pedidos';
 import { verificarRolDeFacturacion } from './nucleo/base-de-datos';
 import type { AlmacenArchivos, AlmacenComprobantes } from './nucleo/archivos';
@@ -33,7 +34,8 @@ export interface OpcionesWorker {
    */
   publicadorEventos?: PublicadorEventos;
   almacenArchivos?: AlmacenArchivos;
-  inventario?: InventarioPuerto;
+  /** Puerto de inventario: un objeto, `'real'` o, por defecto, el nulo con `NODE_ENV=test` y el real fuera de `test`. */
+  inventario?: InventarioPuerto | 'real';
 }
 
 /**
@@ -46,6 +48,8 @@ export interface WorkerEnvios {
   procesador: ProcesadorEnviosPse;
   barrido: BarridoEnviosPse;
   carga: CargaPadron;
+  /** El barrido del cierre del día de las porciones (historia 007, criterio 37); las pruebas lo llaman a mano. */
+  cierrePorciones: CierrePorciones;
   /**
    * Empieza a trabajar: registra el procesador en la cola, programa la carga diaria del padrón (04:00 de Lima) y
    * arranca el barrido de 60 segundos. Con `NODE_ENV=test` las pruebas de la historia no lo llaman: corren el procesador y el
@@ -112,6 +116,7 @@ export async function crearWorker(opciones: OpcionesWorker = {}): Promise<Worker
     procesador: contexto.get(ProcesadorEnviosPse),
     barrido: contexto.get(BarridoEnviosPse),
     carga: contexto.get(CargaPadron),
+    cierrePorciones: contexto.get(CierrePorciones),
     iniciar: () => trabajo.iniciar(),
     cerrar: async () => {
       await trabajo.detener();

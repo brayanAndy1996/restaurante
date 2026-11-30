@@ -26,7 +26,8 @@ import {
 import { ConectorPseModule, type ConectorPse } from './modulos/facturacion/pse';
 import { ImpresionModule } from './modulos/impresion';
 import { LlamadosModule } from './modulos/llamados';
-import { InventarioModule, PedidosModule, type InventarioPuerto } from './modulos/pedidos';
+import { InventarioModule } from './modulos/inventario';
+import { PedidosModule, PuertoInventarioModule, type InventarioPuerto } from './modulos/pedidos';
 import { PlataformaModule } from './modulos/plataforma';
 import { SaludModule } from './modulos/salud';
 import { SalonModule } from './modulos/salon';
@@ -41,8 +42,12 @@ export interface OpcionesAppModule {
   publicadorEventos?: PublicadorEventos;
   /** Almacén de archivos (`ALMACEN_ARCHIVOS`); por defecto el que elige el entorno (`ARCHIVOS_DRIVER`: memoria, disco o R2). */
   almacenArchivos?: AlmacenArchivos;
-  /** Puerto de inventario (`INVENTARIO`); por defecto el `InventarioNulo`. Las pruebas pasan un `InventarioDePrueba`. */
-  inventario?: InventarioPuerto;
+  /**
+   * Puerto de inventario (`INVENTARIO`): un objeto (las pruebas pasan un `InventarioDePrueba`), `'real'` (el
+   * `InventarioService`) o, sin la opción, el `InventarioNulo` con `NODE_ENV=test` y el real en los demás casos
+   * (historia 007, criterio 9).
+   */
+  inventario?: InventarioPuerto | 'real';
   /**
    * Conector del PSE (`CONECTOR_PSE`, historia 006 6b): reemplaza el conector para todos los modos de los emisores. Por
    * defecto un `SimuladorPse`. Las pruebas pasan uno con sus reglas.
@@ -78,6 +83,7 @@ export interface OpcionesAppModule {
     CajaModule,
     CartaWebModule,
     LlamadosModule,
+    InventarioModule,
     SaludModule,
   ],
 })
@@ -95,7 +101,7 @@ export class AppModule {
           tiempoReal ? PublicadorSocketIo : undefined,
         ),
         ArchivosModule.registrar(opciones.almacenArchivos),
-        InventarioModule.registrar(opciones.inventario),
+        PuertoInventarioModule.registrar(opciones.inventario),
         CifradoModule,
         OpcionesWorkerModule.registrar(
           opciones.worker ?? { autoIniciar: false, mantenimientoDeCola: false },

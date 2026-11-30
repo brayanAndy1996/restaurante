@@ -179,6 +179,7 @@ export class FiltroGlobalErrores implements ExceptionFilter {
       if (excepcion.detalle?.ordenes !== undefined) cuerpo.ordenes = excepcion.detalle.ordenes;
       if (excepcion.detalle?.padronAl) cuerpo.padronAl = excepcion.detalle.padronAl;
       if (excepcion.detalle?.diferencias) cuerpo.diferencias = excepcion.detalle.diferencias;
+      if (excepcion.detalle?.faltantes) cuerpo.faltantes = excepcion.detalle.faltantes;
       return { estado: excepcion.getStatus(), cuerpo };
     }
     const estado = estado4xxDe(excepcion);

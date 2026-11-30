@@ -35,6 +35,8 @@ import {
 import { CartaDelComandero } from '../salon/CartaDelComandero';
 import { familiasParaVender } from '../salon/comandero';
 import { HojaDeProducto } from '../salon/HojaDeProducto';
+import { consumoDelBorrador } from '../salon/stock';
+import { useStockDelComandero } from '../salon/useStockDelComandero';
 import { textoDeItems } from '../salon/ordenes';
 import { PorEnviar } from '../salon/PorEnviar';
 import {
@@ -172,6 +174,21 @@ function Mostrador({
       : (permitidos[0] ?? tipoElegido);
   const carta = consultaCarta.data?.vista;
   const familias = useMemo(() => familiasParaVender(carta?.familias ?? []), [carta]);
+  // El stock (007, criterio 80 de 006 y 50 de 007): la venta de mostrador descuenta igual que un envío.
+  const stock = useStockDelComandero(sucursalId, carta);
+  const consumido = useMemo(
+    () => (stock ? consumoDelBorrador(borrador.lineas, stock.productos) : undefined),
+    [stock, borrador.lineas],
+  );
+  const consumidoSinLaLinea = useMemo(
+    () =>
+      stock
+        ? consumoDelBorrador(borrador.lineas, stock.productos, {
+            ...(abierto?.linea ? { salvo: abierto.linea.clave } : {}),
+          })
+        : undefined,
+    [stock, borrador.lineas, abierto?.linea],
+  );
   const bloqueado = borrador.envioId !== null;
   const enCurso = bloqueado ? leerVentaEnCurso(claveDeVenta) : null;
 
@@ -434,7 +451,12 @@ function Mostrador({
                     Lo que ves puede estar desactualizado. Seguimos intentando.
                   </Aviso>
                 ) : null}
-                <CartaDelComandero familias={familias} onElegir={elegir} />
+                <CartaDelComandero
+                  familias={familias}
+                  onElegir={elegir}
+                  stock={stock}
+                  {...(consumido ? { consumido } : {})}
+                />
               </>
             )}
           </section>
@@ -543,6 +565,8 @@ function Mostrador({
         linea={abierto?.linea ?? null}
         onGuardar={guardar}
         onCerrar={() => setAbierto(null)}
+        stock={stock}
+        {...(consumidoSinLaLinea ? { consumido: consumidoSinLaLinea } : {})}
       />
     </Pagina>
   );

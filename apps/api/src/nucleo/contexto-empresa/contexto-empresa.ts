@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { uuidSchema } from '@restaurante/contratos';
 import type { Sequelize } from 'sequelize';
 import {
@@ -12,8 +12,9 @@ import {
   terminarEstado,
   type EstadoOperacion,
 } from '../base-de-datos/estado-operacion';
-import { CONEXION_API } from '../base-de-datos/token-api';
+import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
+import { ejecutarSinPrincipal } from '../principal/almacen';
 import { SQL_FIJAR_ACTOR, SQL_FIJAR_CONTEXTO } from '../fijar-contexto';
 import type { TransaccionInterna } from '../base-de-datos/transaccion-interna';
 import { argumentosDeActor, type ActorTransaccion, type OpcionesEjecucion } from './actor';
@@ -34,14 +35,20 @@ export class ContextoEmpresa {
   private readonly conActor = new WeakSet<TransaccionInterna>();
   private readonly logger = new Logger(ContextoEmpresa.name);
 
-  constructor(@Inject(CONEXION_API) private readonly conexion: Sequelize) {}
+  constructor(
+    @Inject(CONEXION_API) private readonly conexion: Sequelize,
+    @Optional() @Inject(CONEXION_APARTE) private readonly aparte?: Sequelize,
+  ) {}
 
   /**
    * Valida el UUID, abre una transacción en la conexión de la API, fija la empresa con
    * `fijar_contexto_empresa` como primera sentencia y corre `fn` con el contexto activo. Confirma si `fn` termina bien y revierte
    * si lanza; `fn` no puede controlar la transacción por SQL (la guarda de la API lo rechaza, criterio
    * 22b) ni autorizar otra transacción de la API (criterio 22c). Misma empresa dentro de un contexto
-   * activo: reutiliza la transacción; otra empresa: `ContextoEmpresaConflictoError`. Dentro de una
+   * activo: reutiliza la transacción (salvo con `opciones.independiente`, que abre una propia en el pool separado
+   * y pequeño, con una espera corta: si no consigue conexión a tiempo lanza el error de Sequelize y quien la pidió
+   * decide qué hacer; además `fn` corre sin el principal de la petición, como un trabajo del sistema); otra empresa:
+   * `ContextoEmpresaConflictoError`. Dentro de una
    * operación de plataforma también falla. Al terminar, el contexto termina también para el código que
    * siga corriendo con el almacén asíncrono (criterio 27b). `opciones.actor` es el actor de la
    * transacción para la trazabilidad (historia 002, criterio 117). Los efectos registrados con `alConfirmar`
@@ -64,12 +71,21 @@ export class ContextoEmpresa {
       );
     }
     if (estado?.empresaId !== undefined) {
-      if (estado.empresaId === empresa) return fn();
-      throw new ContextoEmpresaConflictoError();
+      if (opciones.independiente === true && estado.empresaId === empresa) {
+        // Transacción propia: sigue con la apertura normal, con el contexto nuevo dentro de `fn`.
+      } else if (estado.empresaId === empresa) {
+        return fn();
+      } else {
+        throw new ContextoEmpresaConflictoError();
+      }
     }
 
     // Transacción no gestionada: no toca ningún CLS global; la guarda la toma del almacén.
-    const transaccion = (await this.conexion.transaction()) as TransaccionInterna;
+    // La transacción independiente nunca pide una segunda conexión del pool principal mientras la de afuera retiene la suya
+    // (historia 007, ronda 9): sale del pool separado. Sus sentencias pasan igual por la guarda de `conexion`.
+    const abridora =
+      opciones.independiente === true ? (this.aparte ?? this.conexion) : this.conexion;
+    const transaccion = (await abridora.transaction()) as TransaccionInterna;
     const efectos: Array<() => void | Promise<void>> = [];
     const nuevoEstado: EstadoOperacion = { empresaId: empresa, transaccion, efectos };
     let confirmada = false;
@@ -80,7 +96,12 @@ export class ContextoEmpresa {
       if (opciones.actor !== undefined) await this.enviarActor(transaccion, opciones.actor);
       let resultado: T;
       try {
-        resultado = await ejecutarConEstado(nuevoEstado, fn);
+        // La transacción independiente es del sistema: no hereda el principal ni la sesión de la petición que la disparó,
+        // así su auditoría queda con `sesion_id` nulo, como la del barrido (historia 007, ronda 11, falla 2).
+        resultado = await ejecutarConEstado(
+          nuevoEstado,
+          opciones.independiente === true ? () => ejecutarSinPrincipal(fn) : fn,
+        );
       } finally {
         // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no tiene contexto
         // (criterio 27b). Se marca antes de cerrar la transacción.

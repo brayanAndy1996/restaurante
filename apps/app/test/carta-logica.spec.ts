@@ -48,6 +48,7 @@ function producto(parcial: Partial<ProductoRespuesta> = {}): ProductoRespuesta {
     descripcion: null,
     afectacionIgv: 'GRAVADO',
     aplicaIcbper: false,
+    destinoSobrantes: 'MERMA',
     grupos: [],
     componentes: [],
     usadoEn: { combos: [], modificadores: [] },
@@ -158,6 +159,8 @@ describe('entrada de creación', () => {
       aplicaIcbper: false,
       estacionId: ESTACION,
       tipoControlStock: 'PORCIONES',
+      // Con porciones va el destino de los sobrantes (007); por defecto, se mermean.
+      destinoSobrantes: 'MERMA',
     });
     expect(productoCrearEntradaSchema.safeParse(entrada).success).toBe(true);
   });

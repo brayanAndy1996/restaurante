@@ -27,6 +27,16 @@
         "default": "./dist/caja.js"
       }
     },
+    "./inventario": {
+      "import": {
+        "types": "./dist/inventario.d.mts",
+        "default": "./dist/inventario.mjs"
+      },
+      "require": {
+        "types": "./dist/inventario.d.ts",
+        "default": "./dist/inventario.js"
+      }
+    },
     "./llamados": {
       "import": {
         "types": "./dist/llamados.d.mts",

@@ -14,6 +14,7 @@ import {
   type AvisoDeEnvio,
 } from './borrador';
 import { enviarComanda } from './ordenes';
+import { fraseDeFaltantes, rechazosDeStock, type ProductosPorId } from './stock';
 
 /**
  * Envía el borrador de una cuenta (criterios 15, 26 y 92 de 004). Vive fuera de los componentes a propósito:
@@ -25,7 +26,8 @@ import { enviarComanda } from './ordenes';
  * - Va por `enviarSinPerder`, la cola de "Pendiente de envío": una clave de idempotencia por intento lógico y
  *   reintentos con ella si la red no responde.
  * - Solo un rechazo que demuestra que el envío no se guardó libera el id: los 422 por línea o por datos
- *   (`DATOS_INVALIDOS`, `PRODUCTO_NO_VENDIBLE`, `SELECCION_INVALIDA`, `MONTO_FUERA_DE_RANGO`) y el 409 de una
+ *   (`DATOS_INVALIDOS`, `PRODUCTO_NO_VENDIBLE`, `SELECCION_INVALIDA`, `MONTO_FUERA_DE_RANGO`, y de inventario
+ *   `STOCK_INSUFICIENTE` y `CANTIDAD_FUERA_DE_RANGO`: la API no guarda nada si no alcanza, criterio 12 de 007) y el 409 de una
  *   orden que ya no está abierta (`ORDEN_NO_ABIERTA`). Entonces deja las líneas y marca las que no pasaron
  *   con su motivo. Todo lo demás no prueba nada: sin red, error del servidor y también un 403 (`PROHIBIDO`,
  *   `MODULO_NO_INCLUIDO`) o un 409 `SUCURSAL_NO_ELEGIDA`, que la API evalúa antes de reconocer una réplica;
@@ -81,6 +83,8 @@ const MENSAJES = {
   PRODUCTO_NO_VENDIBLE: 'Algunos productos ya no se pueden vender.',
   SELECCION_INVALIDA: 'Algunas opciones elegidas ya no son válidas.',
   MONTO_FUERA_DE_RANGO: 'El total de la cuenta pasaría del máximo permitido.',
+  STOCK_INSUFICIENTE: 'No alcanza el stock de algunos productos.',
+  CANTIDAD_FUERA_DE_RANGO: 'Una cantidad pasa del máximo que admite el stock. Baja la cantidad.',
   CLAVE_IDEMPOTENCIA_REUTILIZADA:
     'Este envío ya se había hecho con otros datos. Mira la cuenta antes de volver a enviar.',
   CONFLICTO: 'Otra persona estaba enviando a la misma cuenta. Vuelve a intentarlo.',
@@ -95,6 +99,8 @@ const CODIGOS_DE_RECHAZO_DEL_CONTENIDO: ReadonlySet<string> = new Set([
   'PRODUCTO_NO_VENDIBLE',
   'SELECCION_INVALIDA',
   'MONTO_FUERA_DE_RANGO',
+  'STOCK_INSUFICIENTE',
+  'CANTIDAD_FUERA_DE_RANGO',
 ]);
 
 /**
@@ -128,8 +134,43 @@ function aviso(tipo: AvisoDeEnvio['tipo'], titulo: string, detalle: string): Avi
   return { tipo, titulo, detalle };
 }
 
+/**
+ * El 422 `STOCK_INSUFICIENTE` (007, criterio 50): no se guardó nada. Las líneas que llevan un producto de `faltantes`
+ * quedan marcadas con "Quedan N" y el borrador sigue entero; la persona baja la cantidad o quita la línea.
+ */
+function alFaltarStock(
+  clave: string,
+  error: ErrorApi,
+  productos: ProductosPorId | null,
+): ResultadoDeEnvio {
+  const faltantes = error.faltantes ?? [];
+  const marcas = rechazosDeStock(leerBorrador(clave).lineas, faltantes, productos);
+  cambiarBorrador(clave, (b) => ({
+    ...b,
+    lineas: b.lineas.map((l, i) => {
+      const { rechazo: _previo, ...resto } = l;
+      const motivo = marcas.get(i);
+      return motivo ? { ...resto, rechazo: motivo } : resto;
+    }),
+  }));
+  cambiarEstadoDeEnvio(clave, {
+    aviso: aviso(
+      'error',
+      'No se envió nada a cocina',
+      faltantes.length > 0
+        ? `No alcanza: ${fraseDeFaltantes(faltantes)}. Baja la cantidad o quita lo marcado, y vuelve a enviar.`
+        : `${mensajeDeError(error, MENSAJES)} Baja la cantidad o quita lo marcado, y vuelve a enviar.`,
+    ),
+  });
+  return { resultado: 'rechazado' };
+}
+
 /** Qué hacer con un envío que falló: ajusta el borrador y dice qué pasó. */
-function alFallar(clave: string, error: unknown): ResultadoDeEnvio {
+function alFallar(
+  clave: string,
+  error: unknown,
+  productos: ProductosPorId | null,
+): ResultadoDeEnvio {
   if (!(error instanceof ErrorApi)) {
     cambiarEstadoDeEnvio(clave, {
       aviso: aviso(
@@ -173,6 +214,7 @@ function alFallar(clave: string, error: unknown): ResultadoDeEnvio {
   }
 
   liberarEnvio(clave);
+  if (error.codigo === 'STOCK_INSUFICIENTE') return alFaltarStock(clave, error, productos);
   const rechazos = rechazosPorLinea(error);
   if (rechazos.size > 0) {
     cambiarBorrador(clave, (b) => ({
@@ -210,10 +252,13 @@ export async function enviarBorrador({
   clave,
   ordenId,
   clientes,
+  productos = null,
 }: {
   clave: string;
   ordenId: string;
   clientes: QueryClient;
+  /** La carta de la sucursal por id: para saber qué productos consume cada línea si falta stock (007). */
+  productos?: ProductosPorId | null;
 }): Promise<ResultadoDeEnvio> {
   // Un envío en vuelo (o esperando la red) tiene su fase; no se manda otro encima.
   if (leerEstadoDeEnvio(clave).fase !== null) return { resultado: 'nada' };
@@ -237,10 +282,15 @@ export async function enviarBorrador({
     borrarBorrador(clave);
     void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.orden(ordenId) });
     void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.salon });
+    // El envío descontó stock: lo que muestra el comandero se vuelve a pedir sin esperar el aviso en tiempo real.
+    void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.inventario });
     return { resultado: 'enviado', envio };
   } catch (error) {
     void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.orden(ordenId) });
-    return alFallar(clave, error);
+    if (error instanceof ErrorApi && error.codigo === 'STOCK_INSUFICIENTE') {
+      void clientes.invalidateQueries({ queryKey: CLAVES_TIEMPO_REAL.inventario });
+    }
+    return alFallar(clave, error, productos);
   } finally {
     cambiarEstadoDeEnvio(clave, { fase: null });
   }

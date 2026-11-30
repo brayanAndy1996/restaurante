@@ -110,7 +110,7 @@ export const armarMenuDelDia = (
 
 // --- Secciones del destino --------------------------------------------------------------------------
 
-export type SeccionDeDisponibilidad = 'agotados' | 'menu';
+export type SeccionDeDisponibilidad = 'agotados' | 'menu' | 'porciones';
 
 interface DefinicionDeSeccion {
   valor: SeccionDeDisponibilidad;
@@ -120,11 +120,20 @@ interface DefinicionDeSeccion {
 export const SECCIONES_DE_DISPONIBILIDAD: readonly DefinicionDeSeccion[] = [
   { valor: 'agotados', etiqueta: 'Agotados' },
   { valor: 'menu', etiqueta: 'Menú del día' },
+  // Solo con el módulo de Inventario en el plan de la sucursal (007, criterio 52).
+  { valor: 'porciones', etiqueta: 'Porciones del día' },
 ];
 
-/** La sección que pide la dirección (`?ver=`); una desconocida cae en la primera. */
-export function seccionDeDisponibilidadPedida(valor: string | null): SeccionDeDisponibilidad {
-  return (
-    SECCIONES_DE_DISPONIBILIDAD.find((s) => s.valor === valor) ?? SECCIONES_DE_DISPONIBILIDAD[0]!
-  ).valor;
+/** Las secciones que la sucursal tiene: «Porciones del día» solo con `INVENTARIO` en su plan. */
+export function seccionesDeDisponibilidad(conInventario: boolean): readonly DefinicionDeSeccion[] {
+  return SECCIONES_DE_DISPONIBILIDAD.filter((s) => s.valor !== 'porciones' || conInventario);
+}
+
+/** La sección que pide la dirección (`?ver=`); una desconocida, o una que el plan no incluye, cae en la primera. */
+export function seccionDeDisponibilidadPedida(
+  valor: string | null,
+  conInventario = false,
+): SeccionDeDisponibilidad {
+  const secciones = seccionesDeDisponibilidad(conInventario);
+  return (secciones.find((s) => s.valor === valor) ?? secciones[0]!).valor;
 }

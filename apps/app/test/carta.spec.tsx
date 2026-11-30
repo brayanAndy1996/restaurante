@@ -99,6 +99,7 @@ const completo = (base: ProductoResumen, extra = {}): ProductoRespuesta => ({
   descripcion: null,
   afectacionIgv: 'GRAVADO',
   aplicaIcbper: false,
+  destinoSobrantes: 'MERMA',
   grupos: [],
   componentes: [],
   usadoEn: { combos: [], modificadores: [] },
@@ -680,7 +681,10 @@ describe('formulario de producto: alta', () => {
     await userEvent.selectOptions(screen.getByLabelText('Familia'), FAM_ENTRADAS);
     await userEvent.type(screen.getByLabelText('Precio con IGV'), '38');
     await userEvent.selectOptions(screen.getByLabelText('Estación'), EST_COCINA);
+    // «Al cierre del día…» (007) aparece solo con el control por porciones.
+    expect(screen.queryByRole('group', { name: /Al cierre del día/ })).toBeNull();
     await userEvent.click(screen.getByRole('radio', { name: /Por porciones/ }));
+    expect(screen.getByRole('group', { name: /Al cierre del día/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
 
     expect(await screen.findByText('Producto creado')).toBeInTheDocument();
@@ -697,6 +701,7 @@ describe('formulario de producto: alta', () => {
       aplicaIcbper: false,
       estacionId: EST_COCINA,
       tipoControlStock: 'PORCIONES',
+      destinoSobrantes: 'MERMA',
     });
     expect(llamada?.cabeceras.get('Idempotency-Key')).toBeTruthy();
   });

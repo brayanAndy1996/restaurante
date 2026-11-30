@@ -216,10 +216,11 @@ describe('criterio 39 · marcar', () => {
     const fila = (await filas(producto.id))[0];
     expect(fila.creado_por_usuario_id).toBe(e.A.cocina.id);
     expect(fila.actualizado_por_usuario_id).toBe(e.A.cocina.id);
-    // Otro la cambia: el último autor es el nuevo y el creador no cambia.
+    // Otro la cambia: cada agotado es un episodio nuevo (ronda 13 de 007), así que `creado_por_*` es igual a
+    // `actualizado_por_*` y los dos reflejan al autor de la ÚLTIMA escritura, no al de la primera.
     exigirEstado(await marcar(producto.id, { hasta: 'REACTIVAR' }, adminS1), 200, 'cambiar');
     const despues = (await filas(producto.id))[0];
-    expect(despues.creado_por_usuario_id).toBe(e.A.cocina.id);
+    expect(despues.creado_por_usuario_id).toBe(e.A.base.admin.id);
     expect(despues.actualizado_por_usuario_id).toBe(e.A.base.admin.id);
   });
 });
@@ -267,6 +268,7 @@ describe('criterio 40 · repetir', () => {
   it('si el agotado anterior ya había vencido, marcarlo es un agotado nuevo (sin antes en la auditoría)', async () => {
     const producto = await crearSimple(ctx, tokenA, base);
     exigirEstado(await marcar(producto.id), 200, 'marcar hoy');
+    const [primera] = await filas(producto.id);
     await mover('2026-11-03T10:00:00-05:00');
     ctx.publicador.limpiar();
     const res = await marcar(producto.id);
@@ -275,6 +277,12 @@ describe('criterio 40 · repetir', () => {
       diaOperativo: '2026-11-03',
       desde: '2026-11-03T15:00:00.000Z',
     });
+    // La fila vencida se reutiliza, pero el agotado es un episodio nuevo: `creado_en` es la fecha de la escritura
+    // actual (igual a `actualizado_en`), no la del episodio anterior.
+    const [segunda] = await filas(producto.id);
+    expect(new Date(primera.creado_en).toISOString()).toBe('2026-11-02T15:00:00.000Z');
+    expect(new Date(segunda.creado_en).toISOString()).toBe('2026-11-03T15:00:00.000Z');
+    expect(new Date(segunda.creado_en).getTime()).toBe(new Date(segunda.actualizado_en).getTime());
     const auditoria = await auditoriaDe(producto.id, 'marcar_agotado');
     expect(auditoria).toHaveLength(2);
     expect(auditoria[1]!.detalle).toMatchObject({ antes: null });
