@@ -2,17 +2,10 @@ import type { LineaParaPartes } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 
 /**
- * Candado sobre todos los productos que una operación de pedidos puede tocar (historia 007, ronda 1 de ataque, falla 3):
- * los de las líneas, los componentes de combos y menús y los productos ligados por modificador, y el propio combo o menú.
- * Se toma en una sola pasada `SELECT … ORDER BY id FOR KEY SHARE`, antes de insertar las líneas de comanda (la llave
- * foránea de `comanda_linea` toma el mismo candado producto por producto) y antes de agotar o reactivar un producto
- * (`FOR NO KEY UPDATE`). El orden ascendente por id es el mismo con el que el módulo de carta toma los candados de sus
- * `PATCH` (`bloquearEnOrden`): con un solo orden global entre pedidos y carta no hay ciclo posible.
+ * Los ids (en minúsculas, sin repetir) de todos los productos que una operación de pedidos puede tocar: los de las líneas,
+ * los componentes de combos y menús, los productos ligados por modificador y el propio combo o menú.
  */
-export async function bloquearProductosDeLineas(
-  conexion: Sequelize,
-  lineas: readonly LineaParaPartes[],
-): Promise<void> {
+export function productosDeLineas(lineas: readonly LineaParaPartes[]): string[] {
   const ids = new Set<string>();
   for (const linea of lineas) {
     ids.add(linea.productoId.toLowerCase());
@@ -21,11 +14,28 @@ export async function bloquearProductosDeLineas(
       if (m.productoLigado !== null) ids.add(m.productoLigado.id.toLowerCase());
     }
   }
-  if (ids.size === 0) return;
+  return [...ids];
+}
+
+/**
+ * Candado sobre todos los productos que una anulación puede tocar (historia 007, ronda 1 de ataque, falla 3), a partir de
+ * las líneas guardadas del ítem. Se toma en una sola pasada `SELECT … ORDER BY id FOR KEY SHARE`, antes de agotar o
+ * reactivar un producto (`FOR NO KEY UPDATE`). El orden ascendente por id es el mismo con el que el módulo de carta toma
+ * los candados de sus `PATCH` (`bloquearEnOrden`): con un solo orden global entre pedidos y carta no hay ciclo posible.
+ *
+ * El envío no lo usa: sus líneas salen de leer la carta, así que toma el candado antes de leer
+ * (`CartaVentaService.bloquearProductosDeLineas`, un punto fijo con reintento; ronda 4).
+ */
+export async function bloquearProductosDeLineas(
+  conexion: Sequelize,
+  lineas: readonly LineaParaPartes[],
+): Promise<void> {
+  const ids = productosDeLineas(lineas);
+  if (ids.length === 0) return;
   await conexion.query(
     'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE',
     {
-      bind: [[...ids]],
+      bind: [ids],
       type: QueryTypes.SELECT,
     },
   );
