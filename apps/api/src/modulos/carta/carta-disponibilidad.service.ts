@@ -156,14 +156,18 @@ export class CartaDisponibilidadService {
     actorSistema?: string,
   ): Promise<AgotadoRespuesta> {
     const ahora = this.reloj.ahora();
+    // Si el agotado lo causa el cierre del día, la fila misma también queda a nombre del sistema: la columna
+    // `causado_por_sistema` es la señal que lee el trigger `trazabilidad_cierre_agotado` (migración 202611300003).
+    // Se escribe siempre, también en el `DO UPDATE`, para no heredar la señal de un agotado anterior.
     await this.conexion.query(
       `INSERT INTO producto_agotado (empresa_id, producto_id, sucursal_id, desde, dia_operativo, hasta,
-                                     origen, creado_en, actualizado_en)
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $4, $4)
+                                     origen, creado_en, actualizado_en, causado_por_sistema)
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $4, $4, $8)
        ON CONFLICT (producto_id, sucursal_id)
        DO UPDATE SET desde = EXCLUDED.desde, dia_operativo = EXCLUDED.dia_operativo,
                      hasta = EXCLUDED.hasta, origen = EXCLUDED.origen,
-                     actualizado_en = EXCLUDED.actualizado_en`,
+                     actualizado_en = EXCLUDED.actualizado_en,
+                     causado_por_sistema = EXCLUDED.causado_por_sistema`,
       {
         bind: [
           this.contexto.empresaActual(),
@@ -173,6 +177,7 @@ export class CartaDisponibilidadService {
           dia,
           nuevo.hasta,
           nuevo.origen,
+          actorSistema ?? null,
         ],
       },
     );
