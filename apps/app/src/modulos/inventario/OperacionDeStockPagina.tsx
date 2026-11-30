@@ -27,13 +27,18 @@ import { fraseDeFaltantes } from '../salon/stock';
 import {
   CLAVES_INVENTARIO,
   LARGO_DEL_MOTIVO,
+  MAXIMO_DE_LINEAS,
   MOTIVOS_DE_CONTEO,
   MOTIVOS_DE_MERMA,
   cantidadConSigno,
   consultarStock,
+  erroresPorProducto,
+  falloDeDatosDeOperacion,
   filtrarPorTexto,
   registrarAjuste,
   registrarMerma,
+  textoDeExcesoDeLineas,
+  textoDeMarcados,
 } from './inventario';
 import './inventario.css';
 
@@ -78,9 +83,13 @@ interface LineaEscrita {
   problema: string | null;
 }
 
+/** En Contar, un producto que ya no se controla (`SIN_CONTROL`) solo puede quedar en 0: la API rechaza cualquier otra cifra. */
+const soloSePuedeDejarEnCero = (modo: Modo, producto: StockProducto): boolean =>
+  modo === 'contar' && producto.tipoControlStock === 'SIN_CONTROL';
+
 function lineaEscrita(modo: Modo, producto: StockProducto, escrito: string): LineaEscrita | null {
   if (escrito === '') return null;
-  const valor = Number(escrito);
+  const valor = soloSePuedeDejarEnCero(modo, producto) ? 0 : Number(escrito);
   if (modo === 'contar') {
     return { producto, valor, cambio: diferenciaDeConteo(producto.saldo, valor), problema: null };
   }
@@ -116,6 +125,10 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
   const [motivo, setMotivo] = useState<string>(textos.motivoPorDefecto);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
+  // Lo que la API no aceptó de cada producto (`lineas.<i>.…`): se marca en su fila hasta que se vuelve a escribir.
+  const [erroresDelServidor, setErroresDelServidor] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
   // El `id` de la operación se conserva mientras no cambie lo que se manda: repetir el toque no duplica.
   const operacion = useRef<{ firma: string; id: string } | null>(null);
 
@@ -142,7 +155,12 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
   );
   const conProblema = lineas.filter((l) => l.problema !== null);
   const conCambio = lineas.filter((l) => l.cambio !== 0);
-  const puedeRevisar = lineas.length > 0 && conProblema.length === 0;
+  const marcadosPorElServidor = lineas.filter(
+    (l) => erroresDelServidor[l.producto.productoId] !== undefined,
+  ).length;
+  // Los mismos máximos que la API: más líneas serían un 400 que el servidor no sabe ubicar.
+  const exceso = textoDeExcesoDeLineas(lineas.length, MAXIMO_DE_LINEAS.ajuste);
+  const puedeRevisar = lineas.length > 0 && conProblema.length === 0 && exceso === null;
   const motivoLimpio = motivo.trim();
 
   function escribir(productoId: string, valor: string) {
@@ -152,11 +170,34 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
       .slice(0, 7)
       .replace(/^0+(?=\d)/, '');
     setEscritos((previos) => ({ ...previos, [productoId]: limpio }));
+    quitarMarcaDelServidor(productoId);
+  }
+
+  function quitarMarcaDelServidor(productoId: string) {
+    setErroresDelServidor((previos) => {
+      if (previos[productoId] === undefined) return previos;
+      const { [productoId]: _quitado, ...resto } = previos;
+      return resto;
+    });
+  }
+
+  /** Cierra la hoja y, si la API marcó productos, lleva la lista hasta el primero (sin filtro que lo esconda). */
+  function seguirRevisando() {
+    setAbierta(false);
+    const primero = lineas.find((l) => erroresDelServidor[l.producto.productoId] !== undefined);
+    if (!primero) return;
+    setTexto('');
+    window.setTimeout(() => {
+      document
+        .getElementById(`operacion-${primero.producto.productoId}`)
+        ?.scrollIntoView?.({ block: 'center' });
+    }, 0);
   }
 
   async function guardar() {
     if (guardando || motivoLimpio === '' || !puedeRevisar) return;
     setFallo(null);
+    setErroresDelServidor({});
     const entradaLineas =
       modo === 'contar'
         ? lineas.map((l) => ({ productoId: l.producto.productoId, cantidadContada: l.valor }))
@@ -196,6 +237,12 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
       }
     } catch (error) {
       setGuardando(false);
+      setErroresDelServidor(
+        erroresPorProducto(
+          error,
+          lineas.map((l) => ({ productoId: l.producto.productoId })),
+        ),
+      );
       setFallo(falloDeOperacion(error));
       // Si el saldo cambió mientras tanto (alguien vendió), la lista muestra el de ahora.
       void clientes.invalidateQueries({ queryKey: CLAVES_INVENTARIO.stocks(sucursalId) });
@@ -281,6 +328,7 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
                   campo={textos.campo}
                   escrito={escritos[p.productoId] ?? ''}
                   linea={lineaEscrita(modo, p, escritos[p.productoId] ?? '')}
+                  errorDelServidor={erroresDelServidor[p.productoId] ?? null}
                   onEscribir={(v) => escribir(p.productoId, v)}
                 />
               </li>
@@ -291,16 +339,27 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
     );
   }
 
+  let resumen: string;
+  if (lineas.length === 0) resumen = textos.vacio;
+  else if (exceso !== null) resumen = exceso;
+  else if (conProblema.length > 0) resumen = textoDeMarcados(conProblema.length);
+  else if (marcadosPorElServidor > 0)
+    resumen = `${textoDeMarcados(marcadosPorElServidor)} Después, vuelve a intentarlo.`;
+  else if (modo === 'contar')
+    resumen = `${plural(lineas.length, 'producto contado', 'productos contados')} · ${conCambio.length === 0 ? 'sin diferencias' : `${conCambio.length} con diferencia`}`;
+  else resumen = `${plural(lineas.length, 'producto', 'productos')} con merma`;
+
   const pie = (
     <div className="operacion__pie">
-      <p className="operacion__resumen" role="status">
-        {lineas.length === 0
-          ? textos.vacio
-          : conProblema.length > 0
-            ? `Revisa ${conProblema.length === 1 ? 'el producto marcado' : `los ${conProblema.length} productos marcados`}.`
-            : modo === 'contar'
-              ? `${plural(lineas.length, 'producto contado', 'productos contados')} · ${conCambio.length === 0 ? 'sin diferencias' : `${conCambio.length} con diferencia`}`
-              : `${plural(lineas.length, 'producto', 'productos')} con merma`}
+      <p
+        className={
+          exceso !== null || conProblema.length > 0 || marcadosPorElServidor > 0
+            ? 'operacion__resumen operacion__resumen--alerta'
+            : 'operacion__resumen'
+        }
+        role="status"
+      >
+        {resumen}
       </p>
       <Boton variante="principal" bloque disabled={!puedeRevisar} onClick={() => setAbierta(true)}>
         {textos.revisar}
@@ -333,17 +392,30 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
           ) : null}
 
           <ul className="operacion__resumen-lineas" aria-label="Lo que se va a guardar">
-            {lineas.map((l) => (
-              <li key={l.producto.productoId}>
-                <span className="operacion__resumen-nombre">{l.producto.nombre}</span>
-                <span className="operacion__resumen-cifras">
-                  {l.producto.saldo} → {l.producto.saldo + l.cambio}
-                  <b className={l.cambio < 0 ? 'operacion__menos' : undefined}>
-                    {cantidadConSigno(l.cambio)}
-                  </b>
-                </span>
-              </li>
-            ))}
+            {lineas.map((l) => {
+              const errorDelServidor = erroresDelServidor[l.producto.productoId];
+              return (
+                <li
+                  key={l.producto.productoId}
+                  className={errorDelServidor ? 'operacion__resumen-linea--problema' : undefined}
+                >
+                  <span className="operacion__resumen-nombre">{l.producto.nombre}</span>
+                  <span className="operacion__resumen-cifras">
+                    {l.producto.saldo} → {l.producto.saldo + l.cambio}
+                    <b className={l.cambio < 0 ? 'operacion__menos' : undefined}>
+                      {cantidadConSigno(l.cambio)}
+                    </b>
+                  </span>
+                  {errorDelServidor ? (
+                    <span className="operacion__resumen-problema">
+                      <EtiquetaDeEstado tono="mal" icono={IconoAlerta}>
+                        {errorDelServidor}
+                      </EtiquetaDeEstado>
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
           {modo === 'contar' && lineas.length > conCambio.length ? (
             <p className="texto-ayuda">
@@ -386,7 +458,7 @@ function OperacionDeStockPagina({ modo }: { modo: Modo }) {
           >
             {textos.guardar}
           </Boton>
-          <Boton variante="texto" bloque disabled={guardando} onClick={() => setAbierta(false)}>
+          <Boton variante="texto" bloque disabled={guardando} onClick={seguirRevisando}>
             Seguir revisando
           </Boton>
         </div>
@@ -403,6 +475,8 @@ function falloDeOperacion(error: unknown): string {
   if (error instanceof ErrorApi && error.codigo === 'STOCK_INSUFICIENTE' && error.faltantes) {
     return `No alcanza: ${fraseDeFaltantes(error.faltantes)}. Baja la cantidad, o cuenta primero si el sistema está mal.`;
   }
+  const deDatos = falloDeDatosDeOperacion(error);
+  if (deDatos) return deDatos;
   return mensajeDeError(error, {
     REFERENCIA_INVALIDA:
       'Algún producto ya no tiene control de stock. Vuelve a la lista y revísalo.',
@@ -422,6 +496,7 @@ function FilaDeOperacion({
   campo,
   escrito,
   linea,
+  errorDelServidor,
   onEscribir,
 }: {
   modo: Modo;
@@ -429,14 +504,16 @@ function FilaDeOperacion({
   campo: string;
   escrito: string;
   linea: LineaEscrita | null;
+  /** Lo que la API no aceptó de este producto en el último intento; `null` si nada. */
+  errorDelServidor: string | null;
   onEscribir: (valor: string) => void;
 }) {
   const idCampo = `operacion-${producto.productoId}`;
   const idResultado = `${idCampo}-resultado`;
+  const problema = linea?.problema ?? errorDelServidor;
+  const fijoEnCero = soloSePuedeDejarEnCero(modo, producto);
   return (
-    <div
-      className={linea?.problema ? 'operacion__fila operacion__fila--problema' : 'operacion__fila'}
-    >
+    <div className={problema ? 'operacion__fila operacion__fila--problema' : 'operacion__fila'}>
       <div className="operacion__producto">
         <span className="operacion__nombre">{producto.nombre}</span>
         <span className="operacion__sistema">
@@ -455,31 +532,62 @@ function FilaDeOperacion({
           inputMode="numeric"
           pattern="[0-9]*"
           autoComplete="off"
-          value={escrito}
+          // Un producto sin control solo se deja en 0: el campo no se escribe, se toca «Dejar en 0».
+          disabled={fijoEnCero}
+          value={fijoEnCero ? (escrito === '' ? '' : '0') : escrito}
           placeholder="—"
           aria-label={`${campo}: ${producto.nombre}`}
-          aria-describedby={idResultado}
-          aria-invalid={linea?.problema ? true : undefined}
+          aria-describedby={fijoEnCero ? `${idCampo}-nota ${idResultado}` : idResultado}
+          aria-invalid={problema ? true : undefined}
           onChange={(e) => onEscribir(e.target.value)}
         />
         <span className="operacion__resultado" id={idResultado} aria-live="polite">
-          {linea ? <ResultadoDeLinea modo={modo} linea={linea} /> : null}
+          {problema || linea ? (
+            <ResultadoDeLinea modo={modo} linea={linea} problema={problema} />
+          ) : null}
         </span>
+        {fijoEnCero ? (
+          <div className="operacion__nota" id={`${idCampo}-nota`}>
+            <span className="texto-ayuda">
+              Ya no se controla en la carta: solo se puede dejar en 0.
+            </span>
+            <Boton
+              variante={escrito === '' ? 'secundario' : 'texto'}
+              onClick={() => onEscribir(escrito === '' ? '0' : '')}
+              aria-label={
+                escrito === ''
+                  ? `Dejar en 0: ${producto.nombre}`
+                  : `Quitar el conteo de ${producto.nombre}`
+              }
+            >
+              {escrito === '' ? 'Dejar en 0' : 'Quitar'}
+            </Boton>
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function ResultadoDeLinea({ modo, linea }: { modo: Modo; linea: LineaEscrita }) {
-  if (linea.problema) {
+function ResultadoDeLinea({
+  modo,
+  linea,
+  problema,
+}: {
+  modo: Modo;
+  linea: LineaEscrita | null;
+  problema: string | null;
+}) {
+  if (problema) {
     return (
       <span className="operacion__problema">
         <EtiquetaDeEstado tono="mal" icono={IconoAlerta}>
-          {linea.problema}
+          {problema}
         </EtiquetaDeEstado>
       </span>
     );
   }
+  if (!linea) return null;
   if (modo === 'merma') {
     return (
       <span className="operacion__diferencia">

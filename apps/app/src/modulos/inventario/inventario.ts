@@ -1,4 +1,6 @@
 import {
+  MAXIMO_LINEAS_AJUSTE,
+  MAXIMO_LINEAS_CARGA,
   kardexRespuestaSchema,
   operacionStockRespuestaSchema,
   reglasInventarioRespuestaSchema,
@@ -13,6 +15,7 @@ import {
 } from '@restaurante/contratos';
 import type { TipoMovimiento } from '@restaurante/dominio/inventario';
 import { api } from '../../lib/api';
+import { ErrorApi, erroresPorCampo, erroresPorLinea, mensajeDeCampo } from '../../lib/errores';
 import type { ExtraDeEscritura } from '../../lib/envios';
 import { fechaHoraDeLima, paraBuscar } from '../../lib/formato';
 import { CLAVES_TIEMPO_REAL } from '../../lib/tiempo-real';
@@ -165,3 +168,52 @@ export function detalleDeMovimiento(movimiento: MovimientoKardex): string | null
 
 /** Fecha y hora de un movimiento: "hoy 15:40", "ayer 18:02" o "25/10/2026 18:02", en hora de Lima. */
 export const fechaDeMovimiento = (instante: string): string => fechaHoraDeLima(instante);
+
+// --- Límites de líneas y errores de validación (criterio 52) ----------------------------------------------------
+
+/** Los mismos máximos de líneas por operación que exige la API: 50 al cargar porciones, 200 al contar y al mermar. */
+export const MAXIMO_DE_LINEAS = {
+  carga: MAXIMO_LINEAS_CARGA,
+  ajuste: MAXIMO_LINEAS_AJUSTE,
+} as const;
+
+/**
+ * Lo que se dice cuando hay más productos que el máximo de la operación, o `null` si cabe. Dice cuántos lleva, cuál es el
+ * máximo y cuántos quitar.
+ */
+export function textoDeExcesoDeLineas(llevas: number, maximo: number): string | null {
+  if (llevas <= maximo) return null;
+  const sobran = llevas - maximo;
+  return `Llevas ${llevas} productos y el máximo es ${maximo}. Quita ${sobran} para continuar.`;
+}
+
+/** "Revisa el producto marcado." o "Revisa los 3 productos marcados.". */
+export const textoDeMarcados = (cantidad: number): string =>
+  `Revisa ${cantidad === 1 ? 'el producto marcado' : `los ${cantidad} productos marcados`}.`;
+
+/**
+ * El aviso de un `DATOS_INVALIDOS` de ajustes, mermas y cargas, o `null` si el error es de otra clase. La API señala la
+ * línea (`lineas.<i>.cantidadContada`): la pantalla la marca con `erroresPorLinea`; aquí solo se dice cuántas son. Un
+ * error del motivo se dice con el motivo.
+ */
+export function falloDeDatosDeOperacion(error: unknown): string | null {
+  if (!(error instanceof ErrorApi) || error.codigo !== 'DATOS_INVALIDOS') return null;
+  const marcadas = Object.keys(erroresPorLinea(error)).length;
+  if (marcadas > 0) return `${textoDeMarcados(marcadas)} Después, vuelve a intentarlo.`;
+  const motivo = erroresPorCampo(error).motivo;
+  if (motivo !== undefined) return `El motivo no es válido: ${mensajeDeCampo(motivo)}`;
+  return null;
+}
+
+/** Pasa los errores por posición de línea a errores por producto, con las líneas tal como se enviaron. */
+export function erroresPorProducto(
+  error: unknown,
+  enviadas: readonly { productoId: string }[],
+): Record<string, string> {
+  const mapa: Record<string, string> = {};
+  for (const [indice, mensaje] of Object.entries(erroresPorLinea(error))) {
+    const linea = enviadas[Number(indice)];
+    if (linea) mapa[linea.productoId] = mensaje;
+  }
+  return mapa;
+}

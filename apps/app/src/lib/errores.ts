@@ -218,6 +218,24 @@ export function erroresPorCampo(error: unknown): Record<string, string> {
   return mapa;
 }
 
+/**
+ * Errores de las líneas de una lista (`DATOS_INVALIDOS` con `campos` como `lineas.3.cantidadContada`): el mensaje de
+ * cada línea por su posición en lo que se envió (0 es la primera). Si una línea trae varios, queda el primero. Los
+ * campos que no son de una línea (`motivo`, `lineas`) no entran.
+ */
+export function erroresPorLinea(error: unknown, coleccion = 'lineas'): Record<number, string> {
+  if (!(error instanceof ErrorApi)) return {};
+  const patron = new RegExp(`^${coleccion}\\.(\\d+)(\\.|$)`);
+  const mapa: Record<number, string> = {};
+  for (const c of error.campos) {
+    const coincide = patron.exec(c.campo);
+    if (!coincide) continue;
+    const indice = Number(coincide[1]);
+    if (mapa[indice] === undefined) mapa[indice] = mensajeDeCampo(c.mensaje);
+  }
+  return mapa;
+}
+
 /** Mensajes de campo de zod que llegan en inglés: se reemplazan por uno en español que dice qué hacer. */
 const PREFIJOS_EN_INGLES =
   /^(Too (small|big)|Invalid|Unrecognized|Expected|Required|String must|Number must)/i;

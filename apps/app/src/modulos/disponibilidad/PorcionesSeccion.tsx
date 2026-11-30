@@ -23,6 +23,12 @@ import { useEnvioPendiente } from '../../lib/envios';
 import { ErrorApi, mensajeDeError } from '../../lib/errores';
 import { CLAVES_TIEMPO_REAL } from '../../lib/tiempo-real';
 import { useSesionActiva } from '../acceso/sesion';
+import {
+  MAXIMO_DE_LINEAS,
+  erroresPorProducto,
+  falloDeDatosDeOperacion,
+  textoDeExcesoDeLineas,
+} from '../inventario/inventario';
 import '../inventario/inventario.css';
 import type { SeccionDeDisponibilidad } from './disponibilidad';
 import {
@@ -63,6 +69,10 @@ export function PorcionesSeccion({
   const [digitos, setDigitos] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
+  // Lo que la API no aceptó de cada producto (`lineas.<i>.…`): se marca en su fila hasta que se vuelve a tocar.
+  const [erroresDelServidor, setErroresDelServidor] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
   const [hecho, setHecho] = useState<string | null>(null);
   // El `id` de la carga se conserva mientras no cambie lo que se manda: tocar otra vez no carga dos veces.
   const operacion = useRef<{ firma: string; id: string } | null>(null);
@@ -80,10 +90,23 @@ export function PorcionesSeccion({
     porId.has(productoId) && cantidad > 0 ? [{ productoId, cantidad }] : [],
   );
   const totalPorciones = lineas.reduce((suma, l) => suma + l.cantidad, 0);
+  // El mismo máximo que la API (50 por carga): se avisa al llegar y no se deja pasar.
+  const maximo = MAXIMO_DE_LINEAS.carga;
+  const llena = lineas.length >= maximo;
+  const exceso = textoDeExcesoDeLineas(lineas.length, maximo);
+
+  function quitarMarca(productoId: string) {
+    setErroresDelServidor((previos) => {
+      if (previos[productoId] === undefined) return previos;
+      const { [productoId]: _quitado, ...resto } = previos;
+      return resto;
+    });
+  }
 
   function abrirTeclado(producto: PorcionProducto) {
     setHecho(null);
     setFallo(null);
+    quitarMarca(producto.productoId);
     setDigitos(cargas[producto.productoId] ? String(cargas[producto.productoId]) : '');
     setEditando(producto);
   }
@@ -91,6 +114,7 @@ export function PorcionesSeccion({
   function aceptarCantidad() {
     if (!editando) return;
     const cantidad = Number(digitos);
+    quitarMarca(editando.productoId);
     setCargas((previas) => {
       const { [editando.productoId]: _antes, ...resto } = previas;
       return cantidad > 0 ? { ...resto, [editando.productoId]: cantidad } : resto;
@@ -99,6 +123,7 @@ export function PorcionesSeccion({
   }
 
   function quitarCarga(productoId: string) {
+    quitarMarca(productoId);
     setCargas((previas) => {
       const { [productoId]: _quitada, ...resto } = previas;
       return resto;
@@ -106,9 +131,10 @@ export function PorcionesSeccion({
   }
 
   async function confirmar() {
-    if (guardando || lineas.length === 0) return;
+    if (guardando || lineas.length === 0 || exceso !== null) return;
     setFallo(null);
     setHecho(null);
+    setErroresDelServidor({});
     const firma = JSON.stringify(lineas);
     if (operacion.current?.firma !== firma) {
       operacion.current = { firma, id: nuevaClaveDeIdempotencia() };
@@ -145,6 +171,7 @@ export function PorcionesSeccion({
       setCargas({});
       operacion.current = null;
     } catch (error) {
+      setErroresDelServidor(erroresPorProducto(error, lineas));
       setFallo(falloDeCarga(error));
       void clientes.invalidateQueries({ queryKey: clavePorciones(sucursalId) });
     } finally {
@@ -155,13 +182,23 @@ export function PorcionesSeccion({
   const pie =
     lineas.length > 0 ? (
       <div className="operacion__pie">
-        <p className="operacion__resumen" role="status">
-          {plural(lineas.length, 'producto', 'productos')} · {totalPorciones}{' '}
-          {totalPorciones === 1 ? 'porción' : 'porciones'} por cargar
+        <p
+          className={
+            exceso !== null || llena
+              ? 'operacion__resumen operacion__resumen--alerta'
+              : 'operacion__resumen'
+          }
+          role="status"
+        >
+          {exceso ??
+            (llena
+              ? `${lineas.length} de ${maximo} productos: es el máximo por carga. Confirma estos y carga el resto después.`
+              : `${plural(lineas.length, 'producto', 'productos')} · ${totalPorciones} ${totalPorciones === 1 ? 'porción' : 'porciones'} por cargar`)}
         </p>
         <Boton
           variante="principal"
           bloque
+          disabled={exceso !== null}
           cargando={guardando}
           textoCargando={pendiente ? 'Pendiente de envío' : 'Cargando…'}
           onClick={() => void confirmar()}
@@ -236,6 +273,11 @@ export function PorcionesSeccion({
             {fallo} Lo que escribiste sigue aquí.
           </Aviso>
         ) : null}
+        {llena && !fallo ? (
+          <Aviso tipo="info" titulo={`Esta carga ya lleva ${maximo} productos`}>
+            Es el máximo por carga. Confirma estos y, después, carga el resto.
+          </Aviso>
+        ) : null}
 
         <div className="porciones__resumen">
           <p className="texto-ayuda" role="status">
@@ -254,6 +296,8 @@ export function PorcionesSeccion({
               <FilaDePorcion
                 producto={p}
                 carga={cargas[p.productoId]}
+                problema={erroresDelServidor[p.productoId]}
+                sinLugar={llena && cargas[p.productoId] === undefined}
                 onCargar={() => abrirTeclado(p)}
                 onQuitar={() => quitarCarga(p.productoId)}
               />
@@ -296,6 +340,8 @@ export function PorcionesSeccion({
                   <AccionDeCarga
                     producto={p}
                     carga={cargas[p.productoId]}
+                    problema={erroresDelServidor[p.productoId]}
+                    sinLugar={llena && cargas[p.productoId] === undefined}
                     onCargar={() => abrirTeclado(p)}
                     onQuitar={() => quitarCarga(p.productoId)}
                   />
@@ -329,6 +375,8 @@ const plural = (cantidad: number, uno: string, varios: string) =>
 
 /** Lo que falló al cargar, con la salida. */
 function falloDeCarga(error: unknown): string {
+  const deDatos = falloDeDatosDeOperacion(error);
+  if (deDatos) return deDatos;
   return mensajeDeError(error, {
     REFERENCIA_INVALIDA: 'Algún producto ya no se controla por porciones. Revisa la lista.',
     CANTIDAD_FUERA_DE_RANGO: 'La cantidad pasa del máximo que admite el stock.',
@@ -359,11 +407,17 @@ function Disponible({ porcion }: { porcion: PorcionProducto }) {
 function AccionDeCarga({
   producto,
   carga,
+  problema,
+  sinLugar,
   onCargar,
   onQuitar,
 }: {
   producto: PorcionProducto;
   carga: number | undefined;
+  /** Lo que la API no aceptó de esta carga; `undefined` si nada. */
+  problema: string | undefined;
+  /** La carga ya está llena (50 productos) y este producto no está en ella: no se puede sumar. */
+  sinLugar: boolean;
   onCargar: () => void;
   onQuitar: () => void;
 }) {
@@ -384,10 +438,22 @@ function AccionDeCarga({
           </Boton>
         </>
       ) : (
-        <Boton icono={IconoCargar} onClick={onCargar} aria-label={`Cargar ${producto.nombre}`}>
+        <Boton
+          icono={IconoCargar}
+          disabled={sinLugar}
+          onClick={onCargar}
+          aria-label={`Cargar ${producto.nombre}`}
+        >
           Cargar
         </Boton>
       )}
+      {problema ? (
+        <span className="porciones__problema">
+          <EtiquetaDeEstado tono="mal" icono={IconoAlerta}>
+            {problema}
+          </EtiquetaDeEstado>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -396,18 +462,24 @@ function AccionDeCarga({
 function FilaDePorcion({
   producto: p,
   carga,
+  problema,
+  sinLugar,
   onCargar,
   onQuitar,
 }: {
   producto: PorcionProducto;
   carga: number | undefined;
+  problema: string | undefined;
+  sinLugar: boolean;
   onCargar: () => void;
   onQuitar: () => void;
 }) {
   return (
     <div
       className={
-        p.disponible <= 0 ? 'porciones__fila porciones__fila--sin-stock' : 'porciones__fila'
+        p.disponible <= 0 || problema
+          ? 'porciones__fila porciones__fila--sin-stock'
+          : 'porciones__fila'
       }
     >
       <span className="porciones__texto">
@@ -430,7 +502,14 @@ function FilaDePorcion({
         </span>
       </span>
       <Disponible porcion={p} />
-      <AccionDeCarga producto={p} carga={carga} onCargar={onCargar} onQuitar={onQuitar} />
+      <AccionDeCarga
+        producto={p}
+        carga={carga}
+        problema={problema}
+        sinLugar={sinLugar}
+        onCargar={onCargar}
+        onQuitar={onQuitar}
+      />
     </div>
   );
 }

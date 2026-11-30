@@ -16,10 +16,15 @@ import {
   seccionDeDisponibilidadPedida,
   seccionesDeDisponibilidad,
 } from '../src/modulos/disponibilidad/disponibilidad';
+import { errorDeRespuesta, erroresPorLinea } from '../src/lib/errores';
 import {
+  MAXIMO_DE_LINEAS,
   cantidadConSigno,
+  erroresPorProducto,
+  falloDeDatosDeOperacion,
   filtrarPorTexto,
   textoDeAutor,
+  textoDeExcesoDeLineas,
   textoDeSaldo,
 } from '../src/modulos/inventario/inventario';
 import {
@@ -177,6 +182,73 @@ describe('formulario de producto: sobrantes del día', () => {
     });
     expect(entradaDeCreacion({ ...base, tipoControlStock: 'UNIDADES' })).not.toHaveProperty(
       'destinoSobrantes',
+    );
+  });
+});
+
+describe('Inventario: errores por línea y máximos de líneas (criterio 52)', () => {
+  const error = (campos: { campo: string; mensaje: string }[]) =>
+    errorDeRespuesta(422, { codigo: 'DATOS_INVALIDOS', mensaje: 'x', campos });
+
+  it('erroresPorLinea lee la posición de la línea y deja fuera lo que no es de una línea', () => {
+    const e = error([
+      { campo: 'lineas.2.cantidadContada', mensaje: 'Solo se puede dejar en 0' },
+      { campo: 'lineas.2.productoId', mensaje: 'segundo del mismo producto' },
+      { campo: 'lineas.0.productoId', mensaje: 'Producto repetido' },
+      { campo: 'motivo', mensaje: 'Motivo muy largo' },
+      { campo: 'lineas', mensaje: 'Too big: expected array to have <=200 items' },
+    ]);
+    expect(erroresPorLinea(e)).toEqual({
+      0: 'Producto repetido',
+      2: 'Solo se puede dejar en 0',
+    });
+    expect(erroresPorLinea(new Error('x'))).toEqual({});
+  });
+
+  it('un mensaje de zod en inglés se cambia por uno que dice qué hacer', () => {
+    const e = error([{ campo: 'lineas.1.cantidad', mensaje: 'Too small: expected number >=1' }]);
+    expect(erroresPorLinea(e)).toEqual({ 1: 'Revisa este dato' });
+  });
+
+  it('erroresPorProducto pasa la posición al producto que se envió en esa posición', () => {
+    const e = error([{ campo: 'lineas.1.cantidadContada', mensaje: 'Solo en 0' }]);
+    expect(erroresPorProducto(e, [{ productoId: 'a' }, { productoId: 'b' }])).toEqual({
+      b: 'Solo en 0',
+    });
+    // Una posición que ya no existe no marca nada.
+    expect(erroresPorProducto(e, [{ productoId: 'a' }])).toEqual({});
+  });
+
+  it('falloDeDatosDeOperacion dice cuántos productos hay que revisar o qué pasa con el motivo', () => {
+    expect(
+      falloDeDatosDeOperacion(error([{ campo: 'lineas.0.cantidadContada', mensaje: 'a' }])),
+    ).toBe('Revisa el producto marcado. Después, vuelve a intentarlo.');
+    expect(
+      falloDeDatosDeOperacion(
+        error([
+          { campo: 'lineas.0.cantidad', mensaje: 'a' },
+          { campo: 'lineas.3.cantidad', mensaje: 'b' },
+        ]),
+      ),
+    ).toBe('Revisa los 2 productos marcados. Después, vuelve a intentarlo.');
+    expect(
+      falloDeDatosDeOperacion(error([{ campo: 'motivo', mensaje: 'Escribe un motivo' }])),
+    ).toBe('El motivo no es válido: Escribe un motivo');
+    // Sin línea ni motivo (o de otra clase de error) no inventa nada: cae en el mensaje de siempre.
+    expect(falloDeDatosDeOperacion(error([{ campo: 'lineas', mensaje: 'x' }]))).toBeNull();
+    expect(
+      falloDeDatosDeOperacion(errorDeRespuesta(409, { codigo: 'CONFLICTO', mensaje: 'x' })),
+    ).toBeNull();
+  });
+
+  it('los máximos son los de la API: 50 al cargar, 200 al contar y mermar', () => {
+    expect(MAXIMO_DE_LINEAS).toEqual({ carga: 50, ajuste: 200 });
+    expect(textoDeExcesoDeLineas(200, 200)).toBeNull();
+    expect(textoDeExcesoDeLineas(201, 200)).toBe(
+      'Llevas 201 productos y el máximo es 200. Quita 1 para continuar.',
+    );
+    expect(textoDeExcesoDeLineas(55, 50)).toBe(
+      'Llevas 55 productos y el máximo es 50. Quita 5 para continuar.',
     );
   });
 });

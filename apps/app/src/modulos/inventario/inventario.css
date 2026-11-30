@@ -173,6 +173,24 @@
   min-height: 24px;
   white-space: normal;
 }
+/* Un producto que solo se puede dejar en 0: la nota y el botón van debajo del campo, a todo el ancho */
+.operacion__nota {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-xs) var(--espacio-md);
+}
+.operacion__nota .texto-ayuda {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.operacion__entrada:disabled {
+  background: var(--color-fondo);
+  color: var(--color-tinta-suave);
+  cursor: not-allowed;
+}
 @media (min-width: 768px) {
   .operacion__fila {
     display: grid;
@@ -194,6 +212,11 @@
   line-height: 1.375rem;
   color: var(--color-tinta-suave);
 }
+/* Más productos que el máximo, o algo marcado por revisar: el resumen lo dice en rojo, no solo en gris */
+.operacion__resumen--alerta {
+  font-weight: 600;
+  color: var(--color-peligro-oscuro);
+}
 
 /* La hoja de confirmación */
 .operacion__confirmacion {
@@ -213,6 +236,7 @@
 }
 .operacion__resumen-lineas > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--espacio-md);
@@ -220,6 +244,17 @@
 }
 .operacion__resumen-lineas > li + li {
   border-top: 1px solid var(--color-junta);
+}
+.operacion__resumen-linea--problema {
+  background: var(--color-peligro-suave);
+}
+.operacion__resumen-problema {
+  flex-basis: 100%;
+}
+.operacion__resumen-problema .ui-etiqueta {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
 }
 .operacion__resumen-nombre {
   min-width: 0;
@@ -413,12 +448,28 @@
 .porciones__accion {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--espacio-sm);
 }
 .porciones__accion .ui-boton {
   flex: 1;
   min-width: 0;
+}
+.porciones__problema {
+  flex-basis: 100%;
+}
+/* En la tabla de tablet la celda es angosta: los botones guardan su ancho y se acomodan en dos líneas en vez de pisarse */
+.porciones__tabla .porciones__accion {
+  justify-content: flex-end;
+}
+.porciones__tabla .porciones__accion .ui-boton {
+  flex: 0 0 auto;
+}
+.porciones__problema .ui-etiqueta {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
 }
 .porciones__carga {
   font-size: 1.0625rem;
