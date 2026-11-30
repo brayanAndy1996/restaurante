@@ -65,7 +65,15 @@ const aControl = (f: FilaControl): ControlDeStock => ({
   familia: { id: f.familia_id, nombre: f.familia_nombre },
 });
 
-/** Texto en minúsculas y sin tildes (también la eñe), igual que lo hace `translate` en la consulta. */
+/**
+ * Letras latinas acentuadas (en minúscula y mayúscula) y la letra base a la que se reducen en la búsqueda. Alimenta el
+ * `translate()` de la consulta: `ç`, `ã`, `õ` y `å` también, no solo las vocales con tilde y la eñe. Ambas cadenas
+ * deben tener la misma longitud.
+ */
+const LETRAS_CON_TILDE = 'áàäâãåéèëêíìïîóòöôõúùüûýÿçñÁÀÄÂÃÅÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÝÇÑ';
+const LETRAS_BASE = 'aaaaaaeeeeiiiiooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYCN';
+
+/** Texto en minúsculas y sin tildes (también la eñe y la cedilla), igual que lo hace `translate` en la consulta. */
 const normalizarBusqueda = (texto: string): string =>
   texto
     .normalize('NFD')
@@ -170,7 +178,7 @@ export class CartaConsultaService {
         WHERE (p.tipo_control_stock = ANY($2::text[]) OR (p.id = ANY($3::uuid[]) AND NOT $5::boolean))
           AND ((p.activo AND coalesce(ps.disponible, true)) OR p.id = ANY($3::uuid[]))
           AND ($4 = '' OR strpos(
-                translate(lower(p.nombre), 'áàäâéèëêíìïîóòöôúùüûñ', 'aaaaeeeeiiiioooouuuun'), $4) > 0)
+                lower(translate(p.nombre, '${LETRAS_CON_TILDE}', '${LETRAS_BASE}')), $4) > 0)
         ORDER BY ${orden}`,
       {
         bind: [

@@ -273,6 +273,35 @@ describe('CartaConsultaService.productosConControl', () => {
     expect(ninguno).toEqual([]);
   });
 
+  it('buscar también limpia la cedilla, la virgulilla y el anillo (ç, ã, õ, å) en el nombre y en el término', async () => {
+    const acai = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('Açaí bowl'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const pao = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('Pão de queijo'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const mayusculas = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('ÇÃÕÅ MIXTO'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const buscar = async (texto: string) =>
+      (await comoSistema(() => consulta().productosConControl(e.A.S1, { buscar: texto }))).map(
+        (p) => p.productoId,
+      );
+    for (const texto of ['acai', 'Açaí', 'açai', 'AÇAÍ BOWL', 'acai bowl']) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(acai.id);
+    }
+    for (const texto of ['pao', 'Pão', 'PÃO DE', 'pão de queijo']) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(pao.id);
+    }
+    for (const texto of ['caoa mixto', 'ÇÃÕÅ', 'çãõå', 'caoa']) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(mayusculas.id);
+    }
+    expect(await buscar('pao')).not.toContain(acai.id);
+  });
+
   it('ordena por el orden de la carta o, con orden NOMBRE, por nombre dentro de cada familia', async () => {
     const familia = await pedir(ctx, tokenA, 'post', '/carta/familias', {
       nombre: unico('Familia de orden'),
