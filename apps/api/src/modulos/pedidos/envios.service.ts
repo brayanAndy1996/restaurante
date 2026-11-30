@@ -22,6 +22,7 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { CartaVentaService, ErrorProductoNoVendible, ErrorSeleccionInvalida } from '../carta';
 import { SesionActual } from '../seguridad';
 import { bloquearOrden, exigirOrdenAbierta } from './bloqueos-orden';
+import { bloquearProductosDeLineas } from './bloqueos-productos';
 import { guardarComandas, type ParteParaGuardar } from './comandas';
 import { COBROS, exigirCambioConCobros, type CobrosPuerto } from './cobros';
 import { cuentaDeDatos, leerDatosDeCuenta } from './cuenta-de-orden';
@@ -141,6 +142,10 @@ export class EnviosService {
     );
     // El mismo id lo guardó otra petición de otra orden mientras esta esperaba: no es una réplica.
     if (insertado.length === 0) throw idDeClienteReutilizado();
+
+    // Los candados de todos los productos que el envío puede tocar, en un solo orden (por id) y antes de insertar ítems y
+    // líneas de comanda y de agotar nada: el mismo orden que usan los `PATCH` de carta (historia 007, ronda 1, falla 3).
+    await bloquearProductosDeLineas(this.conexion, preparadas);
 
     // Los ítems, con la línea preparada tal como era (criterio 16).
     const items = preparadas.map((linea, indice) => ({

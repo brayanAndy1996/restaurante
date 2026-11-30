@@ -288,6 +288,23 @@ export class CartaDisponibilidadService {
   }
 
   /**
+   * Reactiva el producto en todas las sucursales donde tenga un agotado vigente con `origen: 'SIN_STOCK'` (historia 007,
+   * criterios 16 y 17): lo usa el `PATCH` del producto cuando deja de ser una porción. Cada sucursal sigue las
+   * reglas de `reactivarPorStock` (fila `reactivar_agotado` y evento `carta.disponibilidad`); un agotado `MANUAL` no se
+   * toca. Las sucursales se recorren en orden de id.
+   */
+  async reactivarSinStockDeProducto(productoId: string): Promise<void> {
+    const filas = await this.conexion.query<{ sucursal_id: string }>(
+      `SELECT sucursal_id FROM producto_agotado
+        WHERE producto_id = $1 AND origen = 'SIN_STOCK' ORDER BY sucursal_id`,
+      { bind: [productoId], type: QueryTypes.SELECT },
+    );
+    for (const { sucursal_id: sucursalId } of filas) {
+      await this.reactivarPorStock({ sucursalId, productoId });
+    }
+  }
+
+  /**
    * Cuáles de los productos pedidos tienen hoy un agotado vigente en la sucursal, de cualquier origen (historia 007,
    * criterio 30), en una consulta de agotados y una de la hora de corte. Sin bloquear nada. Un producto de otra
    * empresa o inexistente no aparece.

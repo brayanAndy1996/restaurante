@@ -1,12 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { ParteDeStock } from '@restaurante/dominio';
 import { evaluarEntrada, evaluarSalida } from '@restaurante/dominio/inventario';
 import { CartaConsultaService } from '../carta';
 import { SuscripcionService } from '../plataforma';
 import type {
+  AlAnularDeEnviosEntrada,
   AlAnularEntrada,
   AlEnviarEntrada,
   DisponiblesEntrada,
   InventarioPuerto,
+  PartesDeUnEnvio,
 } from '../pedidos/inventario/inventario.puerto';
 import { cantidadFueraDeRango, stockInsuficiente } from './errores-inventario';
 import { MovimientosDeStock, type MovimientoNuevo } from './movimientos';
@@ -19,8 +22,9 @@ import { ReglasInventarioService } from './reglas.service';
  * módulos nunca consultan esas tablas). Todo corre dentro de la transacción de quien lo llama: si lanza, esa
  * transacción se revierte entera (todo o nada, criterio 12).
  *
- * El tipo de control que manda es el de cada parte tal como lo guardó la línea (criterio 27): nunca se vuelve a leer
- * de la carta para decidir si una venta o una devolución descuenta.
+ * El tipo de control que manda para decidir si una venta o una devolución descuenta es el de cada parte tal como lo
+ * guardó la línea (criterio 27). El cierre pendiente y el día del saldo de la fila, en cambio, siguen al tipo vigente del
+ * producto en la carta (`MovimientosDeStock.abrir`). Una anulación solo devuelve lo que el envío de origen descontó.
  */
 @Injectable()
 export class InventarioService implements InventarioPuerto {
@@ -75,9 +79,26 @@ export class InventarioService implements InventarioPuerto {
    * por parte y, con destino `MERMA`, además una `MERMA` de la misma cantidad (el saldo no cambia, la pérdida queda en
    * el kardex).
    */
-  async alAnular(entrada: AlAnularEntrada): Promise<void> {
-    const { sucursalId, anulacionId, partes, destino } = entrada;
-    if (partes.length === 0 || !(await this.controlActivo(sucursalId))) return;
+  alAnular(entrada: AlAnularEntrada): Promise<void> {
+    return this.anular(entrada, undefined);
+  }
+
+  /** La anulación con las partes agrupadas por envío: solo se devuelve lo que ese envío descontó (criterio 27 generalizado). */
+  alAnularDeEnvios(entrada: AlAnularDeEnviosEntrada): Promise<void> {
+    return this.anular(entrada, entrada.porEnvio);
+  }
+
+  private async anular(
+    entrada: AlAnularEntrada,
+    porEnvio: readonly PartesDeUnEnvio[] | undefined,
+  ): Promise<void> {
+    const { sucursalId, anulacionId, destino } = entrada;
+    if (entrada.partes.length === 0 || !(await this.controlActivo(sucursalId))) return;
+
+    // Solo se devuelve lo que el envío original descontó: si no hay una VENTA de ese envío y ese producto (el módulo
+    // estaba apagado al enviar, o cualquier otro motivo), no hay nada que devolver (criterio 27 generalizado).
+    const partes = await this.partesVendidas(sucursalId, entrada, porEnvio);
+    if (partes.length === 0) return;
 
     const dia = await this.movimientos.diaDe(sucursalId);
     const lote = await this.movimientos.abrir(
@@ -108,6 +129,32 @@ export class InventarioService implements InventarioPuerto {
       }
     }
     await this.movimientos.registrar(lote, movimientos);
+  }
+
+  /** Las partes de la anulación que el envío de origen descontó, sumadas por producto. */
+  private async partesVendidas(
+    sucursalId: string,
+    entrada: AlAnularEntrada,
+    porEnvio: readonly PartesDeUnEnvio[] | undefined,
+  ): Promise<ParteDeStock[]> {
+    if (porEnvio === undefined) return [...entrada.partes];
+    const vendidas = await this.movimientos.ventasRegistradas(
+      sucursalId,
+      porEnvio.flatMap((e) =>
+        e.partes.map((p) => ({ envioId: e.envioId.toLowerCase(), productoId: p.productoId })),
+      ),
+    );
+    const porProducto = new Map<string, ParteDeStock>();
+    for (const envio of porEnvio) {
+      for (const parte of envio.partes) {
+        if (!vendidas.has(`${envio.envioId.toLowerCase()}:${parte.productoId.toLowerCase()}`))
+          continue;
+        const actual = porProducto.get(parte.productoId);
+        if (actual === undefined) porProducto.set(parte.productoId, { ...parte });
+        else actual.cantidad += parte.cantidad;
+      }
+    }
+    return [...porProducto.values()];
   }
 
   /**

@@ -44,7 +44,11 @@ const CONTROLES: readonly OpcionDeSegmento<ControlDeStock>[] = [
   { valor: 'PORCIONES', etiqueta: 'Porciones' },
 ];
 
-const ETIQUETA_DE_CONTROL = { UNIDADES: 'Unidades', PORCIONES: 'Porciones del día' } as const;
+const ETIQUETA_DE_CONTROL = {
+  UNIDADES: 'Unidades',
+  PORCIONES: 'Porciones del día',
+  SIN_CONTROL: 'Sin control',
+} as const;
 
 /** Lo que dejó la pantalla anterior ("Conteo guardado") al volver a la lista. */
 interface EstadoDeLlegada {

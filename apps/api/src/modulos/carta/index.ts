@@ -20,3 +20,5 @@ export type {
 } from './carta-disponibilidad.service';
 export { ErrorProductoNoVendible, ErrorSeleccionInvalida } from './errores-carta';
 export type { MotivoDeRechazo } from './errores-carta';
+export { GanchosDeProducto } from './ganchos-de-producto';
+export type { CambioDeControlDeStock } from './ganchos-de-producto';

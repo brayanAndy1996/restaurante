@@ -22,6 +22,7 @@ import { AuditoriaService } from '../auditoria';
 import { MesasConsultaService } from '../salon';
 import { SesionActual } from '../seguridad';
 import { bloquearOrden, exigirOrdenAbierta } from './bloqueos-orden';
+import { bloquearProductosDeLineas } from './bloqueos-productos';
 import { COBROS, exigirCambioConCobros, type CobrosPuerto } from './cobros';
 import {
   cuentaDeDatos,
@@ -41,7 +42,12 @@ import {
 } from './errores-pedidos';
 import { EventosPedidos } from './eventos-pedidos';
 import { IMPRESION, type ImpresionPuerto } from './impresion';
-import { INVENTARIO, type InventarioPuerto } from './inventario';
+import {
+  anularEnInventario,
+  INVENTARIO,
+  type InventarioPuerto,
+  type PartesDeUnEnvio,
+} from './inventario';
 import { mesasVigentesDeOrden } from './mesas-de-orden';
 import { cerrarCuentaSinNadaQueFaltar, invalidarPrecuentaVigente } from './precuenta-invalidacion';
 import { huellaDeAnulacion, huellaDeAnulacionDeOrden } from './replica';
@@ -51,6 +57,7 @@ import { VistaOrdenService } from './vista-orden';
 /** Un ítem tal como lo necesita una anulación. */
 interface ItemAnulable {
   id: string;
+  envio_id: string;
   producto_id: string;
   nombre: string;
   cantidad: number;
@@ -74,7 +81,21 @@ interface Anulado {
   cantidad: number;
 }
 
-const COLUMNAS_ITEM = `i.id, i.producto_id, i.nombre, i.cantidad, i.cantidad_anulada, i.precio_unitario,
+/** Las partes de stock de lo anulado, agrupadas por el envío que las vendió (el inventario solo devuelve lo descontado). */
+function partesPorEnvio(anulados: readonly Anulado[]): PartesDeUnEnvio[] {
+  const porEnvio = new Map<string, Anulado[]>();
+  for (const a of anulados) {
+    const lista = porEnvio.get(a.item.envio_id) ?? [];
+    lista.push(a);
+    porEnvio.set(a.item.envio_id, lista);
+  }
+  return [...porEnvio].map(([envioId, lista]) => ({
+    envioId,
+    partes: partesDeStockDeEnvio(lista.map((a) => ({ ...a.item.linea, cantidad: a.cantidad }))),
+  }));
+}
+
+const COLUMNAS_ITEM = `i.id, i.envio_id, i.producto_id, i.nombre, i.cantidad, i.cantidad_anulada, i.precio_unitario,
        i.linea, i.observacion, i.tiempo, i.para_llevar`;
 
 /**
@@ -187,6 +208,10 @@ export class AnulacionesService {
       async () => cuentaDeDatos(datosTrasAnular(datosDeLaCuenta, item.id, entrada.cantidad)),
     );
 
+    // Los candados de los productos de la anulación en un solo orden, antes de insertar las comandas y de devolver o
+    // agotar nada (historia 007, ronda 1, falla 3).
+    await bloquearProductosDeLineas(this.conexion, [item.linea]);
+
     const ahora = this.reloj.ahora();
     const autorizacion = this.sesion.autorizacionConsumida();
     const insertada = await this.conexion.query<{ id: string }>(
@@ -239,12 +264,12 @@ export class AnulacionesService {
     });
 
     // El inventario, dentro de la transacción y una sola vez (criterio 39): si lanza, se revierte todo.
-    await this.inventario.alAnular({
-      sucursalId,
-      anulacionId,
-      partes: partesDeStock(item.linea, entrada.cantidad),
-      destino: entrada.destinoStock,
-    });
+    const partes = partesDeStock(item.linea, entrada.cantidad);
+    await anularEnInventario(
+      this.inventario,
+      { sucursalId, anulacionId, partes, destino: entrada.destinoStock },
+      [{ envioId: item.envio_id, partes }],
+    );
 
     // Si lo cobrado cubre toda la cuenta que queda (criterio 52), la orden se cierra en esta misma transacción y sus
     // mesas quedan libres, sin emitir otro comprobante (criterio 90).
@@ -329,6 +354,10 @@ export class AnulacionesService {
       item,
       cantidad: item.cantidad - item.cantidad_anulada,
     }));
+    await bloquearProductosDeLineas(
+      this.conexion,
+      anulados.map((a) => a.item.linea),
+    );
     const mesaIds = await mesasVigentesDeOrden(this.conexion, orden.id);
     const ahora = this.reloj.ahora();
     const autorizacion = this.sesion.autorizacionConsumida();
@@ -388,14 +417,18 @@ export class AnulacionesService {
     });
 
     // El inventario, una sola vez con todas las partes vigentes; el id es el de la orden (criterio 72).
-    await this.inventario.alAnular({
-      sucursalId,
-      anulacionId: orden.id,
-      partes: partesDeStockDeEnvio(
-        anulados.map((a) => ({ ...a.item.linea, cantidad: a.cantidad })),
-      ),
-      destino: entrada.destinoStock,
-    });
+    await anularEnInventario(
+      this.inventario,
+      {
+        sucursalId,
+        anulacionId: orden.id,
+        partes: partesDeStockDeEnvio(
+          anulados.map((a) => ({ ...a.item.linea, cantidad: a.cantidad })),
+        ),
+        destino: entrada.destinoStock,
+      },
+      partesPorEnvio(anulados),
+    );
 
     await this.conexion.query(
       `UPDATE orden

@@ -26,6 +26,20 @@ export interface AlAnularEntrada {
   destino: DestinoStock;
 }
 
+/**
+ * Una anulación con las partes agrupadas por el envío que las vendió (historia 007, ronda 1 de ataque): el inventario solo
+ * devuelve lo que ese envío descontó.
+ */
+export interface AlAnularDeEnviosEntrada extends AlAnularEntrada {
+  porEnvio: readonly PartesDeUnEnvio[];
+}
+
+/** Las partes de stock que una anulación toma de un mismo envío. */
+export interface PartesDeUnEnvio {
+  envioId: string;
+  partes: readonly ParteDeStock[];
+}
+
 export interface DisponiblesEntrada {
   sucursalId: string;
   productoIds: readonly string[];
@@ -36,8 +50,28 @@ export interface InventarioPuerto {
   alEnviar(entrada: AlEnviarEntrada): Promise<void>;
   /** Llamado una vez por anulación de ítem o de orden. */
   alAnular(entrada: AlAnularEntrada): Promise<void>;
+  /**
+   * Opcional: si el puerto lo tiene, las anulaciones lo llaman en lugar de `alAnular`, con las partes agrupadas por envío
+   * (el puerto real descuenta de la devolución lo que el envío de origen nunca descontó). Los puertos de prueba de 004
+   * solo tienen `alAnular` y reciben la misma entrada de siempre.
+   */
+  alAnularDeEnvios?(entrada: AlAnularDeEnviosEntrada): Promise<void>;
   /** Producto a cantidad disponible; vacío si no hay datos. */
   disponibles(entrada: DisponiblesEntrada): Promise<ReadonlyMap<string, number>>;
+}
+
+/**
+ * Anula en el inventario por la vía que el puerto tenga: `alAnularDeEnvios` (con el envío de origen de cada parte) o, si
+ * el puerto es uno de prueba, el `alAnular` de siempre con la misma entrada.
+ */
+export function anularEnInventario(
+  puerto: InventarioPuerto,
+  entrada: AlAnularEntrada,
+  porEnvio: readonly PartesDeUnEnvio[],
+): Promise<void> {
+  return puerto.alAnularDeEnvios === undefined
+    ? puerto.alAnular(entrada)
+    : puerto.alAnularDeEnvios({ ...entrada, porEnvio });
 }
 
 /** Puerto por defecto hasta la sección 6: no hace nada y no tiene datos de stock. */

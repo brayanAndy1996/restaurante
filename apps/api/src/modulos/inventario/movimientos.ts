@@ -19,10 +19,16 @@ import { SucursalesConsultaService } from '../plataforma';
 import { cantidadFueraDeRango, movimientoConcurrente } from './errores-inventario';
 import { EventosInventario } from './eventos-inventario';
 
-/** Tipo de control de un producto con stock. Manda el de la parte tal como la guardó la línea (criterio 27). */
+/**
+ * Tipo de control de un producto con stock. Para decidir si una venta o una devolución descuenta manda el de la parte
+ * tal como la guardó la línea (criterio 27); para el cierre y el día del saldo de la fila manda el vigente de la carta.
+ */
 export type ControlConStock = 'PORCIONES' | 'UNIDADES';
 
-/** Qué producto se toca en una operación y con qué tipo de control se trata (criterio 27). */
+/**
+ * Qué producto se toca en una operación y con qué tipo de control lo trata quien llama (criterio 27). `abrir` no usa
+ * este tipo para el cierre: lo lee de la carta.
+ */
 export interface ProductoDeOperacion {
   productoId: string;
   tipoControlStock: ControlConStock;
@@ -50,6 +56,7 @@ interface MovimientoCompleto extends MovimientoNuevo {
 /** Lo que una operación sabe de un producto después de tomar su fila y aplicar el cierre pendiente. */
 export interface EstadoDeProducto {
   productoId: string;
+  /** El tipo VIGENTE del producto en la carta (no el de la parte): decide el cierre pendiente y el día del saldo. */
   tipoControlStock: ControlConStock;
   /** El saldo guardado, antes del cierre pendiente. */
   saldoGuardado: number;
@@ -193,6 +200,54 @@ export class MovimientosDeStock {
   }
 
   /**
+   * Borra el día del saldo de las filas de un producto que dejó de ser una porción (el `PATCH` de la carta lo llama en su
+   * transacción): ya no hay cierre pendiente que calcular. Toma las filas con `SKIP LOCKED` en orden de sucursal: el
+   * `PATCH` ya tiene el producto y nunca espera una fila de stock (el orden de cerrojos es primero stock y después
+   * producto). Una fila que otra operación tiene tomada en ese instante queda para la siguiente escritura, que con el
+   * tipo vigente de la carta ya no guarda día.
+   */
+  async olvidarDiaDeSaldo(productoId: string): Promise<void> {
+    await this.conexion.query(
+      `UPDATE stock_sucursal s
+          SET dia_saldo = NULL
+        WHERE s.id IN (SELECT id FROM stock_sucursal
+                        WHERE producto_id = $1 AND dia_saldo IS NOT NULL
+                        ORDER BY sucursal_id
+                          FOR UPDATE SKIP LOCKED)`,
+      { bind: [productoId], type: QueryTypes.UPDATE },
+    );
+  }
+
+  /**
+   * Cuáles de los pares `envío + producto` tienen un movimiento `VENTA` en el kardex de la sucursal (la clave de cada
+   * par es `envioId:productoId`, en minúsculas). Lo que un envío no descontó (el módulo apagado, o cualquier otro
+   * motivo) no se devuelve al anularlo. No bloquea: las ventas ya están confirmadas.
+   */
+  async ventasRegistradas(
+    sucursalId: string,
+    pares: readonly { envioId: string; productoId: string }[],
+  ): Promise<Set<string>> {
+    if (pares.length === 0) return new Set();
+    const filas = await this.conexion.query<{ origen_id: string; producto_id: string }>(
+      `SELECT DISTINCT m.origen_id, m.producto_id
+         FROM movimiento_kardex m
+         JOIN jsonb_to_recordset($2::jsonb) AS x(envio_id uuid, producto_id uuid)
+           ON x.envio_id = m.origen_id AND x.producto_id = m.producto_id
+        WHERE m.sucursal_id = $1 AND m.tipo = 'VENTA' AND m.origen = 'ENVIO'`,
+      {
+        bind: [
+          sucursalId,
+          JSON.stringify(
+            pares.map((p) => ({ envio_id: p.envioId, producto_id: p.productoId.toLowerCase() })),
+          ),
+        ],
+        type: QueryTypes.SELECT,
+      },
+    );
+    return new Set(filas.map((f) => `${f.origen_id}:${f.producto_id}`));
+  }
+
+  /**
    * Toma las filas de stock de los productos (las crea en 0 si faltan) en orden de `producto_id` y calcula el
    * cierre pendiente de cada porción. El destino de los sobrantes se lee de la carta solo si hay porciones.
    * `controles` permite pasar lo que ya se leyó de la carta.
@@ -204,10 +259,16 @@ export class MovimientosDeStock {
     controles?: ReadonlyMap<string, ControlDeStock>,
   ): Promise<LoteDeStock> {
     const ids = [...new Set(productos.map((p) => p.productoId.toLowerCase()))].sort();
-    const tipos = new Map(productos.map((p) => [p.productoId.toLowerCase(), p.tipoControlStock]));
-    const hayPorciones = [...tipos.values()].some((t) => t === 'PORCIONES');
+    // El cierre pendiente y el día del saldo son de la fila y siguen al tipo VIGENTE del producto en la carta, nunca al
+    // que guardó una parte histórica (plan, "Decisiones tras la ronda 1"): lectura fresca, una consulta por operación.
     const destinos: ReadonlyMap<string, ControlDeStock> =
-      controles ?? (hayPorciones ? await this.carta.controlDeStock(ids) : new Map());
+      controles ?? (await this.carta.controlDeStock(ids));
+    const tipos = new Map<string, ControlConStock>(
+      ids.map((id) => [
+        id,
+        destinos.get(id)?.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES',
+      ]),
+    );
 
     const empresaId = this.contexto.empresaActual();
     await this.conexion.query(
@@ -364,16 +425,15 @@ export class MovimientosDeStock {
       }
       resultados.set(id, { productoId: id, saldoAntes: estado.vigente, saldoDespues: saldo });
       const esPorcion = estado.tipoControlStock === 'PORCIONES';
-      // Si el reloj retrocedió, el día del saldo no se adelanta ni se atrasa: no se cierra nada (criterio 38).
-      // Lo que ya no es una porción (cambió de tipo después de guardarse) solo limpia su día vencido.
+      // Una porción guarda el día de su saldo: si no lo tenía (era unidad, o la fila es nueva) o ya se cerró, es el día de
+      // esta operación, sin merma retroactiva. Si el reloj retrocedió, el día no se adelanta ni se atrasa: no se cierra
+      // nada (criterio 38). Lo que hoy no es una porción nunca guarda día: vuelve a `NULL` en cualquier escritura.
       const vencido = estado.diaSaldo !== null && estado.diaSaldo < lote.hoy;
       const diaSaldo = esPorcion
         ? estado.diaSaldo === null || vencido
           ? lote.hoy
           : estado.diaSaldo
-        : vencido
-          ? null
-          : estado.diaSaldo;
+        : null;
       if (lista.length > 0 || diaSaldo !== estado.diaSaldo) {
         filasStock.push({ producto_id: id, saldo, ultimo_numero: numero, dia_saldo: diaSaldo });
       }

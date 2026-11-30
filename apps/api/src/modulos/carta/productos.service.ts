@@ -24,7 +24,9 @@ import {
   noEncontrado,
   referenciaInvalida,
 } from './errores-carta';
+import { CartaDisponibilidadService } from './carta-disponibilidad.service';
 import { EventosCarta } from './eventos-carta';
+import { GanchosDeProducto } from './ganchos-de-producto';
 import { PermisosCarta } from './permisos-carta';
 import {
   borrarOpcionesDelDia,
@@ -143,6 +145,8 @@ export class ProductosService {
     @Inject(ALMACEN_ARCHIVOS) private readonly almacen: AlmacenArchivos,
     @Inject(SucursalesConsultaService) private readonly sucursales: SucursalesConsultaService,
     @Inject(PermisosCarta) private readonly permisos: PermisosCarta,
+    @Inject(CartaDisponibilidadService) private readonly disponibilidad: CartaDisponibilidadService,
+    @Inject(GanchosDeProducto) private readonly ganchos: GanchosDeProducto,
   ) {}
 
   private fotoUrl(clave: string | null): string | null {
@@ -613,6 +617,19 @@ export class ProductosService {
       }
     } catch (error) {
       throw this.traducir(error);
+    }
+    // Un producto que deja de ser porción ya no se agota solo (criterio 16): su agotado `SIN_STOCK` quedaría huérfano, así
+    // que se reactiva aquí mismo, en todas las sucursales; un agotado `MANUAL` no se toca nunca (criterio 17). El
+    // inventario se entera por su gancho para borrar el día del saldo de sus filas (historia 007, ronda 1, falla 2).
+    if (antes.tipoControlStock !== despues.tipoControlStock) {
+      if (antes.tipoControlStock === 'PORCIONES') {
+        await this.disponibilidad.reactivarSinStockDeProducto(id);
+      }
+      await this.ganchos.cambioDeControl({
+        productoId: id,
+        desde: antes.tipoControlStock,
+        hacia: despues.tipoControlStock,
+      });
     }
     await this.auditoria.registrar({
       accion: 'modificar_producto',

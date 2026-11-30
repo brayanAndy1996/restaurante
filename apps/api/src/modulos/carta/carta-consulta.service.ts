@@ -32,7 +32,10 @@ export interface FiltroProductosConControl {
   control?: Exclude<TipoControlStock, 'SIN_CONTROL'>;
   /** Filtra por nombre sin distinguir mayúsculas ni tildes. */
   buscar?: string;
-  /** Además de los activos y disponibles en la sucursal, estos productos aunque estén inactivos (los que tienen saldo). */
+  /**
+   * Además de los activos y disponibles en la sucursal, estos productos aunque estén inactivos o, si no se pide un
+   * `control`, aunque hoy sean `SIN_CONTROL` (los que conservan saldo: historia 007, ronda 1, falla 6).
+   */
   incluirIds?: readonly string[];
   /**
    * `CARTA` (por defecto): familias y productos en el orden de la carta (criterio 30). `NOMBRE`: las familias en el
@@ -142,7 +145,7 @@ export class CartaConsultaService {
          FROM producto p
          JOIN familia f ON f.id = p.familia_id
          LEFT JOIN producto_sucursal ps ON ps.producto_id = p.id AND ps.sucursal_id = $1
-        WHERE p.tipo_control_stock = ANY($2::text[])
+        WHERE (p.tipo_control_stock = ANY($2::text[]) OR (p.id = ANY($3::uuid[]) AND NOT $5::boolean))
           AND ((p.activo AND coalesce(ps.disponible, true)) OR p.id = ANY($3::uuid[]))
           AND ($4 = '' OR strpos(
                 translate(lower(p.nombre), 'áàäâéèëêíìïîóòöôúùüûñ', 'aaaaeeeeiiiioooouuuun'), $4) > 0)
@@ -153,6 +156,7 @@ export class CartaConsultaService {
           filtro.control === undefined ? ['UNIDADES', 'PORCIONES'] : [filtro.control],
           incluir,
           buscar,
+          filtro.control !== undefined,
         ],
         type: QueryTypes.SELECT,
         transaction: transaccion,

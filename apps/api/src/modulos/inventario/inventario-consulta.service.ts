@@ -131,7 +131,7 @@ export class InventarioConsultaService {
           productoId: p.productoId,
           nombre: p.nombre,
           familia: p.familia,
-          tipoControlStock: tipo,
+          tipoControlStock: p.tipoControlStock,
           activo: p.activo,
           saldo,
           costoPromedio: null,
@@ -146,19 +146,22 @@ export class InventarioConsultaService {
 
   /**
    * Criterio 47: el kardex de un producto en la sucursal activa, del más nuevo al más viejo, con el cierre pendiente
-   * (si lo hay) arriba de todo en la primera página. Un producto de otra empresa, inexistente o sin control es un 404.
+   * (si lo hay) arriba de todo en la primera página. Un producto de otra empresa o inexistente es un 404, y también el
+   * que no tiene control ni historia en la sucursal; uno que hoy es `SIN_CONTROL` pero conserva su fila de stock se
+   * muestra igual (historia 007, ronda 1, falla 6).
    */
   async kardex(productoId: string, consulta: KardexConsultaValidada): Promise<KardexRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
     const id = productoId.toLowerCase();
     const control = (await this.carta.controlDeStock([id])).get(id);
-    if (control === undefined || control.tipoControlStock === 'SIN_CONTROL') {
+    if (control === undefined) throw noEncontrado('El producto');
+    const fila = (await this.filasDeStock(sucursalId, [id])).get(id);
+    if (control.tipoControlStock === 'SIN_CONTROL' && fila === undefined) {
       throw noEncontrado('El producto');
     }
     const tipo: ControlConStock =
       control.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
     const dia = await this.movimientos.diaDe(sucursalId);
-    const fila = (await this.filasDeStock(sucursalId, [id])).get(id);
     const cierre =
       fila === undefined
         ? null
@@ -233,7 +236,7 @@ export class InventarioConsultaService {
     }
 
     return {
-      producto: { id, nombre: control.nombre, tipoControlStock: tipo },
+      producto: { id, nombre: control.nombre, tipoControlStock: control.tipoControlStock },
       sucursalId,
       saldo,
       costoPromedio: null,

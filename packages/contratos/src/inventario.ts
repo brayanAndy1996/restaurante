@@ -5,7 +5,7 @@ import {
   TIPOS_OPERACION_STOCK,
 } from '@restaurante/dominio/inventario';
 import { z } from 'zod';
-import { destinoSobrantesSchema } from './carta';
+import { destinoSobrantesSchema, tipoControlStockSchema } from './carta';
 import { fechaSchema, motivoSchema, textoSchema, uuidSchema } from './comunes';
 import { eventoDeSucursal } from './salon';
 
@@ -190,7 +190,8 @@ export const stockProductoSchema = z.object({
   productoId: uuidSchema,
   nombre: z.string(),
   familia: familiaSchema,
-  tipoControlStock: tipoControlConStockSchema,
+  /** El tipo vigente: un producto con historia que pasó a `SIN_CONTROL` sigue en la lista con su saldo. */
+  tipoControlStock: tipoControlStockSchema,
   activo: z.boolean(),
   /** El saldo vigente. */
   saldo: saldoSchema,
@@ -261,7 +262,7 @@ export const kardexRespuestaSchema = z.object({
   producto: z.object({
     id: uuidSchema,
     nombre: z.string(),
-    tipoControlStock: tipoControlConStockSchema,
+    tipoControlStock: tipoControlStockSchema,
   }),
   sucursalId: uuidSchema,
   saldo: saldoSchema,

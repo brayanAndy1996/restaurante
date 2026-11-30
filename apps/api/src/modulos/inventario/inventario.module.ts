@@ -6,6 +6,7 @@ import { SeguridadModule } from '../seguridad';
 import { AjustesController } from './ajustes.controller';
 import { CierrePorciones } from './cierre-porciones';
 import { ConsultasController } from './consultas.controller';
+import { EnlaceConCarta } from './enlace-con-carta';
 import { EventosInventario } from './eventos-inventario';
 import { InventarioConsultaService } from './inventario-consulta.service';
 import { InventarioService } from './inventario.service';
@@ -32,6 +33,7 @@ import { ReglasInventarioService } from './reglas.service';
     InventarioService,
     MovimientosDeStock,
     EventosInventario,
+    EnlaceConCarta,
     InventarioConsultaService,
     ReglasInventarioService,
     OperacionesStockService,

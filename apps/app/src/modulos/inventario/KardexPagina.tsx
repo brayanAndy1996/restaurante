@@ -29,7 +29,11 @@ import {
 } from './inventario';
 import './inventario.css';
 
-const ETIQUETA_DE_CONTROL = { UNIDADES: 'Unidades', PORCIONES: 'Porciones del día' } as const;
+const ETIQUETA_DE_CONTROL = {
+  UNIDADES: 'Unidades',
+  PORCIONES: 'Porciones del día',
+  SIN_CONTROL: 'Sin control',
+} as const;
 
 /**
  * `/inventario/:productoId`: el kardex de un producto en la sucursal activa (007, criterio 52): fecha, tipo, cantidad,
