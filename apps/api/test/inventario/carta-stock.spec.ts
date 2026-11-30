@@ -302,6 +302,46 @@ describe('CartaConsultaService.productosConControl', () => {
     expect(await buscar('pao')).not.toContain(acai.id);
   });
 
+  it('buscar limpia cualquier diacrítico, también en el nombre guardado en forma descompuesta (NFD)', async () => {
+    const descompuesto = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('Cafe\u0301 con leche'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const raros = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('Žatec ãy Łódź Ǿ Ñandú'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const mayusculas = await crearSimple(ctx, tokenA, base, {
+      nombre: unico('ŽĂŞĘ ÃÝ ÉÑE'),
+      tipoControlStock: 'PORCIONES',
+    });
+    const buscar = async (texto: string) =>
+      (await comoSistema(() => consulta().productosConControl(e.A.S1, { buscar: texto }))).map(
+        (p) => p.productoId,
+      );
+    // El nombre guardado en NFD (con la marca combinante suelta) se encuentra por su propio nombre exacto, en NFD o NFC.
+    const nombreNfd = descompuesto.nombre as string;
+    expect(nombreNfd).toBe(nombreNfd.normalize('NFD'));
+    for (const texto of [
+      nombreNfd,
+      nombreNfd.normalize('NFC'),
+      'cafe con leche',
+      'CAFÉ CON',
+      'Café',
+    ]) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(descompuesto.id);
+    }
+    // Diacríticos fuera de la lista fija anterior.
+    for (const texto of ['zatec', 'Žatec', 'ZATEC ay', 'ãy', 'łodz', 'Łódź', 'nandu', 'Ñandú']) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(raros.id);
+    }
+    // Mayúsculas con diacríticos, buscadas en mayúscula, en minúscula y sin diacrítico.
+    for (const texto of ['ŽĂŞĘ', 'žăşę', 'zase', 'ZASE AY', 'ÃÝ ÉÑE', 'ay ene']) {
+      expect(await buscar(texto), `buscar "${texto}"`).toContain(mayusculas.id);
+    }
+    expect(await buscar('zatec')).not.toContain(mayusculas.id);
+  });
+
   it('ordena por el orden de la carta o, con orden NOMBRE, por nombre dentro de cada familia', async () => {
     const familia = await pedir(ctx, tokenA, 'post', '/carta/familias', {
       nombre: unico('Familia de orden'),

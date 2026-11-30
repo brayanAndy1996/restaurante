@@ -66,14 +66,11 @@ const aControl = (f: FilaControl): ControlDeStock => ({
 });
 
 /**
- * Letras latinas acentuadas (en minúscula y mayúscula) y la letra base a la que se reducen en la búsqueda. Alimenta el
- * `translate()` de la consulta: `ç`, `ã`, `õ` y `å` también, no solo las vocales con tilde y la eñe. Ambas cadenas
- * deben tener la misma longitud.
+ * Texto sin diacríticos y en minúsculas: descompone en NFD, quita las marcas combinantes (`U+0300`-`U+036F`) y pasa a
+ * minúsculas, en ese orden. Es el mismo algoritmo que aplica la consulta al nombre guardado
+ * (`lower(regexp_replace(normalize(p.nombre, NFD), '[\u0300-\u036f]', '', 'g'))`), así que coinciden para cualquier
+ * letra y también cuando el nombre se guardó en forma descompuesta, sin mantener una lista de caracteres.
  */
-const LETRAS_CON_TILDE = 'áàäâãåéèëêíìïîóòöôõúùüûýÿçñÁÀÄÂÃÅÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÝÇÑ';
-const LETRAS_BASE = 'aaaaaaeeeeiiiiooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYCN';
-
-/** Texto en minúsculas y sin tildes (también la eñe y la cedilla), igual que lo hace `translate` en la consulta. */
 const normalizarBusqueda = (texto: string): string =>
   texto
     .normalize('NFD')
@@ -178,7 +175,7 @@ export class CartaConsultaService {
         WHERE (p.tipo_control_stock = ANY($2::text[]) OR (p.id = ANY($3::uuid[]) AND NOT $5::boolean))
           AND ((p.activo AND coalesce(ps.disponible, true)) OR p.id = ANY($3::uuid[]))
           AND ($4 = '' OR strpos(
-                lower(translate(p.nombre, '${LETRAS_CON_TILDE}', '${LETRAS_BASE}')), $4) > 0)
+                lower(regexp_replace(normalize(p.nombre, NFD), '[\\u0300-\\u036f]', '', 'g')), $4) > 0)
         ORDER BY ${orden}`,
       {
         bind: [
