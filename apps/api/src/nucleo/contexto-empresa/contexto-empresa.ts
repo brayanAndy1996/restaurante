@@ -41,7 +41,8 @@ export class ContextoEmpresa {
    * `fijar_contexto_empresa` como primera sentencia y corre `fn` con el contexto activo. Confirma si `fn` termina bien y revierte
    * si lanza; `fn` no puede controlar la transacción por SQL (la guarda de la API lo rechaza, criterio
    * 22b) ni autorizar otra transacción de la API (criterio 22c). Misma empresa dentro de un contexto
-   * activo: reutiliza la transacción; otra empresa: `ContextoEmpresaConflictoError`. Dentro de una
+   * activo: reutiliza la transacción (salvo con `opciones.independiente`, que abre una propia); otra empresa:
+   * `ContextoEmpresaConflictoError`. Dentro de una
    * operación de plataforma también falla. Al terminar, el contexto termina también para el código que
    * siga corriendo con el almacén asíncrono (criterio 27b). `opciones.actor` es el actor de la
    * transacción para la trazabilidad (historia 002, criterio 117). Los efectos registrados con `alConfirmar`
@@ -64,8 +65,13 @@ export class ContextoEmpresa {
       );
     }
     if (estado?.empresaId !== undefined) {
-      if (estado.empresaId === empresa) return fn();
-      throw new ContextoEmpresaConflictoError();
+      if (opciones.independiente === true && estado.empresaId === empresa) {
+        // Transacción propia: sigue con la apertura normal, con el contexto nuevo dentro de `fn`.
+      } else if (estado.empresaId === empresa) {
+        return fn();
+      } else {
+        throw new ContextoEmpresaConflictoError();
+      }
     }
 
     // Transacción no gestionada: no toca ningún CLS global; la guarda la toma del almacén.

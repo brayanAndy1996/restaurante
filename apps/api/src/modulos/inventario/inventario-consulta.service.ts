@@ -103,7 +103,23 @@ export class InventarioConsultaService {
     const sucursalId = this.sesion.sucursalActiva();
     const dia = await this.movimientos.diaDe(sucursalId);
     const filas = await this.filasDeStock(sucursalId);
-    const conSaldo = [...filas.values()].filter((f) => f.saldo !== 0).map((f) => f.producto_id);
+    // Los inactivos entran por tener saldo distinto de 0, y `saldo` es el vigente: el filtro se aplica sobre el saldo con
+    // el cierre pendiente aplicado, no sobre el guardado (criterios 36 y 46; ronda 8, falla 2).
+    const guardados = [...filas.values()].filter((f) => f.saldo !== 0);
+    const controles = await this.carta.controlDeStock(guardados.map((f) => f.producto_id));
+    const conSaldo = guardados
+      .filter((f) => {
+        const control = controles.get(f.producto_id);
+        if (control === undefined) return true;
+        const tipo = control.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
+        return (
+          vigenteDe(
+            f.saldo,
+            cierreDe(tipo, control.destinoSobrantes, f.saldo, f.dia_saldo, dia.hoy),
+          ) !== 0
+        );
+      })
+      .map((f) => f.producto_id);
     const productos = await this.carta.productosConControl(sucursalId, {
       control: consulta.control,
       buscar: consulta.buscar,

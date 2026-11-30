@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  ACTOR_CIERRE,
   cierrePendiente,
   instanteDeCierre,
   LIMITE_SALDO,
@@ -144,6 +145,8 @@ export function vigenteDe(saldo: number, cierre: CierreDePorciones | null): numb
  */
 @Injectable()
 export class MovimientosDeStock {
+  private readonly logger = new Logger(MovimientosDeStock.name);
+
   constructor(
     @Inject(CONEXION_API) private readonly conexion: Sequelize,
     @Inject(ContextoEmpresa) private readonly contexto: ContextoEmpresa,
@@ -160,6 +163,53 @@ export class MovimientosDeStock {
     const horaCorte = (await this.sucursales.horaCorte(sucursalId)) ?? '00:00';
     const ahora = this.reloj.ahora();
     return { horaCorte, hoy: diaOperativo(ahora, horaCorte), ahora };
+  }
+
+  /**
+   * Registra el cierre pendiente de los productos (la `MERMA` del cierre, el paso del saldo al día nuevo y el agotado)
+   * en su PROPIA transacción, confirmada de inmediato y a nombre del sistema, como hace el barrido (historia 007, ronda
+   * 8, falla 1): el envío y la anulación la llaman antes de abrir lo suyo, de modo que si la operación se rechaza y se
+   * revierte entera, el cierre ya está confirmado y no se pierde con ella. Sin cierre pendiente (la consulta de
+   * arriba lo comprueba sin bloquear) no abre nada. Es una optimización y una garantía de durabilidad, no una
+   * condición de corrección: la operación que sigue vuelve a tomar las filas y, si algo quedara pendiente (una fila
+   * ocupada por otra operación, un fallo aquí), lo registra ella misma como siempre (criterio 36).
+   *
+   * Orden de los cerrojos: la transacción de afuera tiene, a lo más, el candado `FOR KEY SHARE` de los productos y no ha
+   * tomado ninguna fila de `stock_sucursal`; esta toma los mismos candados en el mismo orden y no espera nada de ella.
+   */
+  async cerrarPendientesAparte(
+    sucursalId: string,
+    productoIds: readonly string[],
+    dia: { horaCorte: string; hoy: string; ahora: Date },
+  ): Promise<void> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))].sort();
+    if (ids.length === 0) return;
+    const vencidas = await this.conexion.query<{ producto_id: string }>(
+      `SELECT producto_id FROM stock_sucursal
+        WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[]) AND dia_saldo < $3::date
+        LIMIT 1`,
+      { bind: [sucursalId, ids, dia.hoy], type: QueryTypes.SELECT },
+    );
+    if (vencidas.length === 0) return;
+    try {
+      await this.contexto.ejecutar(
+        this.contexto.empresaActual(),
+        async () => {
+          const lote = await this.abrirVencidas(sucursalId, dia, ids);
+          if (lote !== null) await this.registrar(lote, []);
+        },
+        { actor: { sistema: ACTOR_CIERRE }, independiente: true },
+      );
+    } catch (error) {
+      // La operación de afuera registra el cierre ella misma si esto falla: no se frena una venta por esto.
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'inventario.cierre_aparte_fallido',
+          sucursalId,
+          error: error instanceof Error ? error.name : 'error desconocido',
+        }),
+      );
+    }
   }
 
   /**
@@ -336,7 +386,7 @@ export class MovimientosDeStock {
 
   /**
    * Las filas de la sucursal con un día de saldo anterior a `hoy` (un cierre que nadie registró todavía) para el
-   * barrido del cierre (criterios 35 y 37): las toma con `FOR UPDATE SKIP LOCKED` en orden de `producto_id`. Si una
+   * barrido del cierre (criterios 35 y 37), o solo las de `soloProductos` si se pasan (el envío y la anulación): las toma con `FOR UPDATE SKIP LOCKED` en orden de `producto_id`. Si una
    * operación tiene una fila, esa operación registra el cierre y el barrido no la espera (nunca frena una venta). El
    * tipo y el destino salen de la carta de ahora; lo que ya no es una porción solo limpia su día. `null` si no hay nada
    * que cerrar.
@@ -350,12 +400,17 @@ export class MovimientosDeStock {
   async abrirVencidas(
     sucursalId: string,
     dia: { horaCorte: string; hoy: string; ahora: Date },
+    soloProductos?: readonly string[],
   ): Promise<LoteDeStock | null> {
     const candidatas = await this.conexion.query<{ producto_id: string }>(
       `SELECT producto_id FROM stock_sucursal
         WHERE sucursal_id = $1 AND dia_saldo < $2::date
+          AND ($3::uuid[] IS NULL OR producto_id = ANY($3::uuid[]))
         ORDER BY producto_id`,
-      { bind: [sucursalId, dia.hoy], type: QueryTypes.SELECT },
+      {
+        bind: [sucursalId, dia.hoy, soloProductos === undefined ? null : [...soloProductos]],
+        type: QueryTypes.SELECT,
+      },
     );
     if (candidatas.length === 0) return null;
     const ids = candidatas.map((f) => f.producto_id);

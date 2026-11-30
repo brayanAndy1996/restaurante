@@ -12,7 +12,8 @@ import { SalonService } from './salon.service';
 
 /**
  * El mapa del salón con estados y el stock del comandero (historia 004, criterios 7 y 73). Ambas rutas llevan
- * `ATENDER_MESA` y `SALON`.
+ * `ATENDER_MESA`; el mapa exige además `SALON`, pero el stock no (lo lee también el mostrador de caja, 006: su único
+ * módulo es `INVENTARIO`, que ya responde `{ productos: [] }` cuando falta).
  */
 @Controller('salon')
 export class SalonController {
@@ -44,9 +45,9 @@ export class SalonController {
   /**
    * 200 `{ productos: [{ productoId, disponible }] }` con lo que responde el puerto de inventario; 400 si
    * `productoIds` no son UUID; 403; 409 `SUCURSAL_NO_ELEGIDA`. Con `InventarioNulo`, siempre `{ productos: [] }`.
+   * No exige el módulo `SALON` (historia 007, ronda 8).
    */
   @Get('stock')
-  @RequiereModulo('SALON')
   @Permiso('ATENDER_MESA')
   stock(
     @Query(new PipeZod(stockSalonConsultaSchema)) consulta: { productoIds: string[] },

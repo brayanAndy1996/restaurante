@@ -11,8 +11,8 @@ const formatoFechaLima = new Intl.DateTimeFormat('en-CA', {
 /**
  * Día operativo (AAAA-MM-DD, hora de Lima) al que pertenece un instante: las ventas anteriores a la
  * hora de corte cuentan para el día anterior; a la hora exacta de corte empieza el nuevo día.
- * Perú no tiene horario de verano, así que restar la hora de corte al instante y tomar la fecha
- * calendario de Lima es suficiente.
+ * Se resta la hora de corte al instante y se toma la fecha calendario de Lima según la base de datos
+ * de zonas IANA (que conoce el horario de verano que Perú tuvo en 1990 y 1994).
  */
 export function diaOperativo(instante: Date, horaCorte: string): string {
   const coincidencia = FORMATO_HORA.exec(horaCorte);
@@ -28,8 +28,7 @@ export function diaOperativo(instante: Date, horaCorte: string): string {
 }
 
 const FORMATO_DIA = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** Lima está 5 horas detrás de UTC todo el año (Perú no tiene horario de verano). */
-const HORAS_DE_LIMA_DETRAS_DE_UTC = 5;
+const MS_POR_HORA = 3_600_000;
 
 /** Milisegundos (UTC) de la medianoche de un día `AAAA-MM-DD` del calendario, o `null` si no existe. */
 function medianocheUtc(dia: string): number | null {
@@ -59,6 +58,32 @@ export function esDiaDelCalendario(dia: string): boolean {
 }
 
 /**
+ * El primer instante cuya fecha calendario en Lima es `dia` (su medianoche de Lima), según la zona IANA y
+ * no un desfase fijo: es la misma conversión que usa `diaOperativo`, así que ambas son inversas exactas.
+ */
+function medianocheDeLima(dia: string, medianocheUtcMs: number): number {
+  // Lima es UTC−5 (UTC−4 con el horario de verano histórico): la medianoche cae entre estos dos instantes.
+  for (const horas of [5, 4]) {
+    const candidato = medianocheUtcMs + horas * MS_POR_HORA;
+    if (
+      formatoFechaLima.format(new Date(candidato)) === dia &&
+      formatoFechaLima.format(new Date(candidato - 1)) !== dia
+    ) {
+      return candidato;
+    }
+  }
+  // Respaldo (cambios de hora a medianoche u otros desfases): búsqueda binaria del primer instante de `dia`.
+  let bajo = medianocheUtcMs;
+  let alto = medianocheUtcMs + 48 * MS_POR_HORA;
+  while (bajo < alto) {
+    const medio = Math.floor((bajo + alto) / 2);
+    if (formatoFechaLima.format(new Date(medio)) >= dia) alto = medio;
+    else bajo = medio + 1;
+  }
+  return bajo;
+}
+
+/**
  * El instante en que empieza el día operativo `dia` (`AAAA-MM-DD`) con esa hora de corte (`HH:MM`): la
  * medianoche de Lima de ese día más la hora de corte. Es la inversa de `diaOperativo`:
  * `diaOperativo(inicioDeDiaOperativo(d, h), h) === d` y un milisegundo antes sigue siendo el día anterior.
@@ -74,5 +99,5 @@ export function inicioDeDiaOperativo(dia: string, horaCorte: string): Date {
     throw new RangeError(`Día inválido: "${String(dia)}" (se espera AAAA-MM-DD)`);
   }
   const minutosCorte = Number(coincidencia[1]) * 60 + Number(coincidencia[2]);
-  return new Date(medianoche + HORAS_DE_LIMA_DETRAS_DE_UTC * 3_600_000 + minutosCorte * 60_000);
+  return new Date(medianocheDeLima(dia, medianoche) + minutosCorte * 60_000);
 }

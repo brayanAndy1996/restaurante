@@ -45,6 +45,12 @@ export class InventarioService implements InventarioPuerto {
 
     const bloquearUnidades = await this.reglas.bloqueaUnidades(sucursalId);
     const dia = await this.movimientos.diaDe(sucursalId);
+    // El cierre pendiente se confirma aparte, antes: si la venta se rechaza y se revierte, el cierre no se pierde.
+    await this.movimientos.cerrarPendientesAparte(
+      sucursalId,
+      partes.map((p) => p.productoId),
+      dia,
+    );
     const lote = await this.movimientos.abrir(
       sucursalId,
       partes.map((p) => ({ productoId: p.productoId, tipoControlStock: p.tipoControlStock })),
@@ -101,6 +107,11 @@ export class InventarioService implements InventarioPuerto {
     if (partes.length === 0) return;
 
     const dia = await this.movimientos.diaDe(sucursalId);
+    await this.movimientos.cerrarPendientesAparte(
+      sucursalId,
+      partes.map((p) => p.productoId),
+      dia,
+    );
     const lote = await this.movimientos.abrir(
       sucursalId,
       partes.map((p) => ({ productoId: p.productoId, tipoControlStock: p.tipoControlStock })),
