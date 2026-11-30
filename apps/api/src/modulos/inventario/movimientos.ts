@@ -174,9 +174,11 @@ export class MovimientosDeStock {
    * condición de corrección: la operación que sigue vuelve a tomar las filas y, si algo quedara pendiente (una fila
    * ocupada por otra operación, un fallo aquí), lo registra ella misma como siempre (criterio 36).
    *
-   * La conexión sale de un pool separado y pequeño (`CONEXION_APARTE`, 2 conexiones y 2 s de espera), nunca del principal:
-   * pedir una segunda conexión del pool principal mientras la petición retiene la suya puede agotarlo (ronda 9). Si no
-   * hay conexión a tiempo, o esto falla por cualquier motivo, no espera ni reintenta: registra una advertencia y la
+   * La conexión sale de un pool separado y pequeño (`CONEXION_APARTE`, 2 conexiones, 2 s de espera de conexión y 1 s de espera de candados), nunca del principal:
+   * pedir una segunda conexión del pool principal mientras la petición retiene la suya puede agotarlo (ronda 9). Como el pool
+   * es de todas las empresas, un candado que no llega en 1 s (`lock_timeout`, SQLSTATE 55P03, ronda 10) falla y suelta la
+   * conexión, para que la espera de una empresa no deje sin pool a otra. Si no
+   * hay conexión a tiempo, no hay candado a tiempo, o esto falla por cualquier motivo, no espera ni reintenta: registra una advertencia y la
    * operación de afuera resuelve el cierre ella misma en su propia transacción, como antes de la ronda 8.
    *
    * Orden de los cerrojos: la transacción de afuera tiene, a lo más, el candado `FOR KEY SHARE` de los productos y no ha

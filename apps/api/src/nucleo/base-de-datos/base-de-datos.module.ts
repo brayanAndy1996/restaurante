@@ -6,8 +6,9 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
-import type { Sequelize } from 'sequelize';
+import type { Sequelize, Transaction } from 'sequelize';
 import { ENTORNO, type Entorno } from '../../config/entorno';
+import { ColaPorTransaccion } from './cola-por-transaccion';
 import { crearSequelize } from './crear-sequelize';
 import { instalarGuardaApi } from './guarda-api';
 import { CONEXION_API, CONEXION_APARTE } from './token-api';
@@ -16,6 +17,15 @@ import { verificarRolDeConexion } from './verificar-roles';
 /** Pool separado de las transacciones independientes (ronda 9): pequeño y con una espera corta, para no colgar nunca la petición. */
 const POOL_APARTE = 2;
 const ESPERA_APARTE_MS = 2_000;
+/**
+ * Límite de espera de un candado de fila en el pool separado (ronda 10): es compartido por todas las empresas, así que una
+ * transacción que espera un candado no puede retener su conexión indefinidamente. Menor que `ESPERA_APARTE_MS` a propósito.
+ */
+const ESPERA_CANDADO_APARTE_MS = 1_000;
+
+/** Estado de la guarda compartido por la instancia principal y el pool aparte (ronda 10): se crea una sola vez. */
+const autorizadas = new WeakSet<Transaction>();
+const cola = new ColaPorTransaccion();
 
 /**
  * Conexión de la API (`restaurante_api`). Instala la guarda de consultas, verifica al arrancar que el
@@ -34,9 +44,11 @@ const ESPERA_APARTE_MS = 2_000;
           poolMax: POOL_APARTE,
           aplicacion: 'restaurante-api-aparte',
           esperaMs: ESPERA_APARTE_MS,
+          esperaCandadoMs: ESPERA_CANDADO_APARTE_MS,
         });
-        // Sin hermanas: sola, nada de lo que se le pida sin una transacción autorizada llega a la base.
-        instalarGuardaApi(aparte);
+        // Sin hermanas: sola, nada de lo que se le pida sin una transacción autorizada llega a la base. Comparte con la principal
+        // el registro de transacciones autorizadas y la cola, para que valgan por cualquiera de las dos instancias.
+        instalarGuardaApi(aparte, { autorizadas, cola });
         return aparte;
       },
     },
@@ -49,7 +61,7 @@ const ESPERA_APARTE_MS = 2_000;
           poolMax: entorno.DB_POOL_MAX,
           aplicacion: 'restaurante-api',
         });
-        instalarGuardaApi(sequelize, { hermanas: [aparte] });
+        instalarGuardaApi(sequelize, { hermanas: [aparte], autorizadas, cola });
         return sequelize;
       },
     },
