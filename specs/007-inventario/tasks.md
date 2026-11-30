@@ -56,7 +56,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C2 · El puerto real (RF-68 a RF-70; HU-11)
 
-- [ ] T10 · backend · `MovimientosDeStock` (toma ordenada, cierre pendiente, evaluar, insertar, agotar y reactivar, eventos acumulados) y `InventarioService` (`alEnviar`, `alAnular`, `disponibles`), con el módulo del plan, la resolución del puerto del criterio 9 y `EventosInventario`. Medir el tiempo del envío de 50 líneas con el puerto real contra la cota de 004 y anotarlo en `plan.md`. (criterios 9 a 29, 49, 53)
+- [x] T10 · backend · `MovimientosDeStock` (toma ordenada, cierre pendiente, evaluar, insertar, agotar y reactivar, eventos acumulados) y `InventarioService` (`alEnviar`, `alAnular`, `disponibles`), con el módulo del plan, la resolución del puerto del criterio 9 y `EventosInventario`. Medir el tiempo del envío de 50 líneas con el puerto real contra la cota de 004 y anotarlo en `plan.md`. (criterios 9 a 29, 49, 53)
 - [x] T11 · tester · Suite, lint y tipos; P2 en verde; P3 y P4 pueden seguir en rojo.
 
 #### C3 · Porciones, cierre, ajustes, mermas y consultas (HU-20, HU-33, RF-38, RF-72 a RF-74)
