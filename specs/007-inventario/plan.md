@@ -90,13 +90,13 @@ Las cargas, los ajustes, las mermas, el cierre del barrido y los ingresos de 7b 
 | Envío (004) | orden (`FOR UPDATE`) → ítems y comandas (inserciones) → `stock_sucursal` en orden de `producto_id` (inserción y `FOR UPDATE`) → `producto` para agotar, en orden de `producto_id` (`FOR NO KEY UPDATE`, dentro de carta) |
 | Venta de mostrador (006) | consultivo `cobro-id` → turno (`FOR SHARE`) → emisor (`FOR SHARE`) → contador de llamado → envío como arriba (orden nueva) → serie → cuota |
 | Anulación de ítem u orden (004) | orden (`FOR UPDATE`) → ítems (`FOR UPDATE`) → `stock_sucursal` en orden → `producto` para reactivar o agotar |
-| Carga, ajuste, merma | consultivo `operacion-stock:<empresaId>:<id>` (réplicas simultáneas) → `stock_sucursal` en orden → `producto` |
+| Carga, ajuste, merma | consultivo `operacion-stock:<empresaId>:<id>` (réplicas simultáneas) → `producto` (`FOR KEY SHARE`, ascendente por id, con el tipo de control leído después: `CartaConsultaService.bloquearYLeerControlDeStock`) → `stock_sucursal` en orden → `producto` (agotar o reactivar, compatible con el `KEY SHARE` propio) |
 | Ingreso y su anulación (7b) | consultivo `ingreso:<empresaId>:<id>` → proveedor (`FOR SHARE`, que no se desactive en medio) → `stock_sucursal` en orden |
-| Cierre del barrido | `stock_sucursal` de a una fila, `FOR UPDATE SKIP LOCKED` (si una operación la tiene, ella registra el cierre) → `producto` |
+| Cierre del barrido | lista de filas vencidas sin bloquear → `producto` (`FOR KEY SHARE`, ascendente por id, tipo leído después) → `stock_sucursal` de las vencidas en orden, `FOR UPDATE SKIP LOCKED` (si una operación la tiene, ella registra el cierre) → `producto` |
 | Agotado manual (003) | `producto` (`FOR NO KEY UPDATE`); no toca stock |
-| Edición de producto (003) | `producto` (`FOR UPDATE`); no toca stock |
+| Edición de producto (003) | `producto` (`FOR UPDATE`); si cambia `tipoControlStock` lejos de `PORCIONES`, después `stock_sucursal` de ese producto (`FOR UPDATE`, que espera) para registrar el cierre pendiente y limpiar `dia_saldo` (ronda 2). No cierra ciclo: quien tiene una fila de stock del producto tiene antes su `KEY SHARE`, que el `FOR UPDATE` del `PATCH` espera |
 
-Nadie toma `stock_sucursal` después de `producto` ni de `serie`, y nadie toma una orden después de `stock_sucursal`: no hay ciclos (21). Las inserciones en `stock_sucursal` van ordenadas para que dos `INSERT … ON CONFLICT` con los mismos productos en otro orden no se esperen cruzados en el índice único. El `INSERT` en `stock_sucursal` toma `FOR KEY SHARE` sobre `producto` por la llave foránea, que no choca con el `FOR NO KEY UPDATE` del agotado.
+Nadie toma `stock_sucursal` después de `producto` ni de `serie`, salvo el `PATCH` que cambia el tipo de control (ver la fila de arriba: todo el que retiene una fila de ese producto ya tiene su `KEY SHARE`, así que el `PATCH` nunca espera una fila retenida por alguien que espere el producto), y nadie toma una orden después de `stock_sucursal`: no hay ciclos (21). Las inserciones en `stock_sucursal` van ordenadas para que dos `INSERT … ON CONFLICT` con los mismos productos en otro orden no se esperen cruzados en el índice único. El `INSERT` en `stock_sucursal` toma `FOR KEY SHARE` sobre `producto` por la llave foránea, que no choca con el `FOR NO KEY UPDATE` del agotado.
 
 ### Cierre del día (35 a 38)
 

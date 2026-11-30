@@ -125,6 +125,28 @@ export class CartaConsultaService {
   }
 
   /**
+   * Lo mismo que `controlDeStock`, pero antes toma el candado `FOR KEY SHARE` de los productos, en una sola pasada
+   * ordenada por id (historia 007, ronda 2 de ataque, falla 1). Es el mismo candado y el mismo orden ascendente que
+   * toman el envío y la anulación (`bloquearProductosDeLineas`) y con el que los `PATCH` de la carta bloquean sus
+   * productos (`bloquearEnOrden`, `FOR UPDATE`): el `PATCH` y quien opera sobre el stock se turnan, y el tipo de control
+   * que se lee después del candado es el que seguirá vigente hasta que la transacción termine. Hay que llamarlo antes
+   * de tomar cualquier fila de `stock_sucursal` (orden de los cerrojos: producto, stock, producto). Los ids que no
+   * existen o son de otra empresa no se bloquean ni aparecen.
+   */
+  async bloquearYLeerControlDeStock(
+    productoIds: readonly string[],
+    transaccion?: Transaction,
+  ): Promise<Map<string, ControlDeStock>> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))].sort();
+    if (ids.length === 0) return new Map();
+    await this.conexion.query(
+      'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE',
+      { bind: [ids], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    return this.controlDeStock(ids, transaccion);
+  }
+
+  /**
    * Los productos con control de la empresa que están activos y disponibles en la sucursal (más los de
    * `incluirIds`), por familia y nombre, con su familia y el destino de sus sobrantes (historia 007, criterios 30 y
    * 46), en una sola consulta.

@@ -67,8 +67,9 @@ const MENSAJE_SIN_CONTROL: Record<TipoOperacionStock, string> = {
  * simultáneas; con el mismo `id` y la misma huella (SHA-256 del tipo, el motivo y las líneas normalizadas) se devuelve lo
  * guardado sin tocar el stock; con otra huella, 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`.
  *
- * Orden de los cerrojos (plan): consultivo `operacion-stock:<empresaId>:<id>` → `stock_sucursal` en orden de
- * `producto_id` → `producto` (agotar o reactivar). La auditoría del ajuste y de la merma se escribe en la misma
+ * Orden de los cerrojos (plan): consultivo `operacion-stock:<empresaId>:<id>` → `producto` `FOR KEY SHARE` en orden de
+ * id (antes de leer el tipo de control vigente) → `stock_sucursal` en orden de `producto_id` → `producto` (agotar o
+ * reactivar). La auditoría del ajuste y de la merma se escribe en la misma
  * transacción, solo si la operación es nueva.
  */
 @Injectable()
@@ -145,11 +146,23 @@ export class OperacionesStockService {
       return this.respuestaGuardada(id, previa);
     }
 
-    const controles = await this.carta.controlDeStock(lineas.map((l) => l.productoId));
+    // Primero el candado de los productos (ascendente por id) y recién después el tipo vigente y las filas de stock: un
+    // `PATCH` de `tipoControlStock` espera a esta operación, o ella espera al `PATCH` y ve su tipo nuevo (ronda 2, falla 1).
+    const controles = await this.carta.bloquearYLeerControlDeStock(lineas.map((l) => l.productoId));
+    // Un producto `SIN_CONTROL` que tuvo control (tiene fila de stock) admite ajuste y merma para llevar su saldo a 0
+    // (ronda 2, falla 3); uno que nunca tuvo control sigue siendo una referencia inválida.
+    const sinControl = lineas
+      .map((l) => l.productoId)
+      .filter((id) => controles.get(id)?.tipoControlStock === 'SIN_CONTROL');
+    const conSaldoPrevio =
+      tipo === 'CARGA' || sinControl.length === 0
+        ? new Set<string>()
+        : await this.movimientos.conFilaDeStock(sucursalId, sinControl);
     const tipoDe = (productoId: string): ControlConStock | null => {
       const tipoControl = controles.get(productoId)?.tipoControlStock;
       if (tipoControl === 'PORCIONES') return 'PORCIONES';
       if (tipoControl === 'UNIDADES' && tipo !== 'CARGA') return 'UNIDADES';
+      if (tipoControl === 'SIN_CONTROL' && conSaldoPrevio.has(productoId)) return 'UNIDADES';
       return null;
     };
     const invalidas = lineas.flatMap((l, i) => (tipoDe(l.productoId) === null ? [i] : []));

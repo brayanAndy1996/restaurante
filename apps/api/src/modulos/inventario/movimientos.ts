@@ -200,22 +200,56 @@ export class MovimientosDeStock {
   }
 
   /**
-   * Borra el día del saldo de las filas de un producto que dejó de ser una porción (el `PATCH` de la carta lo llama en su
-   * transacción): ya no hay cierre pendiente que calcular. Toma las filas con `SKIP LOCKED` en orden de sucursal: el
-   * `PATCH` ya tiene el producto y nunca espera una fila de stock (el orden de cerrojos es primero stock y después
-   * producto). Una fila que otra operación tiene tomada en ese instante queda para la siguiente escritura, que con el
-   * tipo vigente de la carta ya no guarda día.
+   * Lo que pasa con las filas de stock de un producto que dejó de ser una porción (el `PATCH` de la carta lo llama en su
+   * transacción, ya con el tipo nuevo escrito y el producto tomado `FOR UPDATE`; historia 007, ronda 2, falla 2).
+   *
+   * Primero registra el cierre pendiente que ya correspondía con el tipo que tenía (`PORCIONES`): su movimiento `MERMA`
+   * de `CIERRE_DIA` con la fecha real de la hora de corte, o el paso del saldo al día nuevo, igual que cualquier otra
+   * operación (criterio 36: el resultado no depende de quién lo registre ni cuándo). Solo entonces el día del saldo
+   * vuelve a `NULL` (ya no hay cierre que calcular) y el producto no se agota ni se reactiva por esta vía: de eso se
+   * ocupa el `PATCH`. Un producto cuyo día todavía no llega a la hora de corte solo limpia el día, sin movimiento.
+   *
+   * Las filas se toman con un `FOR UPDATE` que espera: nadie tiene una fila de stock de este producto sin tener
+   * antes su candado `FOR KEY SHARE` (operaciones, barrido, envío y anulación lo toman primero), y el `PATCH` ya tiene el
+   * producto `FOR UPDATE`, así que nadie puede estar reteniendo la fila a la espera del producto: no hay ciclo.
    */
-  async olvidarDiaDeSaldo(productoId: string): Promise<void> {
-    await this.conexion.query(
-      `UPDATE stock_sucursal s
-          SET dia_saldo = NULL
-        WHERE s.id IN (SELECT id FROM stock_sucursal
-                        WHERE producto_id = $1 AND dia_saldo IS NOT NULL
-                        ORDER BY sucursal_id
-                          FOR UPDATE SKIP LOCKED)`,
-      { bind: [productoId], type: QueryTypes.UPDATE },
+  async cerrarAlDejarDeSerPorcion(productoId: string): Promise<void> {
+    const id = productoId.toLowerCase();
+    const sucursales = await this.conexion.query<{ sucursal_id: string }>(
+      `SELECT DISTINCT sucursal_id FROM stock_sucursal
+        WHERE producto_id = $1 AND dia_saldo IS NOT NULL
+        ORDER BY sucursal_id`,
+      { bind: [id], type: QueryTypes.SELECT },
     );
+    if (sucursales.length === 0) return;
+    const destinos = await this.carta.controlDeStock([id]);
+    for (const { sucursal_id: sucursalId } of sucursales) {
+      const dia = await this.diaDe(sucursalId);
+      // El cierre se decide con el tipo que tenía (porción); lo que se escribe es ya el de un producto sin día de saldo.
+      const lote = await this.abrir(
+        sucursalId,
+        [{ productoId: id, tipoControlStock: 'PORCIONES' }],
+        dia,
+        destinos,
+        new Map<string, ControlConStock>([[id, 'PORCIONES']]),
+      );
+      for (const estado of lote.productos.values()) estado.tipoControlStock = 'UNIDADES';
+      await this.registrar(lote, []);
+    }
+  }
+
+  /** Cuáles de los productos tienen una fila de stock en la sucursal (tuvieron control alguna vez). No bloquea. */
+  async conFilaDeStock(sucursalId: string, productoIds: readonly string[]): Promise<Set<string>> {
+    if (productoIds.length === 0) return new Set();
+    const filas = await this.conexion.query<{ producto_id: string }>(
+      `SELECT producto_id FROM stock_sucursal
+        WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[])`,
+      {
+        bind: [sucursalId, [...new Set(productoIds.map((id) => id.toLowerCase()))]],
+        type: QueryTypes.SELECT,
+      },
+    );
+    return new Set(filas.map((f) => f.producto_id));
   }
 
   /**
@@ -250,13 +284,15 @@ export class MovimientosDeStock {
   /**
    * Toma las filas de stock de los productos (las crea en 0 si faltan) en orden de `producto_id` y calcula el
    * cierre pendiente de cada porción. El destino de los sobrantes se lee de la carta solo si hay porciones.
-   * `controles` permite pasar lo que ya se leyó de la carta.
+   * `controles` permite pasar lo que ya se leyó de la carta. `tiposForzados` solo lo usa el `PATCH` que acaba de cambiar el
+   * tipo de un producto: decide el cierre pendiente con el tipo anterior.
    */
   async abrir(
     sucursalId: string,
     productos: readonly ProductoDeOperacion[],
     dia: { horaCorte: string; hoy: string; ahora: Date },
     controles?: ReadonlyMap<string, ControlDeStock>,
+    tiposForzados?: ReadonlyMap<string, ControlConStock>,
   ): Promise<LoteDeStock> {
     const ids = [...new Set(productos.map((p) => p.productoId.toLowerCase()))].sort();
     // El cierre pendiente y el día del saldo son de la fila y siguen al tipo VIGENTE del producto en la carta, nunca al
@@ -266,7 +302,8 @@ export class MovimientosDeStock {
     const tipos = new Map<string, ControlConStock>(
       ids.map((id) => [
         id,
-        destinos.get(id)?.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES',
+        tiposForzados?.get(id) ??
+          (destinos.get(id)?.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES'),
       ]),
     );
 
@@ -296,21 +333,35 @@ export class MovimientosDeStock {
    * operación tiene una fila, esa operación registra el cierre y el barrido no la espera (nunca frena una venta). El
    * tipo y el destino salen de la carta de ahora; lo que ya no es una porción solo limpia su día. `null` si no hay nada
    * que cerrar.
+   *
+   * Orden de los cerrojos (ronda 2, falla 1): primero el candado `FOR KEY SHARE` de los productos con una fila vencida
+   * (en orden de id, con el tipo leído después del candado, igual que las demás operaciones) y recién después las filas de
+   * stock. Así un `PATCH` de `tipoControlStock` y el barrido se turnan y el resultado no depende de quién gane. La lista
+   * de candidatas se lee sin bloquear y las filas se vuelven a tomar con su condición: si un `PATCH` limpió el día
+   * mientras el barrido esperaba el producto, la fila ya no está vencida y no se toca.
    */
   async abrirVencidas(
     sucursalId: string,
     dia: { horaCorte: string; hoy: string; ahora: Date },
   ): Promise<LoteDeStock | null> {
+    const candidatas = await this.conexion.query<{ producto_id: string }>(
+      `SELECT producto_id FROM stock_sucursal
+        WHERE sucursal_id = $1 AND dia_saldo < $2::date
+        ORDER BY producto_id`,
+      { bind: [sucursalId, dia.hoy], type: QueryTypes.SELECT },
+    );
+    if (candidatas.length === 0) return null;
+    const ids = candidatas.map((f) => f.producto_id);
+    const destinos = await this.carta.bloquearYLeerControlDeStock(ids);
     const filas = await this.conexion.query<FilaStock>(
       `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo_numero
          FROM stock_sucursal
-        WHERE sucursal_id = $1 AND dia_saldo < $2::date
+        WHERE sucursal_id = $1 AND producto_id = ANY($3::uuid[]) AND dia_saldo < $2::date
         ORDER BY producto_id
           FOR UPDATE SKIP LOCKED`,
-      { bind: [sucursalId, dia.hoy], type: QueryTypes.SELECT },
+      { bind: [sucursalId, dia.hoy, ids], type: QueryTypes.SELECT },
     );
     if (filas.length === 0) return null;
-    const destinos = await this.carta.controlDeStock(filas.map((f) => f.producto_id));
     const tipos = new Map<string, ControlConStock>(
       filas.map((f) => [
         f.producto_id,
