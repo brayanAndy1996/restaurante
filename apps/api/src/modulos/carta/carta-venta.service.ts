@@ -129,6 +129,22 @@ export class CartaVentaService {
   }
 
   /**
+   * Toma `FOR KEY SHARE` de los productos dados, esperando si hace falta, en una sola pasada `ORDER BY id` (ascendente: el
+   * mismo orden global de `bloquearProductosDeLineas`, las operaciones de inventario y los `PATCH` de la carta, así que no
+   * hay ciclo posible). Es el candado de la anulación de pedidos (historia 007, ronda 1 de ataque, falla 3), que ya tiene
+   * los ids por estructura de las líneas guardadas del ítem: antes de agotar o reactivar un producto (`FOR NO KEY UPDATE`).
+   * `producto` es tabla de este módulo, por eso la consulta vive aquí. Los ids deben ser uuid (vienen de líneas guardadas).
+   */
+  async bloquearProductosEnOrden(productoIds: readonly string[]): Promise<void> {
+    const ids = [...new Set(productoIds.map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return;
+    await this.conexion.query(
+      'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+  }
+
+  /**
    * Toma `FOR KEY SHARE` de los productos dados **sin esperar** (`SKIP LOCKED`): un cerrojo que no espera no puede cerrar
    * un ciclo, así que se puede pedir aunque ya se tengan otros de id mayor (la lectura de la carta descubrió un producto
    * después de la pasada ascendente, un caso de unos pocos milisegundos). Devuelve `false` si alguno estaba retenido por

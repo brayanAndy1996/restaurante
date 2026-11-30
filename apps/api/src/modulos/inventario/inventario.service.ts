@@ -11,7 +11,11 @@ import type {
   InventarioPuerto,
   PartesDeUnEnvio,
 } from '../pedidos/inventario/inventario.puerto';
-import { cantidadFueraDeRango, exigirEntradaEnRango, stockInsuficiente } from './errores-inventario';
+import {
+  cantidadFueraDeRango,
+  exigirEntradaEnRango,
+  stockInsuficiente,
+} from './errores-inventario';
 import { MovimientosDeStock, type MovimientoNuevo } from './movimientos';
 import { ReglasInventarioService } from './reglas.service';
 

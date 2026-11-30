@@ -242,7 +242,7 @@ export class GruposService {
       `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':grupo:' || $2::uuid::text, 0))`,
       { bind: [this.contexto.empresaActual(), id], type: QueryTypes.SELECT },
     );
-    const grupos =await this.conexion.query<FilaGrupo>(
+    const grupos = await this.conexion.query<FilaGrupo>(
       `SELECT id, nombre, seleccion, minimo, maximo, activo FROM grupo_modificadores WHERE id = $1`,
       { bind: [id], type: QueryTypes.SELECT },
     );

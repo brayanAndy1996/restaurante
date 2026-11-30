@@ -19,10 +19,11 @@ import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { AuditoriaService } from '../auditoria';
+import { CartaVentaService } from '../carta';
 import { MesasConsultaService } from '../salon';
 import { SesionActual } from '../seguridad';
 import { bloquearOrden, exigirOrdenAbierta } from './bloqueos-orden';
-import { bloquearProductosDeLineas } from './bloqueos-productos';
+import { productosDeLineas } from './bloqueos-productos';
 import { COBROS, exigirCambioConCobros, type CobrosPuerto } from './cobros';
 import {
   cuentaDeDatos,
@@ -127,6 +128,7 @@ export class AnulacionesService {
     @Inject(EventosPedidos) private readonly eventos: EventosPedidos,
     @Inject(VistaOrdenService) private readonly vista: VistaOrdenService,
     @Inject(COBROS) private readonly cobros: CobrosPuerto,
+    @Inject(CartaVentaService) private readonly carta: CartaVentaService,
   ) {}
 
   // -------------------------------------------------------------------------------------------------
@@ -210,7 +212,7 @@ export class AnulacionesService {
 
     // Los candados de los productos de la anulación en un solo orden, antes de insertar las comandas y de devolver o
     // agotar nada (historia 007, ronda 1, falla 3).
-    await bloquearProductosDeLineas(this.conexion, [item.linea]);
+    await this.carta.bloquearProductosEnOrden(productosDeLineas([item.linea]));
 
     const ahora = this.reloj.ahora();
     const autorizacion = this.sesion.autorizacionConsumida();
@@ -354,10 +356,7 @@ export class AnulacionesService {
       item,
       cantidad: item.cantidad - item.cantidad_anulada,
     }));
-    await bloquearProductosDeLineas(
-      this.conexion,
-      anulados.map((a) => a.item.linea),
-    );
+    await this.carta.bloquearProductosEnOrden(productosDeLineas(anulados.map((a) => a.item.linea)));
     const mesaIds = await mesasVigentesDeOrden(this.conexion, orden.id);
     const ahora = this.reloj.ahora();
     const autorizacion = this.sesion.autorizacionConsumida();
