@@ -34,6 +34,11 @@ export interface ReactivarEntrada {
 export interface CambioPorStockEntrada {
   sucursalId: string;
   productoId: string;
+  /**
+   * Solo `agotarPorStock`: el actor de sistema al que se atribuye la fila de auditoría `marcar_agotado` (sin sesión) cuando el
+   * agotado lo causó una operación del sistema y no la persona de la transacción (historia 007, ronda 12: el cierre del día).
+   */
+  actorSistema?: string;
 }
 
 interface FilaAgotado {
@@ -148,6 +153,7 @@ export class CartaDisponibilidadService {
     { sucursal, producto, dia }: { sucursal: string; producto: string; dia: string },
     nuevo: { hasta: HastaAgotado; origen: OrigenAgotado },
     anterior: FilaAgotado | undefined,
+    actorSistema?: string,
   ): Promise<AgotadoRespuesta> {
     const ahora = this.reloj.ahora();
     await this.conexion.query(
@@ -182,6 +188,7 @@ export class CartaDisponibilidadService {
             : paraAuditoria({ ...anterior, diaOperativo: anterior.dia_operativo }),
         despues: paraAuditoria({ diaOperativo: dia, hasta: nuevo.hasta, origen: nuevo.origen }),
       },
+      actorSistema,
     });
     this.eventos.disponibilidad({
       sucursalId: sucursal,
@@ -264,6 +271,7 @@ export class CartaDisponibilidadService {
       { sucursal, producto, dia },
       { hasta: 'REACTIVAR', origen: 'SIN_STOCK' },
       undefined,
+      entrada.actorSistema,
     );
     return true;
   }

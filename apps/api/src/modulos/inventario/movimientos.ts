@@ -541,6 +541,9 @@ export class MovimientosDeStock {
     const agotar: string[] = [];
     const reactivar: string[] = [];
     const tocados: string[] = [];
+    // Productos cuyo agotado lo causó el cierre del día: el cierre dejó el saldo en 0 antes que cualquier movimiento de la
+    // operación (historia 007, ronda 12, criterios 36, 56 y 57).
+    const agotadoPorCierre = new Set<string>();
     for (const id of ids) {
       const estado = lote.productos.get(id)!;
       let saldo = estado.saldoGuardado;
@@ -584,8 +587,13 @@ export class MovimientosDeStock {
         // Agotado automático (criterio 15): la porción queda en 0 por esta operación o por su cierre. Reactivación
         // (criterio 17): estaba en 0 y ahora tiene. El agotado es la transición "distinto de 0 → 0": también desde un
         // saldo negativo; si ya estaba en 0 y sigue en 0 no hay transición (ronda 7, falla 2).
-        if (saldo === 0 && estado.saldoGuardado !== 0) agotar.push(id);
-        else if (saldo > 0 && estado.vigente === 0) reactivar.push(id);
+        if (saldo === 0 && estado.saldoGuardado !== 0) {
+          agotar.push(id);
+          // El cierre se resuelve primero y deja el producto en 0 (el saldo guardado era mayor que 0): el agotado es del cierre,
+          // aunque después la devolución y la merma de la misma operación suban y bajen el saldo (ronda 12).
+          if (estado.cierre?.accion === 'MERMA' && estado.saldoGuardado > 0)
+            agotadoPorCierre.add(id);
+        } else if (saldo > 0 && estado.vigente === 0) reactivar.push(id);
       }
       estado.ultimoNumero = numero;
     }
@@ -618,7 +626,14 @@ export class MovimientosDeStock {
           productoId: id,
         });
       } else if (aAgotar.has(id)) {
-        await this.disponibilidad.agotarPorStock({ sucursalId: lote.sucursalId, productoId: id });
+        // Si lo causó el cierre del día, la fila de auditoría es del sistema y no de la persona de esta transacción (la
+        // base respeta el actor solo en esa fila, sin sesión); si lo causó la venta, el ajuste, la merma o la devolución, es
+        // de quien la hizo, como siempre.
+        await this.disponibilidad.agotarPorStock({
+          sucursalId: lote.sucursalId,
+          productoId: id,
+          ...(agotadoPorCierre.has(id) ? { actorSistema: ACTOR_CIERRE } : {}),
+        });
       }
     }
     this.eventos.stock(lote.sucursalId, tocados);
