@@ -17,6 +17,7 @@ secciones ya aprobadas y cerradas. Hoy son:
 - **Sección 5b, Carta web y pedido desde la mesa:** la carta pública de cada sucursal y el modo mesa, que abre el QR de cada mesa (`apps/web`).
 - **Sección 6a, Caja, cobro y comprobante:** apertura y cierre de caja (X y Z), cobro con varios medios y vuelto, división de cuenta, descuentos y cortesías con clave, venta de mostrador y boleta o factura con su número.
 - **Sección 6b, Facturación electrónica:** envío de los comprobantes a un PSE simulado, padrón de RUC, notas de crédito, panel de comprobantes, PDF y enlace por WhatsApp. Para que se envíen, el emisor tiene que estar en modo `SIMULADO` y el worker tiene que correr (ver «Facturación electrónica (6b)» en el README); sin eso, quedan «por enviar». El adaptador del PSE real todavía no existe: no se usa con clientes reales.
+- **Sección 7a, Inventario (stock en la operación):** descuento de stock al enviar a cocina (porciones y unidades, con combos y modificadores ligados), bloqueo y agotado automático de porciones, cargas, ajustes y mermas, cierre del día con el barrido del worker, kardex y la pantalla Inventario de la PWA (ver «Inventario: stock en la operación (7a)» en el README). Con el módulo `INVENTARIO` activo en el plan de la sucursal; sin él, el comportamiento es el de antes de esta sección. Las compras, los proveedores, el costo promedio y las alertas de stock mínimo son de la 7b, que todavía no empieza.
 
 ## 1. Lo que necesitas instalar
 
