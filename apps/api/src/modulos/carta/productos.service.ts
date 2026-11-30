@@ -665,10 +665,12 @@ export class ProductosService {
    * Si el producto no existe no se bloquea más y el 404 sale al leerlo.
    */
   private async bloquearEnOrden(id: string, cambios: ProductoModificarEntrada): Promise<void> {
-    await this.conexion.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))', {
-      bind: [id],
-      type: QueryTypes.SELECT,
-    });
+    // La clave lleva la empresa (ronda 6): sin ella, conocer el id de un producto ajeno bastaría para esperar a la
+    // transacción de otra empresa.
+    await this.conexion.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':producto:' || $2::uuid::text, 0))`,
+      { bind: [this.contexto.empresaActual(), id], type: QueryTypes.SELECT },
+    );
     const previo = (
       await this.conexion.query<{ familia_id: string; activo: boolean }>(
         'SELECT familia_id, activo FROM producto WHERE id = $1',

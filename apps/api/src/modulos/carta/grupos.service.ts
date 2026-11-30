@@ -236,11 +236,13 @@ export class GruposService {
     // UPDATE` y espera después al menú del día que lo usa como opción; el armado del menú toma el menú y espera los
     // modificadores. Si este `PATCH` tomara el grupo y sus modificadores antes que el producto ligado, los tres
     // formarían un ciclo. Es la misma regla que sigue el `PATCH` de un producto: producto antes que grupo.
-    await this.conexion.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))', {
-      bind: [id],
-      type: QueryTypes.SELECT,
-    });
-    const grupos = await this.conexion.query<FilaGrupo>(
+    // La clave lleva la empresa (ronda 6): sin ella, conocer el id de un grupo ajeno bastaría para esperar a la
+    // transacción de otra empresa.
+    await this.conexion.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':grupo:' || $2::uuid::text, 0))`,
+      { bind: [this.contexto.empresaActual(), id], type: QueryTypes.SELECT },
+    );
+    const grupos =await this.conexion.query<FilaGrupo>(
       `SELECT id, nombre, seleccion, minimo, maximo, activo FROM grupo_modificadores WHERE id = $1`,
       { bind: [id], type: QueryTypes.SELECT },
     );
@@ -275,7 +277,22 @@ export class GruposService {
         if (m.activo) porValidar.push({ indice, productoId: m.producto_id });
       });
     }
-    // Los productos ligados antes que el grupo y sus modificadores (ver arriba).
+    // Los productos ligados antes que el grupo y sus modificadores (ver arriba). Se bloquean los de TODOS los
+    // modificadores que la petición reescribe (ronda 6), no solo los que cambian de producto o se reactivan: una
+    // opción que solo cambia de nombre o de precio se reescribe igual y esa escritura vuelve a comprobar la llave
+    // foránea de su producto ligado, que tomaría después del grupo (el orden prohibido). Aquí solo se bloquean;
+    // la validación de arriba sigue siendo solo de los que cambian.
+    if (deseados !== undefined) {
+      const ligados = [
+        ...new Set(deseados.flatMap((m) => (m.productoId === null ? [] : [m.productoId]))),
+      ];
+      if (ligados.length > 0) {
+        await this.conexion.query(
+          'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE',
+          { bind: [ligados], type: QueryTypes.SELECT },
+        );
+      }
+    }
     fallan.push(...(await this.validarLigados(porValidar, 'modificadores')));
     // El grupo y sus modificadores quedan bloqueados `FOR UPDATE`: quien asigna el grupo a un producto lo lee
     // `FOR SHARE`, así que no se cuela una asignación entre el conteo de `EN_USO` y la desactivación.
