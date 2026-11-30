@@ -498,8 +498,9 @@ export class MovimientosDeStock {
       if (lista.length > 0) tocados.push(id);
       if (esPorcion) {
         // Agotado automático (criterio 15): la porción queda en 0 por esta operación o por su cierre. Reactivación
-        // (criterio 17): estaba en 0 y ahora tiene.
-        if (saldo === 0 && estado.saldoGuardado > 0) agotar.push(id);
+        // (criterio 17): estaba en 0 y ahora tiene. El agotado es la transición "distinto de 0 → 0": también desde un
+        // saldo negativo; si ya estaba en 0 y sigue en 0 no hay transición (ronda 7, falla 2).
+        if (saldo === 0 && estado.saldoGuardado !== 0) agotar.push(id);
         else if (saldo > 0 && estado.vigente === 0) reactivar.push(id);
       }
       estado.ultimoNumero = numero;

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ParteDeStock } from '@restaurante/dominio';
-import { evaluarEntrada, evaluarSalida } from '@restaurante/dominio/inventario';
+import { evaluarSalida } from '@restaurante/dominio/inventario';
 import { CartaConsultaService } from '../carta';
 import { SuscripcionService } from '../plataforma';
 import type {
@@ -11,7 +11,7 @@ import type {
   InventarioPuerto,
   PartesDeUnEnvio,
 } from '../pedidos/inventario/inventario.puerto';
-import { cantidadFueraDeRango, stockInsuficiente } from './errores-inventario';
+import { cantidadFueraDeRango, exigirEntradaEnRango, stockInsuficiente } from './errores-inventario';
 import { MovimientosDeStock, type MovimientoNuevo } from './movimientos';
 import { ReglasInventarioService } from './reglas.service';
 
@@ -109,7 +109,7 @@ export class InventarioService implements InventarioPuerto {
     const movimientos: MovimientoNuevo[] = [];
     for (const parte of partes) {
       const vigente = lote.productos.get(parte.productoId.toLowerCase())?.vigente ?? 0;
-      if (!evaluarEntrada(vigente, parte.cantidad).ok) throw cantidadFueraDeRango();
+      exigirEntradaEnRango(vigente, parte.cantidad);
       movimientos.push({
         productoId: parte.productoId,
         tipo: 'DEVOLUCION',

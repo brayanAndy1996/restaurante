@@ -1,3 +1,4 @@
+import { evaluarEntrada } from '@restaurante/dominio/inventario';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 import { MENSAJE_OPERACION_CONCURRENTE } from '../../nucleo/errores/filtro-global-errores';
 
@@ -37,6 +38,22 @@ export const cantidadFueraDeRango = (): ErrorAplicacion =>
     'CANTIDAD_FUERA_DE_RANGO',
     'La cantidad deja un saldo fuera del rango permitido (±9 999 999)',
   );
+
+/**
+ * Exige que una entrada de `cantidad` quepa en el saldo `saldo` (criterios 26 y 29). `evaluarEntrada` lanza `RangeError`
+ * cuando la cantidad pasa de 2 × `LIMITE_SALDO` (una devolución acumulada de muchos envíos puede llegar ahí): eso es un
+ * 422 `CANTIDAD_FUERA_DE_RANGO` para el cliente, nunca un 500. La transacción se revierte sin guardar nada.
+ */
+export function exigirEntradaEnRango(saldo: number, cantidad: number): void {
+  let cabe: boolean;
+  try {
+    cabe = evaluarEntrada(saldo, cantidad).ok;
+  } catch (error) {
+    if (error instanceof RangeError) throw cantidadFueraDeRango();
+    throw error;
+  }
+  if (!cabe) throw cantidadFueraDeRango();
+}
 
 /**
  * 409 `CONFLICTO` cuando la base rechaza un movimiento por unicidad (el índice de la operación única del kardex o

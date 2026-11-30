@@ -9,7 +9,6 @@ import type {
 } from '@restaurante/contratos';
 import {
   diferenciaDeConteo,
-  evaluarEntrada,
   evaluarSalida,
   type TipoOperacionStock,
 } from '@restaurante/dominio/inventario';
@@ -24,6 +23,7 @@ import { SesionActual, UsuariosConsultaService } from '../seguridad';
 import { nombresDeAutores, personaDeOperacion, type AutorDeFila } from './autores';
 import {
   cantidadFueraDeRango,
+  exigirEntradaEnRango,
   idDeOperacionReutilizado,
   productosInvalidos,
   sinControlSoloEnCero,
@@ -274,7 +274,7 @@ export class OperacionesStockService {
 
     if (tipo === 'CARGA') {
       for (const l of lineas) {
-        if (!evaluarEntrada(saldos.vigente(l.productoId), l.valor).ok) throw cantidadFueraDeRango();
+        exigirEntradaEnRango(saldos.vigente(l.productoId), l.valor);
         cantidades.set(l.productoId, l.valor);
         movimientos.push({
           productoId: l.productoId,
