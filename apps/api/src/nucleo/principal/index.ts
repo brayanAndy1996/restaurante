@@ -2,6 +2,7 @@ export type { Principal, TipoPrincipal } from './principal';
 export {
   autorizacionConsumidaActual,
   ejecutarConPrincipal,
+  ejecutarSinPrincipal,
   guardarAutorizacionConsumida,
   principalActual,
 } from './almacen';

@@ -14,6 +14,7 @@ import {
 } from '../base-de-datos/estado-operacion';
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
+import { ejecutarSinPrincipal } from '../principal/almacen';
 import { SQL_FIJAR_ACTOR, SQL_FIJAR_CONTEXTO } from '../fijar-contexto';
 import type { TransaccionInterna } from '../base-de-datos/transaccion-interna';
 import { argumentosDeActor, type ActorTransaccion, type OpcionesEjecucion } from './actor';
@@ -46,7 +47,7 @@ export class ContextoEmpresa {
    * 22b) ni autorizar otra transacción de la API (criterio 22c). Misma empresa dentro de un contexto
    * activo: reutiliza la transacción (salvo con `opciones.independiente`, que abre una propia en el pool separado
    * y pequeño, con una espera corta: si no consigue conexión a tiempo lanza el error de Sequelize y quien la pidió
-   * decide qué hacer); otra empresa:
+   * decide qué hacer; además `fn` corre sin el principal de la petición, como un trabajo del sistema); otra empresa:
    * `ContextoEmpresaConflictoError`. Dentro de una
    * operación de plataforma también falla. Al terminar, el contexto termina también para el código que
    * siga corriendo con el almacén asíncrono (criterio 27b). `opciones.actor` es el actor de la
@@ -95,7 +96,12 @@ export class ContextoEmpresa {
       if (opciones.actor !== undefined) await this.enviarActor(transaccion, opciones.actor);
       let resultado: T;
       try {
-        resultado = await ejecutarConEstado(nuevoEstado, fn);
+        // La transacción independiente es del sistema: no hereda el principal ni la sesión de la petición que la disparó,
+        // así su auditoría queda con `sesion_id` nulo, como la del barrido (historia 007, ronda 11, falla 2).
+        resultado = await ejecutarConEstado(
+          nuevoEstado,
+          opciones.independiente === true ? () => ejecutarSinPrincipal(fn) : fn,
+        );
       } finally {
         // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no tiene contexto
         // (criterio 27b). Se marca antes de cerrar la transacción.

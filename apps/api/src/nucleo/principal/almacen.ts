@@ -45,6 +45,15 @@ export function principalActual(): Principal | undefined {
   return almacen.getStore()?.principal;
 }
 
+/**
+ * Corre `fn` fuera de la petición en curso: dentro, `principalActual()` y la autorización consumida están vacíos, como en el
+ * barrido o cualquier otro trabajo del sistema. Lo usan las transacciones independientes que corren a nombre del sistema
+ * (historia 007, ronda 11, falla 2): su auditoría no debe llevar la sesión de la persona que disparó la operación.
+ */
+export function ejecutarSinPrincipal<T>(fn: () => T): T {
+  return almacen.exit(fn);
+}
+
 /** Guarda la autorización que `@Permiso` consumió en esta petición (no hace nada fuera de una petición). */
 export function guardarAutorizacionConsumida(autorizacion: AutorizacionDePeticion): void {
   const estado = almacen.getStore();

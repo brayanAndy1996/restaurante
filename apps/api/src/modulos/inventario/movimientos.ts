@@ -102,6 +102,12 @@ const INDICES_DEL_KARDEX = new Set([
 ]);
 
 /**
+ * Tope de productos distintos con cierre pendiente que `cerrarPendientesAparte` resuelve con su conexión del pool aparte
+ * (historia 007, ronda 11): por encima, no intenta nada y la venta o la anulación lo resuelve en su propia transacción.
+ */
+export const TOPE_CIERRES_APARTE = 50;
+
+/**
  * El cierre pendiente de una porción con su saldo. Un saldo negativo de porciones (una unidad que pasó a porciones
  * después de venderse de más) se trata como 0 para decidir el cierre: no hay nada que mermear.
  */
@@ -181,6 +187,10 @@ export class MovimientosDeStock {
    * hay conexión a tiempo, no hay candado a tiempo, o esto falla por cualquier motivo, no espera ni reintenta: registra una advertencia y la
    * operación de afuera resuelve el cierre ella misma en su propia transacción, como antes de la ronda 8.
    *
+   * Tope (ronda 11): si son más de 50 los productos distintos con cierre pendiente, no intenta nada aparte (una conexión del pool
+   * compartido retenida varios segundos deja sin pool a otra empresa) y la operación de afuera resuelve todo ella misma. La
+   * transacción independiente corre sin el principal de la petición: su auditoría queda con `sesion_id` nulo, como la del barrido.
+   *
    * Orden de los cerrojos: la transacción de afuera tiene, a lo más, el candado `FOR KEY SHARE` de los productos y no ha
    * tomado ninguna fila de `stock_sucursal`; esta toma los mismos candados en el mismo orden y no espera nada de ella.
    */
@@ -194,10 +204,22 @@ export class MovimientosDeStock {
     const vencidas = await this.conexion.query<{ producto_id: string }>(
       `SELECT producto_id FROM stock_sucursal
         WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[]) AND dia_saldo < $3::date
-        LIMIT 1`,
+        LIMIT ${TOPE_CIERRES_APARTE + 1}`,
       { bind: [sucursalId, ids, dia.hoy], type: QueryTypes.SELECT },
     );
     if (vencidas.length === 0) return;
+    if (vencidas.length > TOPE_CIERRES_APARTE) {
+      // Demasiado trabajo para retener una conexión del pool compartido (ronda 11): la operación de afuera resuelve el cierre
+      // ella misma, dentro de su transacción, como antes de la ronda 8.
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'inventario.cierre_aparte_omitido_por_tope',
+          sucursalId,
+          tope: TOPE_CIERRES_APARTE,
+        }),
+      );
+      return;
+    }
     try {
       await this.contexto.ejecutar(
         this.contexto.empresaActual(),
