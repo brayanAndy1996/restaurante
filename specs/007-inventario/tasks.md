@@ -80,7 +80,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T22 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1 a P4.
 - [x] T23 · revisor · Comparar el cambio con `spec.md` y `CLAUDE.md` (módulo dueño de sus tablas, sin consultas a tablas ajenas, `decimal.js`, efectos después de confirmar, idempotencia).
 - [x] T24 · tester · Suite completa, lint y tipos.
-- [ ] T25 · documentador · Commit de cierre de 7a y README (inventario: puerto real, porciones, cierre, ajustes, kardex).
+- [x] T25 · documentador · Commit de cierre de 7a y README (inventario: puerto real, porciones, cierre, ajustes, kardex).
 
 ### Solo ruta crítica (7a)
 
