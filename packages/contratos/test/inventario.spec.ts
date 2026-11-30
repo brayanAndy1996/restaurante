@@ -358,11 +358,12 @@ describe('stock y kardex (criterios 46 y 47)', () => {
     expect(stockConsultaSchema.safeParse({ otro: 'x' }).success).toBe(false);
   });
 
-  it('el stock de un producto admite saldo negativo y costos nulos', () => {
+  it('el stock de un producto admite saldo negativo, costos nulos y SIN_CONTROL con historia', () => {
     expect(stockProductoSchema.safeParse(producto).success).toBe(true);
+    // Un producto con historia de stock que pasa a SIN_CONTROL sigue en la lista (007, ronda 1, decisión 6).
     expect(
       stockProductoSchema.safeParse({ ...producto, tipoControlStock: 'SIN_CONTROL' }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(stockProductoSchema.safeParse({ ...producto, saldo: 10000000 }).success).toBe(false);
     expect(stockProductoSchema.safeParse({ ...producto, saldo: 1.5 }).success).toBe(false);
     expect(
