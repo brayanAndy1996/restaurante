@@ -315,8 +315,15 @@ La ronda 14 no encontró ninguna falla reproducible contra un criterio de `spec.
 ## Riesgos
 
 - **Abrazos mortales nuevos en el envío** (21): el envío toma ahora filas de stock y productos. Mitigación: orden único de cerrojos ("Orden de los cerrojos"), inserciones ordenadas, prueba protegida con pares cruzados; el ataque adversarial debe buscar un ciclo con la edición de producto, el armado del menú del día y el mostrador.
+  - **Mitigado (rondas 1 y 3 a 7, confirmado en la 12):** el ataque encontró y corrigió ciclos reales:
+    - el envío que agota contra el `PATCH` de un combo (rondas 1 y 4: candado único ascendente y punto fijo `bloquear_productos_de_venta`, sin segundo candado);
+    - el ciclo de tres con el armado del menú del día y el `PATCH` de un grupo (rondas 5 y 6: regla "producto antes que grupo o modificador").
+
+    La ronda 7 (estrés de 60 s con 12 a 15 trabajadores) y la 12 (unas 5500 operaciones mezcladas) no encontraron abrazos mortales, 500 ni 409 persistentes. Queda la regla general de "Orden de los cerrojos" para lo que se agregue después (7b).
 - **Tiempo del envío** (RNF-02, RNF-03): suma cuatro o cinco consultas por envío con partes con control. Medir en la prueba de 50 líneas de 004 con el puerto real; la cota es la de 004.
 - **Pruebas antiguas con el puerto nulo** (decisión 1): ver "Riesgos aceptados propuestos" en `spec.md`.
 - **Cierre registrado por una operación que después se revierte** (paso 7): el cierre se revierte con ella y lo registra la siguiente; el resultado es el mismo (36). Prueba del desarrollador.
+  - **Resuelto en lo principal (rondas 8 a 11):** el envío, el mostrador y las anulaciones confirman el cierre en una transacción aparte antes de su trabajo (`cerrarPendientesAparte`, con un pool propio, esperas cortas y un tope de 50 productos), así que un rechazo ya no lo revierte. Lo de arriba queda solo como respaldo cuando el camino aparte no se puede usar (ver "Decisiones tras la ronda 8" a "…ronda 11" y el riesgo aceptado anotado en `spec.md`). El paso 7 del "Flujo de `alEnviar`" describe el comportamiento anterior a la ronda 8.
 - **Formas exactas en pruebas protegidas de 003** (`productoRespuesta` con `destinoSobrantes`): si alguna falla, el implementador avisa al orquestador antes de seguir.
 - **El barrido en producción** depende del worker de 6b: si el worker no corre, las porciones se cierran igual al tocarlas, pero el agotado del cierre aparece recién con la siguiente operación. Se monitorea igual que el barrido de envíos.
+  - **Mitigado en parte (ronda 8, decisión 1):** desde la ronda 8, la "siguiente operación" confirma el cierre y su agotado aunque sea un envío que termina rechazado (riesgo anterior). Sin worker, sigue haciendo falta que alguien toque el producto para que su agotado aparezca.
