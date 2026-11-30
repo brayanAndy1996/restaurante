@@ -127,12 +127,12 @@ const ordenInvalido = () =>
  * (criterios 10b a 10d). Todo corre dentro de la transacción de la petición y deja su fila de auditoría en
  * ella, con el antes y el después de cada cambio (los precios como texto exacto).
  *
- * **Orden de bloqueo** (para no formar esperas cruzadas con `GruposService`, que bloquea el grupo y después
- * los productos ligados, y con el orden de una familia): familia, estación, grupos y, al final, productos
- * (varios productos, siempre ordenados por id). Un `PATCH` toma primero un cerrojo por producto y después
- * bloquea antes de leer el producto la familia de destino, los grupos que el cuerpo menciona y, juntos y en
- * orden de id, el producto y sus componentes (`bloquearEnOrden`); un alta lee familia, estación, grupos y
- * componentes en ese orden.
+ * **Orden de bloqueo** (para no formar esperas cruzadas con `GruposService`, que bloquea los productos ligados
+ * y después el grupo y sus modificadores, ni con el stock y el menú del día; regla "producto antes que grupo o
+ * modificador", ronda 5 de 007): familia, estación, productos (varios, siempre ordenados por id) y, al final,
+ * grupos. Un `PATCH` toma primero un cerrojo por producto y después bloquea antes de leer el producto la
+ * familia de destino, juntos y en orden de id el producto y sus componentes y, por último, los grupos que el
+ * cuerpo menciona (`bloquearEnOrden`); un alta lee familia, estación, componentes y grupos en ese orden.
  */
 @Injectable()
 export class ProductosService {
@@ -341,12 +341,16 @@ export class ProductosService {
       });
     }
     const grupos = (entrada.gruposModificadores ?? []).map((id) => id.toLowerCase());
-    fallan.push(...(await this.gruposNoAsignables(grupos)));
     const componentes = (entrada.componentes ?? []).map((c) => ({
       productoId: c.productoId.toLowerCase(),
       cantidad: c.cantidad,
     }));
-    fallan.push(...(await this.componentesNoAgregables(componentes.map((c) => c.productoId))));
+    // Los componentes (productos) se leen antes que los grupos (regla "producto antes que grupo o modificador"),
+    // pero los errores salen en el orden de siempre: grupos y después componentes.
+    const fallanComponentes = await this.componentesNoAgregables(
+      componentes.map((c) => c.productoId),
+    );
+    fallan.push(...(await this.gruposNoAsignables(grupos)), ...fallanComponentes);
     if (fallan.length > 0) throw referenciaInvalida(fallan);
     await this.permisos.exigirAjustarSucursales(noDisponibleEn);
 
@@ -642,12 +646,12 @@ export class ProductosService {
   }
 
   /**
-   * Bloquea, antes del producto, lo que el `PATCH` va a validar y que debe tomarse antes (orden de bloqueo:
-   * familia, grupos y producto; ver la descripción de la clase). Quien cambia un grupo (`GruposService`)
-   * bloquea el grupo y luego sus productos ligados `FOR SHARE`; si este `PATCH` tomara primero el producto
-   * `FOR UPDATE` y después el grupo `FOR SHARE`, dos peticiones que se esperen entre sí (un producto que es
-   * el ligado de un grupo que se le asigna) formarían un abrazo mortal. Lo mismo vale para la familia, que
-   * `ordenarDeFamilia` bloquea antes que sus productos.
+   * Bloquea, antes de leer el producto, lo que el `PATCH` va a validar y que debe tomarse antes (orden de
+   * bloqueo: familia, productos y grupos; ver la descripción de la clase). Quien cambia un grupo
+   * (`GruposService`) bloquea sus productos ligados `FOR SHARE` y luego el grupo `FOR UPDATE`; si este `PATCH`
+   * tomara primero el grupo `FOR SHARE` y después el producto `FOR UPDATE`, dos peticiones que se esperen entre
+   * sí (un producto que es el ligado de un grupo que se le asigna) formarían un abrazo mortal. La familia, en
+   * cambio, va primero: `ordenarDeFamilia` la bloquea antes que sus productos.
    *
    * **Por qué primero un cerrojo por producto.** Qué familia y qué grupos hay que bloquear depende de la
    * familia, el estado `activo` y los grupos que el producto tiene guardados, y los tres solo los cambia otro
@@ -682,25 +686,27 @@ export class ProductosService {
     }
     const grupos = new Set((cambios.gruposModificadores ?? []).map((g) => g.toLowerCase()));
     if (reactiva) for (const g of await this.gruposDe(id)) grupos.add(g.id);
-    if (grupos.size > 0) {
-      await this.conexion.query(
-        'SELECT id FROM grupo_modificadores WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE',
-        { bind: [[...grupos]], type: QueryTypes.SELECT },
-      );
-    }
     // Productos: el propio y los componentes que el cuerpo menciona, en una sola consulta ordenada por id y
     // `FOR UPDATE`. Si este `PATCH` tomara primero su producto y después leyera los componentes `FOR SHARE`, dos
     // `PATCH` cruzados (A pasa a combo con B de componente y B pasa a combo con A) se esperarían entre sí
     // (`40P01`). Con un solo orden global por id, el segundo espera al primero, ve el tipo nuevo y responde
-    // 422 `REFERENCIA_INVALIDA` (el componente ya no es simple) o 409 `EN_USO`.
-    if (cambios.componentes !== undefined && cambios.componentes.length > 0) {
-      const productos = new Set([
-        id,
-        ...cambios.componentes.map((c) => c.productoId.toLowerCase()),
-      ]);
+    // 422 `REFERENCIA_INVALIDA` (el componente ya no es simple) o 409 `EN_USO`. Va antes que los grupos (regla
+    // "producto antes que grupo o modificador" de la ronda 5 de 007): el `PATCH` de un grupo toma sus productos
+    // ligados `FOR SHARE` y después el grupo `FOR UPDATE`; el producto de aquí, ligado de un grupo que se le
+    // asigna, tiene que tomarse antes que el grupo para no cruzarse con él. Solo hace falta si hay algo que
+    // tomar después (grupos) o componentes que ordenar con él.
+    const componentes = (cambios.componentes ?? []).map((c) => c.productoId.toLowerCase());
+    if (componentes.length > 0 || grupos.size > 0) {
+      const productos = new Set([id, ...componentes]);
       await this.conexion.query(
         'SELECT id FROM producto WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         { bind: [[...productos]], type: QueryTypes.SELECT },
+      );
+    }
+    if (grupos.size > 0) {
+      await this.conexion.query(
+        'SELECT id FROM grupo_modificadores WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE',
+        { bind: [[...grupos]], type: QueryTypes.SELECT },
       );
     }
   }
