@@ -78,8 +78,8 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 - [x] T21 · adversarial · Recibe `spec.md`, `plan.md` y el código de 7a (no las notas de quien implementó). Buscar al menos: doble descuento (réplicas, mostrador, cobro y envío a la vez, ids de anulación que coinciden con ids de orden), saldo negativo de porciones, abrazos mortales con la edición de producto, el menú del día y el mostrador, un agotado manual pisado, un cierre registrado dos veces o con otra fecha, stock o eventos de otra empresa, rutas sin clasificar. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
 - [x] T22 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1 a P4.
-- [ ] T23 · revisor · Comparar el cambio con `spec.md` y `CLAUDE.md` (módulo dueño de sus tablas, sin consultas a tablas ajenas, `decimal.js`, efectos después de confirmar, idempotencia).
-- [ ] T24 · tester · Suite completa, lint y tipos.
+- [x] T23 · revisor · Comparar el cambio con `spec.md` y `CLAUDE.md` (módulo dueño de sus tablas, sin consultas a tablas ajenas, `decimal.js`, efectos después de confirmar, idempotencia).
+- [x] T24 · tester · Suite completa, lint y tipos.
 - [ ] T25 · documentador · Commit de cierre de 7a y README (inventario: puerto real, porciones, cierre, ajustes, kardex).
 
 ### Solo ruta crítica (7a)
