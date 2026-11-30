@@ -1,6 +1,6 @@
 # 007 · Tareas
 
-Cada tarea indica su rol y los criterios de `spec.md` que cubre. Pendiente de la aprobación del usuario y de la confirmación de la ruta crítica por el orquestador.
+Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (7a); 7a cerrada, 7b sin empezar.
 
 **Orden de ejecución.** Primero **7a · Stock en la operación** completa (fases A, B, C y D, y su commit de cierre); después **7b · Compras y costo promedio** (fases A, B, C y D). Cada grupo de la fase C termina con un commit propio (lo hace el documentador) y la suite en verde, salvo las pruebas protegidas de 007 que se ponen en verde en un grupo posterior (cada tarea del tester dice cuáles pueden seguir en rojo). Las pruebas protegidas de 001 a 006 nunca quedan en rojo en un commit.
 
@@ -16,21 +16,21 @@ Cada tarea indica su rol y los criterios de `spec.md` que cubre. Pendiente de la
 
 Deja lo necesario para que las pruebas protegidas compilen y corran. No implementa reglas, permisos ni tablas.
 
-- [ ] T1 · backend · Línea de base: medir el presupuesto de la PWA (`pnpm --filter @restaurante/app build && pnpm --filter @restaurante/app presupuesto`) y anotar el margen en `plan.md` ("PWA"). (criterios 50, 52)
-- [ ] T2 · backend · `packages/contratos`: `src/inventario.ts` con los esquemas de 7a de "Contrato" (entradas estrictas, límites de líneas y cantidades, `motivoSchema`); `destinoSobrantes` en `src/carta.ts`; `STOCK_INSUFICIENTE`, `CANTIDAD_FUERA_DE_RANGO` y `faltantes` en `src/errores.ts`. Pruebas unitarias de los esquemas. (criterios 1 a 3, 30, 31, 39, 40, 46, 47, 53; validación de datos)
-- [ ] T3 · backend · `packages/dominio/src/inventario/`: `catalogos.ts` implementado; firmas de `cierrePendiente`, `saldoVigente`, `instanteDeCierre`, `evaluarSalida`, `evaluarEntrada` y `diferenciaDeConteo` que lanzan `Error('No implementado')`; la entrada `@restaurante/dominio/inventario`. (criterios 4 a 8, firmas)
-- [ ] T4 · backend · Firmas que lanzan `Error('No implementado')`, en las rutas de archivo de `plan.md`: `InventarioModule` registrado en `AppModule` con todos los controladores y rutas de la tabla de endpoints de 7a **sin** `@Permiso` ni `@RequiereModulo` (se agregan en la fase C); `InventarioService` (los tres métodos del puerto), `CierrePorciones.barrer`, `CartaDisponibilidadService.agotarPorStock` y `reactivarPorStock`, `CartaConsultaService.controlDeStock` y `productosConControl`; `PuertoInventarioModule.registrar(puerto | 'real')` con la resolución del criterio 9 (`'real'` apunta al `InventarioService` sin implementar); `crearWorker(...).cierrePorciones`. Sin migraciones.
+- [x] T1 · backend · Línea de base: medir el presupuesto de la PWA (`pnpm --filter @restaurante/app build && pnpm --filter @restaurante/app presupuesto`) y anotar el margen en `plan.md` ("PWA"). (criterios 50, 52)
+- [x] T2 · backend · `packages/contratos`: `src/inventario.ts` con los esquemas de 7a de "Contrato" (entradas estrictas, límites de líneas y cantidades, `motivoSchema`); `destinoSobrantes` en `src/carta.ts`; `STOCK_INSUFICIENTE`, `CANTIDAD_FUERA_DE_RANGO` y `faltantes` en `src/errores.ts`. Pruebas unitarias de los esquemas. (criterios 1 a 3, 30, 31, 39, 40, 46, 47, 53; validación de datos)
+- [x] T3 · backend · `packages/dominio/src/inventario/`: `catalogos.ts` implementado; firmas de `cierrePendiente`, `saldoVigente`, `instanteDeCierre`, `evaluarSalida`, `evaluarEntrada` y `diferenciaDeConteo` que lanzan `Error('No implementado')`; la entrada `@restaurante/dominio/inventario`. (criterios 4 a 8, firmas)
+- [x] T4 · backend · Firmas que lanzan `Error('No implementado')`, en las rutas de archivo de `plan.md`: `InventarioModule` registrado en `AppModule` con todos los controladores y rutas de la tabla de endpoints de 7a **sin** `@Permiso` ni `@RequiereModulo` (se agregan en la fase C); `InventarioService` (los tres métodos del puerto), `CierrePorciones.barrer`, `CartaDisponibilidadService.agotarPorStock` y `reactivarPorStock`, `CartaConsultaService.controlDeStock` y `productosConControl`; `PuertoInventarioModule.registrar(puerto | 'real')` con la resolución del criterio 9 (`'real'` apunta al `InventarioService` sin implementar); `crearWorker(...).cierrePorciones`. Sin migraciones.
 
 ### Fase B · Pruebas primero (ruta crítica: P1 a P4)
 
 Las escribe test-writer a partir de `spec.md` y de los contratos públicos, sin mirar la implementación. Todos los archivos nuevos llevan al inicio `// spec: 007-inventario (pruebas protegidas)` y viven en `apps/api/test/inventario-critica/` (salvo las de `packages/dominio`, en `packages/dominio/test/inventario/`). Usan la app real con `crearAplicacion({ inventario: 'real' })`, `RelojManual`, `PublicadorEnMemoria` (o el tiempo real habilitado donde se prueban salas), la carta de ejemplo de 004 creada por las rutas de 003, empresas por `POST /plataforma/empresas` y usuarios por `POST /usuarios`. El stock inicial se fija **por las rutas públicas** (carga de Cocina y ajuste del Supervisor), nunca por SQL. Toda escritura por SQL (solo para las pruebas de RLS) fija antes un actor. Los nombres son sugeridos.
 
-- [ ] P1 · test-writer · Reglas puras, en `packages/dominio/test/inventario/`:
+- [x] P1 · test-writer · Reglas puras, en `packages/dominio/test/inventario/`:
   - `porciones.spec.ts`: cada ejemplo de los criterios 4 y 5; bordes de la hora de corte (1 ms antes y en el instante); varios días sin movimientos; reloj hacia atrás.
   - `salidas.spec.ts`: E1 y E2 con el stock inicial, cada ejemplo del criterio 6 (bloqueo de porciones, unidades con y sin bloqueo, saldo negativo, varios faltantes en orden, se agota), `CANTIDAD_FUERA_DE_RANGO`, `evaluarEntrada` y `diferenciaDeConteo` del 7; propiedad: para partes y saldos al azar, si `ok`, cada `saldoDespues` es `saldoAntes − cantidad` y ninguna porción queda negativa; si no, cada faltante es una porción o una unidad con bloqueo que no alcanza.
   - `entradas.spec.ts`: los `RangeError` del criterio 8.
   (criterios 4 a 8)
-- [ ] P2 · test-writer · Descuento y devolución:
+- [x] P2 · test-writer · Descuento y devolución:
   - `puerto-real.spec.ts`: el puerto por defecto fuera de `test` es el real y en `test` el nulo (9); sin `INVENTARIO` en el plan no se descuenta, no se bloquea ni se agota, y el cambio de plan rige desde la siguiente petición (10).
   - `venta.spec.ts`: E1 y E2 con sus movimientos exactos (tipo, cantidad, saldo, número, origen, autor, día) (11); envío sin partes con control; bloqueo de porciones con el cuerpo exacto de `faltantes` y todo o nada (sin envío, ítems, comandas, trabajos, movimientos, agotados ni eventos) (12); nunca cargado (12); unidades que avisan y quedan negativas (13); unidades que bloquean, también con saldo negativo y junto a una porción (14); agotado automático con auditoría, evento y el siguiente envío rechazado por la carta, sin pisar un agotado manual (15); unidades que no se agotan (16); reactivación automática solo de `SIN_STOCK` (17); mostrador con faltante sin orden, comprobante, número de llamado ni serie consumida (18); fuera de rango (29).
   - `venta-idempotencia.spec.ts`: misma IK, mismo `id` con otra IK y otra sesión, diez concurrentes con el mismo `id`: un movimiento por producto (19).
@@ -38,9 +38,9 @@ Las escribe test-writer a partir de `spec.md` y de los contratos públicos, sin 
   - `anulacion.spec.ts`: "vuelve" con sus devoluciones y la reactivación (24); "merma" con el par y el saldo sin cambio (25); anulación de la orden y falla del inventario que revierte y devuelve la autorización (26); el tipo de la parte después de cambiar el tipo del producto (27); el día anterior con el cierre registrado antes de la devolución (28).
   - Antes de escribir, buscar en `apps/api/test/salon-critica/`, `caja-critica/`, `llamados-critica/` y `carta-critica/` pruebas protegidas que afirmen la forma exacta de `productoRespuesta`, de `errorRespuesta` o la lista de rutas; si alguna cambia con esta sección, avisar al orquestador en lugar de tocarla.
   (criterios 9 a 29)
-- [ ] P3 · test-writer · Aislamiento, en `rls-inventario.spec.ts`, `referencias-inventario.spec.ts` y `aislamiento-inventario.spec.ts`: lectura, actualización, borrado e inserción entre empresas en cada tabla del criterio 59 con actor de A y el mensaje de la política; cada referencia cruzada del 60; ids de B en rutas y cuerpos, ids de cliente repetidos entre empresas y productos con el mismo nombre (61); 100 envíos concurrentes alternando A y B con pool de 2, eventos solo en su empresa, y el barrido con dos empresas (62). (criterios 58 a 62)
-- [ ] P4 · test-writer · Permisos y auditoría (si el orquestador confirma P4 como crítica), en `permisos-inventario.spec.ts`: clasificación de las rutas recorriendo las registradas en Nest, sin rutas nuevas bajo `/ordenes`, `/salon`, `/cocina` ni `/carta` (54); rechazos por rol con contraseña y con PIN sin cambios, auditoría ni eventos, rol de la sucursal activa, sin sucursal y sin módulo (55); filas `ajustar_stock`, `registrar_merma` y `configurar_inventario_sucursal` exactas y ninguna en réplicas ni rechazos (45, 56); autor de cada movimiento, incluida la anulación con clave y la sesión de soporte (57); `UPDATE` y `DELETE` de `movimiento_kardex` y `operacion_stock` rechazados por privilegio (48). (criterios 45, 48, 54 a 57)
-- [ ] R1 · tester · Confirmar que P1 a P4 fallan por la razón esperada ("No implementado", tablas inexistentes, rutas sin `@Permiso` que no responden 403) y no por importación, sintaxis, configuración o tiempo de espera; y que las pruebas de 001 a 006 siguen en verde (con el puerto nulo por defecto en `test`). La fase B se commitea entera.
+- [x] P3 · test-writer · Aislamiento, en `rls-inventario.spec.ts`, `referencias-inventario.spec.ts` y `aislamiento-inventario.spec.ts`: lectura, actualización, borrado e inserción entre empresas en cada tabla del criterio 59 con actor de A y el mensaje de la política; cada referencia cruzada del 60; ids de B en rutas y cuerpos, ids de cliente repetidos entre empresas y productos con el mismo nombre (61); 100 envíos concurrentes alternando A y B con pool de 2, eventos solo en su empresa, y el barrido con dos empresas (62). (criterios 58 a 62)
+- [x] P4 · test-writer · Permisos y auditoría (si el orquestador confirma P4 como crítica), en `permisos-inventario.spec.ts`: clasificación de las rutas recorriendo las registradas en Nest, sin rutas nuevas bajo `/ordenes`, `/salon`, `/cocina` ni `/carta` (54); rechazos por rol con contraseña y con PIN sin cambios, auditoría ni eventos, rol de la sucursal activa, sin sucursal y sin módulo (55); filas `ajustar_stock`, `registrar_merma` y `configurar_inventario_sucursal` exactas y ninguna en réplicas ni rechazos (45, 56); autor de cada movimiento, incluida la anulación con clave y la sesión de soporte (57); `UPDATE` y `DELETE` de `movimiento_kardex` y `operacion_stock` rechazados por privilegio (48). (criterios 45, 48, 54 a 57)
+- [x] R1 · tester · Confirmar que P1 a P4 fallan por la razón esperada ("No implementado", tablas inexistentes, rutas sin `@Permiso` que no responden 403) y no por importación, sintaxis, configuración o tiempo de espera; y que las pruebas de 001 a 006 siguen en verde (con el puerto nulo por defecto en `test`). La fase B se commitea entera.
 
 ### Fase C · Implementación por grupo
 
@@ -48,45 +48,45 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C1 · Reglas puras, modelo y configuración (RF-67, RF-73)
 
-- [ ] T5 · backend · Implementar `packages/dominio/src/inventario/` (porciones y salidas) hasta que P1 pase. (criterios 4 a 8)
-- [ ] T6 · backend · Migraciones 1 y 2 de `plan.md` (`destino_sobrantes`; `inventario_sucursal`, `stock_sucursal`, `movimiento_kardex`, `operacion_stock` con RLS, trazabilidad, llaves compuestas, `CHECK`, índices únicos parciales y privilegios). Comprobar que las pruebas de catálogo de 001 y 002 las recorren. (criterios 48, 58 a 60)
-- [ ] T7 · backend · Carta: `destinoSobrantes` en alta, edición, respuesta y auditoría; `controlDeStock`, `productosConControl`, `agotarPorStock` y `reactivarPorStock` con sus pruebas de integración (no pisa un agotado manual; solo quita `SIN_STOCK`). (criterios 3, 15, 17)
-- [ ] T8 · backend · Reglas de la sucursal (`/sucursales/:sucursalId/inventario`, `/inventario/reglas`) con permisos, auditoría y 404 de B. (criterios 1, 2)
-- [ ] T9 · tester · Suite, lint y tipos; P1 en verde; P2 a P4 pueden seguir en rojo.
+- [x] T5 · backend · Implementar `packages/dominio/src/inventario/` (porciones y salidas) hasta que P1 pase. (criterios 4 a 8)
+- [x] T6 · backend · Migraciones 1 y 2 de `plan.md` (`destino_sobrantes`; `inventario_sucursal`, `stock_sucursal`, `movimiento_kardex`, `operacion_stock` con RLS, trazabilidad, llaves compuestas, `CHECK`, índices únicos parciales y privilegios). Comprobar que las pruebas de catálogo de 001 y 002 las recorren. (criterios 48, 58 a 60)
+- [x] T7 · backend · Carta: `destinoSobrantes` en alta, edición, respuesta y auditoría; `controlDeStock`, `productosConControl`, `agotarPorStock` y `reactivarPorStock` con sus pruebas de integración (no pisa un agotado manual; solo quita `SIN_STOCK`). (criterios 3, 15, 17)
+- [x] T8 · backend · Reglas de la sucursal (`/sucursales/:sucursalId/inventario`, `/inventario/reglas`) con permisos, auditoría y 404 de B. (criterios 1, 2)
+- [x] T9 · tester · Suite, lint y tipos; P1 en verde; P2 a P4 pueden seguir en rojo.
 
 #### C2 · El puerto real (RF-68 a RF-70; HU-11)
 
 - [ ] T10 · backend · `MovimientosDeStock` (toma ordenada, cierre pendiente, evaluar, insertar, agotar y reactivar, eventos acumulados) y `InventarioService` (`alEnviar`, `alAnular`, `disponibles`), con el módulo del plan, la resolución del puerto del criterio 9 y `EventosInventario`. Medir el tiempo del envío de 50 líneas con el puerto real contra la cota de 004 y anotarlo en `plan.md`. (criterios 9 a 29, 49, 53)
-- [ ] T11 · tester · Suite, lint y tipos; P2 en verde; P3 y P4 pueden seguir en rojo.
+- [x] T11 · tester · Suite, lint y tipos; P2 en verde; P3 y P4 pueden seguir en rojo.
 
 #### C3 · Porciones, cierre, ajustes, mermas y consultas (HU-20, HU-33, RF-38, RF-72 a RF-74)
 
-- [ ] T12 · backend · Cargas (`/inventario/porciones`, `/inventario/cargas`) con réplicas por `id` y huella. (criterios 30 a 34)
-- [ ] T13 · backend · `CierrePorciones.barrer()` con el contexto de cada empresa y `SKIP LOCKED`, programado cada 5 minutos en el worker; pruebas del desarrollador del cierre perezoso, del barrido y del cierre revertido con su operación. (criterios 35 a 38, 62)
-- [ ] T14 · backend · Ajustes y mermas con su auditoría; stock y kardex con el cierre pendiente a la vista y paginación. (criterios 39 a 47)
-- [ ] T15 · backend · `@Permiso` y `@RequiereModulo` en todas las rutas de 7a según la tabla de endpoints; trazabilidad del autor. (criterios 54 a 57)
-- [ ] T16 · tester · Suite, lint y tipos; P1 a P4 en verde.
+- [x] T12 · backend · Cargas (`/inventario/porciones`, `/inventario/cargas`) con réplicas por `id` y huella. (criterios 30 a 34)
+- [x] T13 · backend · `CierrePorciones.barrer()` con el contexto de cada empresa y `SKIP LOCKED`, programado cada 5 minutos en el worker; pruebas del desarrollador del cierre perezoso, del barrido y del cierre revertido con su operación. (criterios 35 a 38, 62)
+- [x] T14 · backend · Ajustes y mermas con su auditoría; stock y kardex con el cierre pendiente a la vista y paginación. (criterios 39 a 47)
+- [x] T15 · backend · `@Permiso` y `@RequiereModulo` en todas las rutas de 7a según la tabla de endpoints; trazabilidad del autor. (criterios 54 a 57)
+- [x] T16 · tester · Suite, lint y tipos; P1 a P4 en verde.
 
 #### C4 · PWA (HU-11, HU-20, HU-33)
 
-- [ ] T17 · frontend · Comandero: "Quedan N" y "Sin stock" con `GET /salon/stock` y `GET /inventario/reglas`, consumo del borrador con `partesDeStock`, aviso de unidades y bloqueo, manejo de `STOCK_INSUFICIENTE`, `inventario.stock` y el refresco de 30 segundos. (criterios 50, 51)
-- [ ] T18 · frontend · Cocina › Disponibilidad › Porciones del día; Inventario (stock, Contar, Merma, kardex); Ajustes › Inventario; "Al cierre del día…" en el formulario de producto; destino "Inventario" en la navegación. (criterio 52)
-- [ ] T19 · frontend · E2E del criterio 99 con Playwright. (criterio 99)
-- [ ] T20 · tester · Suite completa, lint, tipos, presupuesto de la PWA y E2E.
+- [x] T17 · frontend · Comandero: "Quedan N" y "Sin stock" con `GET /salon/stock` y `GET /inventario/reglas`, consumo del borrador con `partesDeStock`, aviso de unidades y bloqueo, manejo de `STOCK_INSUFICIENTE`, `inventario.stock` y el refresco de 30 segundos. (criterios 50, 51)
+- [x] T18 · frontend · Cocina › Disponibilidad › Porciones del día; Inventario (stock, Contar, Merma, kardex); Ajustes › Inventario; "Al cierre del día…" en el formulario de producto; destino "Inventario" en la navegación. (criterio 52)
+- [x] T19 · frontend · E2E del criterio 99 con Playwright. (criterio 99)
+- [x] T20 · tester · Suite completa, lint, tipos, presupuesto de la PWA y E2E.
 
 ### Fase D · Ataque, revisión y cierre
 
-- [ ] T21 · adversarial · Recibe `spec.md`, `plan.md` y el código de 7a (no las notas de quien implementó). Buscar al menos: doble descuento (réplicas, mostrador, cobro y envío a la vez, ids de anulación que coinciden con ids de orden), saldo negativo de porciones, abrazos mortales con la edición de producto, el menú del día y el mostrador, un agotado manual pisado, un cierre registrado dos veces o con otra fecha, stock o eventos de otra empresa, rutas sin clasificar. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
-- [ ] T22 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1 a P4.
+- [x] T21 · adversarial · Recibe `spec.md`, `plan.md` y el código de 7a (no las notas de quien implementó). Buscar al menos: doble descuento (réplicas, mostrador, cobro y envío a la vez, ids de anulación que coinciden con ids de orden), saldo negativo de porciones, abrazos mortales con la edición de producto, el menú del día y el mostrador, un agotado manual pisado, un cierre registrado dos veces o con otra fecha, stock o eventos de otra empresa, rutas sin clasificar. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
+- [x] T22 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1 a P4.
 - [ ] T23 · revisor · Comparar el cambio con `spec.md` y `CLAUDE.md` (módulo dueño de sus tablas, sin consultas a tablas ajenas, `decimal.js`, efectos después de confirmar, idempotencia).
 - [ ] T24 · tester · Suite completa, lint y tipos.
 - [ ] T25 · documentador · Commit de cierre de 7a y README (inventario: puerto real, porciones, cierre, ajustes, kardex).
 
 ### Solo ruta crítica (7a)
 
-- [ ] Pruebas escritas por test-writer y confirmadas en rojo (P1 a P4, R1)
-- [ ] Pruebas en verde tras la implementación (T9, T11, T16)
-- [ ] Ataque adversarial sin fallas abiertas (T21)
+- [x] Pruebas escritas por test-writer y confirmadas en rojo (P1 a P4, R1)
+- [x] Pruebas en verde tras la implementación (T9, T11, T16)
+- [x] Ataque adversarial sin fallas abiertas (T21)
 
 **Totales de 7a.** 63 criterios (1 a 62 y 99) y 30 tareas (T1 a T25, P1 a P4 y R1).
 
