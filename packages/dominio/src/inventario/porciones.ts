@@ -77,7 +77,21 @@ export function saldoVigente(estado: EstadoDePorciones, hoy: string): number {
  */
 export function instanteDeCierre(diaCerrado: string, horaCorte: string): Date {
   validarDia(diaCerrado, 'diaCerrado');
-  // Lima no tiene horario de verano: el día siguiente empieza exactamente 24 horas después.
+  const siguiente = diaCalendarioSiguiente(diaCerrado);
+  if (siguiente !== null) return inicioDeDiaOperativo(siguiente, horaCorte);
+  // Solo `9999-12-31`: su día siguiente no cabe en `AAAA-MM-DD`. En esa fecha no hay cambio de huso que corrija las 24 horas.
   const inicio = inicioDeDiaOperativo(diaCerrado, horaCorte);
   return new Date(inicio.getTime() + 86_400_000);
+}
+
+/** El día calendario siguiente a `dia` (`AAAA-MM-DD`, ya validado), o `null` si pasaría del año 9999. */
+function diaCalendarioSiguiente(dia: string): string | null {
+  const [anio, mes, diaDelMes] = dia.split('-').map(Number) as [number, number, number];
+  // `setUTCFullYear` acepta los años 0 a 99 tal cual (`Date.UTC` los tomaría como 1900 a 1999) y desborda el día al mes siguiente.
+  const fecha = new Date(0);
+  fecha.setUTCFullYear(anio, mes - 1, diaDelMes + 1);
+  const anioSiguiente = fecha.getUTCFullYear();
+  if (anioSiguiente > 9999) return null;
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${String(anioSiguiente).padStart(4, '0')}-${dos(fecha.getUTCMonth() + 1)}-${dos(fecha.getUTCDate())}`;
 }

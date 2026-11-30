@@ -174,6 +174,11 @@ export class MovimientosDeStock {
    * condición de corrección: la operación que sigue vuelve a tomar las filas y, si algo quedara pendiente (una fila
    * ocupada por otra operación, un fallo aquí), lo registra ella misma como siempre (criterio 36).
    *
+   * La conexión sale de un pool separado y pequeño (`CONEXION_APARTE`, 2 conexiones y 2 s de espera), nunca del principal:
+   * pedir una segunda conexión del pool principal mientras la petición retiene la suya puede agotarlo (ronda 9). Si no
+   * hay conexión a tiempo, o esto falla por cualquier motivo, no espera ni reintenta: registra una advertencia y la
+   * operación de afuera resuelve el cierre ella misma en su propia transacción, como antes de la ronda 8.
+   *
    * Orden de los cerrojos: la transacción de afuera tiene, a lo más, el candado `FOR KEY SHARE` de los productos y no ha
    * tomado ninguna fila de `stock_sucursal`; esta toma los mismos candados en el mismo orden y no espera nada de ella.
    */

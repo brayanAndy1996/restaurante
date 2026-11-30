@@ -6,17 +6,24 @@ export interface OpcionesConexion {
   poolMax: number;
   /** Nombre que ve PostgreSQL en `pg_stat_activity`. */
   aplicacion: string;
+  /** Espera máxima de una conexión del pool, en milisegundos (por defecto 30 000). */
+  esperaMs?: number;
 }
 
 /**
  * Instancia de Sequelize para PostgreSQL con las opciones comunes de la API y de plataforma. Sin
  * `useCLS` (es global a toda la clase) y sin registro de consultas.
  */
-export function crearSequelize({ url, poolMax, aplicacion }: OpcionesConexion): Sequelize {
+export function crearSequelize({
+  url,
+  poolMax,
+  aplicacion,
+  esperaMs = 30_000,
+}: OpcionesConexion): Sequelize {
   return new Sequelize(url, {
     dialect: 'postgres',
     logging: false,
-    pool: { max: poolMax, min: 0, idle: 10_000, acquire: 30_000 },
+    pool: { max: poolMax, min: 0, idle: 10_000, acquire: esperaMs },
     dialectOptions: { application_name: aplicacion, connectionTimeoutMillis: 5_000 },
     define: { underscored: true },
   });
