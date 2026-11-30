@@ -26,6 +26,7 @@ import {
   cantidadFueraDeRango,
   idDeOperacionReutilizado,
   productosInvalidos,
+  sinControlSoloEnCero,
   stockInsuficiente,
 } from './errores-inventario';
 import { MovimientosDeStock, type ControlConStock, type MovimientoNuevo } from './movimientos';
@@ -167,6 +168,13 @@ export class OperacionesStockService {
     };
     const invalidas = lineas.flatMap((l, i) => (tipoDe(l.productoId) === null ? [i] : []));
     if (invalidas.length > 0) throw productosInvalidos(invalidas, MENSAJE_SIN_CONTROL[tipo]);
+    // Un ajuste sobre un producto `SIN_CONTROL` solo lo lleva a 0 (ronda 3): cualquier otra cantidad rechaza todo el ajuste.
+    if (tipo === 'AJUSTE') {
+      const noCero = lineas.flatMap((l, i) =>
+        controles.get(l.productoId)?.tipoControlStock === 'SIN_CONTROL' && l.valor !== 0 ? [i] : [],
+      );
+      if (noCero.length > 0) throw sinControlSoloEnCero(noCero);
+    }
 
     const dia = await this.movimientos.diaDe(sucursalId);
     const lote = await this.movimientos.abrir(

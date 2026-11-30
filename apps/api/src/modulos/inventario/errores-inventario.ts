@@ -69,3 +69,18 @@ export const productosInvalidos = (indices: readonly number[], mensaje: string):
     'Una de las referencias no existe o no es válida',
     indices.map((i) => ({ campo: `lineas.${i}.productoId`, mensaje })),
   );
+
+/**
+ * 422 `DATOS_INVALIDOS` con `campos` en `lineas.<i>.cantidadContada` (historia 007, ronda 3, criterios 39 y 42): un producto
+ * que hoy es `SIN_CONTROL` solo puede contarse en 0 (se cierra su saldo); no se le puede seguir acumulando stock.
+ */
+export const sinControlSoloEnCero = (indices: readonly number[]): ErrorAplicacion =>
+  new ErrorAplicacion(
+    422,
+    'DATOS_INVALIDOS',
+    'Un producto sin control de stock solo puede cerrarse a cero: la cantidad contada debe ser 0',
+    indices.map((i) => ({
+      campo: `lineas.${i}.cantidadContada`,
+      mensaje: 'Un producto sin control de stock solo puede contarse en 0',
+    })),
+  );

@@ -87,7 +87,7 @@ Las cargas, los ajustes, las mermas, el cierre del barrido y los ingresos de 7b 
 
 | Operación | Orden |
 | --- | --- |
-| Envío (004) | orden (`FOR UPDATE`) → ítems y comandas (inserciones) → `stock_sucursal` en orden de `producto_id` (inserción y `FOR UPDATE`) → `producto` para agotar, en orden de `producto_id` (`FOR NO KEY UPDATE`, dentro de carta) |
+| Envío (004) | orden (`FOR UPDATE`) → `producto` (`FOR KEY SHARE`, ascendente por id, de todo lo que las líneas pueden tocar, **antes** de leer el tipo de control de la carta: `CartaVentaService.bloquearProductosDeLineas`, ronda 3) → inserción de `envio` → ítems y comandas (inserciones; `bloquearProductosDeLineas` de pedidos repite el candado sobre lo que las líneas preparadas tocan de verdad, sin esperar) → `stock_sucursal` en orden de `producto_id` (inserción y `FOR UPDATE`) → `producto` para agotar, en orden de `producto_id` (`FOR NO KEY UPDATE`, dentro de carta) |
 | Venta de mostrador (006) | consultivo `cobro-id` → turno (`FOR SHARE`) → emisor (`FOR SHARE`) → contador de llamado → envío como arriba (orden nueva) → serie → cuota |
 | Anulación de ítem u orden (004) | orden (`FOR UPDATE`) → ítems (`FOR UPDATE`) → `stock_sucursal` en orden → `producto` para reactivar o agotar |
 | Carga, ajuste, merma | consultivo `operacion-stock:<empresaId>:<id>` (réplicas simultáneas) → `producto` (`FOR KEY SHARE`, ascendente por id, con el tipo de control leído después: `CartaConsultaService.bloquearYLeerControlDeStock`) → `stock_sucursal` en orden → `producto` (agotar o reactivar, compatible con el `KEY SHARE` propio) |

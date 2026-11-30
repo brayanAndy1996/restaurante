@@ -15,7 +15,7 @@ import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { CartaConsultaService, CartaDisponibilidadService } from '../carta';
 import type { ControlDeStock } from '../carta';
-import { SucursalesConsultaService } from '../plataforma';
+import { SucursalesConsultaService, SuscripcionService } from '../plataforma';
 import { cantidadFueraDeRango, movimientoConcurrente } from './errores-inventario';
 import { EventosInventario } from './eventos-inventario';
 
@@ -149,6 +149,7 @@ export class MovimientosDeStock {
     @Inject(ContextoEmpresa) private readonly contexto: ContextoEmpresa,
     @Inject(RELOJ) private readonly reloj: Reloj,
     @Inject(SucursalesConsultaService) private readonly sucursales: SucursalesConsultaService,
+    @Inject(SuscripcionService) private readonly suscripciones: SuscripcionService,
     @Inject(CartaConsultaService) private readonly carta: CartaConsultaService,
     @Inject(CartaDisponibilidadService) private readonly disponibilidad: CartaDisponibilidadService,
     @Inject(EventosInventario) private readonly eventos: EventosInventario,
@@ -209,6 +210,10 @@ export class MovimientosDeStock {
    * vuelve a `NULL` (ya no hay cierre que calcular) y el producto no se agota ni se reactiva por esta vía: de eso se
    * ocupa el `PATCH`. Un producto cuyo día todavía no llega a la hora de corte solo limpia el día, sin movimiento.
    *
+   * Una sucursal sin el módulo `INVENTARIO` no se toca (criterio 10; historia 007, ronda 3, falla 2): ni el cierre ni la
+   * limpieza del día del saldo; la fila queda como estaba y se resuelve cuando el módulo vuelva y algo la toque, como
+   * hace el barrido.
+   *
    * Las filas se toman con un `FOR UPDATE` que espera: nadie tiene una fila de stock de este producto sin tener
    * antes su candado `FOR KEY SHARE` (operaciones, barrido, envío y anulación lo toman primero), y el `PATCH` ya tiene el
    * producto `FOR UPDATE`, así que nadie puede estar reteniendo la fila a la espera del producto: no hay ciclo.
@@ -224,6 +229,8 @@ export class MovimientosDeStock {
     if (sucursales.length === 0) return;
     const destinos = await this.carta.controlDeStock([id]);
     for (const { sucursal_id: sucursalId } of sucursales) {
+      if (!(await this.suscripciones.modulosDeSucursal(sucursalId)).includes('INVENTARIO'))
+        continue;
       const dia = await this.diaDe(sucursalId);
       // El cierre se decide con el tipo que tenía (porción); lo que se escribe es ya el de un producto sin día de saldo.
       const lote = await this.abrir(

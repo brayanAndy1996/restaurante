@@ -114,6 +114,11 @@ export class EnviosService {
     }
     exigirOrdenAbierta(orden);
 
+    // Primero el candado de todos los productos que las líneas pueden tocar (ascendente por id) y solo después la lectura de
+    // la carta, que fija el `tipoControlStock` de cada parte: así el envío usa el tipo que tiene la carta cuando toma el
+    // candado y no el de antes de esperar a un `PATCH` (historia 007, ronda 3, falla 1).
+    await this.carta.bloquearProductosDeLineas(entrada.lineas.map((l) => l.productoId));
+
     const ahora = this.reloj.ahora();
     const preparadas = await this.prepararLineas(sucursalId, entrada, ahora);
     await this.exigirMontosEnRango(orden.id, preparadas);
@@ -143,8 +148,9 @@ export class EnviosService {
     // El mismo id lo guardó otra petición de otra orden mientras esta esperaba: no es una réplica.
     if (insertado.length === 0) throw idDeClienteReutilizado();
 
-    // Los candados de todos los productos que el envío puede tocar, en un solo orden (por id) y antes de insertar ítems y
-    // líneas de comanda y de agotar nada: el mismo orden que usan los `PATCH` de carta (historia 007, ronda 1, falla 3).
+    // Red de seguridad: los candados de lo que las líneas ya preparadas tocan de verdad, por si la estructura de la carta
+    // cambió mientras se esperaba (normalmente ya los tiene, y volver a pedirlos no espera). Mismo orden por id que los
+    // `PATCH` de carta (historia 007, ronda 1, falla 3).
     await bloquearProductosDeLineas(this.conexion, preparadas);
 
     // Los ítems, con la línea preparada tal como era (criterio 16).

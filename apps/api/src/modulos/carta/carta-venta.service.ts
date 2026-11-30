@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CartaSucursalRespuesta, LineaPreparada } from '@restaurante/contratos';
 import { calcularLinea, diaOperativo, type ProductoParaLinea } from '@restaurante/dominio';
-import { type Sequelize } from 'sequelize';
+import { QueryTypes, type Sequelize } from 'sequelize';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../nucleo/archivos';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { SucursalesConsultaService } from '../plataforma';
@@ -100,6 +100,34 @@ export class CartaVentaService {
         return { ok: false, error };
       }
     });
+  }
+
+  /**
+   * Toma el candado `FOR KEY SHARE` de todos los productos que las líneas pueden tocar, **antes** de leer la carta con
+   * `prepararLinea` (historia 007, ronda 3 de ataque, falla 1). Se determinan por estructura, sin mirar el tipo de
+   * control: cada producto, los componentes de sus combos y menús, y los productos ligados por los modificadores de sus
+   * grupos (los mismos que carga `cargarCarta`; puede ser un conjunto algo mayor al que elija la línea, nunca menor). Una
+   * sola pasada ordenada por id, el mismo orden ascendente que usan `bloquearProductosDeLineas` de pedidos, la anulación,
+   * las operaciones de inventario y los `PATCH` de la carta: no hay ciclo posible. Con el candado, el `PATCH` de
+   * `tipoControlStock` se turna con el envío y la lectura que sigue ve el tipo que seguirá vigente hasta confirmar.
+   * Los ids que no son uuid, no existen o son de otra empresa se ignoran (el rechazo lo da `prepararLinea`).
+   */
+  async bloquearProductosDeLineas(productoIds: readonly string[]): Promise<void> {
+    const ids = [
+      ...new Set(productoIds.map((id) => id.toLowerCase()).filter((id) => esUuid(id))),
+    ].sort();
+    if (ids.length === 0) return;
+    await this.conexion.query(
+      `SELECT p.id FROM producto p
+        WHERE p.id = ANY($1::uuid[])
+           OR p.id IN (SELECT cc.producto_id FROM componente_combo cc WHERE cc.combo_id = ANY($1::uuid[]))
+           OR p.id IN (SELECT m.producto_id
+                         FROM producto_grupo pg
+                         JOIN modificador m ON m.grupo_id = pg.grupo_id AND m.activo
+                        WHERE pg.producto_id = ANY($1::uuid[]) AND m.producto_id IS NOT NULL)
+        ORDER BY p.id FOR KEY SHARE OF p`,
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
   }
 
   /**
