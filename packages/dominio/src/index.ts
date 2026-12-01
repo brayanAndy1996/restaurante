@@ -36,3 +36,5 @@ export * from './salon';
 export * from './llamados';
 export * from './carta-web';
 export * from './caja';
+export * from './delivery';
+export * from './delivery/montos';

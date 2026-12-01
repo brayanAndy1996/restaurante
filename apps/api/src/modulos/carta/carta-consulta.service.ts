@@ -95,6 +95,17 @@ export class CartaConsultaService {
   }
 
   /**
+   * `true` si el producto puede ser el producto de envío de una sucursal (historia 008, criterio 2): de la empresa del
+   * contexto, activo, `SIMPLE`, sin estación y `SIN_CONTROL`. Uno de otra empresa o inexistente es `false`. **Firma** de la
+   * fase A: la lógica se implementa en el grupo C1 (T7).
+   */
+  esProductoDeEnvioValido(productoId: string, transaccion?: Transaction): Promise<boolean> {
+    void productoId;
+    void transaccion;
+    throw new Error('No implementado');
+  }
+
+  /**
    * El nombre de cada estación pedida, activa o no (una comanda enviada sigue mostrando su estación aunque
    * se desactive después), en una sola consulta. Un id de otra empresa o inexistente no aparece.
    */

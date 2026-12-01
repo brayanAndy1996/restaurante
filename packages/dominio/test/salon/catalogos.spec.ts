@@ -21,7 +21,17 @@ import {
 
 describe('catálogos de Salón y Cocina', () => {
   it('coinciden con los CHECK del modelo de datos', () => {
-    expect(ESTADOS_ORDEN).toEqual(['ABIERTA', 'EN_PRECUENTA', 'ANULADA', 'UNIDA', 'CERRADA']);
+    expect(ESTADOS_ORDEN).toEqual([
+      'ABIERTA',
+      'EN_PRECUENTA',
+      'ANULADA',
+      'UNIDA',
+      'CERRADA',
+      // Historia 008: los pedidos web (pendiente, rechazado y vencido).
+      'PENDIENTE',
+      'RECHAZADA',
+      'VENCIDA',
+    ]);
     expect(TIPOS_ORDEN).toEqual(['MESA', 'MOSTRADOR', 'PARA_LLEVAR', 'DELIVERY']);
     expect(CANALES_ORDEN).toEqual(['SALON', 'WEB', 'TELEFONO']);
     expect(ESTADOS_MESA).toEqual(['LIBRE', 'OCUPADA', 'EN_PRECUENTA']);

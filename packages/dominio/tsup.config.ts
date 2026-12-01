@@ -12,6 +12,10 @@ export default defineConfig({
     llamados: 'src/llamados/index.ts',
     caja: 'src/caja/index.ts',
     inventario: 'src/inventario/index.ts',
+    // Historia 008: `delivery` va aparte y sin `decimal.js` (la carta web y la PWA lo cargan bajo demanda);
+    // `delivery-montos` es su parte con `decimal.js`.
+    delivery: 'src/delivery/index.ts',
+    'delivery-montos': 'src/delivery/montos.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,

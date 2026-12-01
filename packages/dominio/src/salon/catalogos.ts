@@ -5,9 +5,19 @@
 
 /**
  * Estados de una orden. Una orden **abierta** es `ABIERTA` o `EN_PRECUENTA`; `UNIDA` es la absorbida por otra al
- * unir mesas; `CERRADA` la usa la sección 4 (cobro).
+ * unir mesas; `CERRADA` la usa la sección 4 (cobro). Historia 008 (pedidos para llevar y delivery): `PENDIENTE` es un
+ * pedido web que nadie confirmó, `RECHAZADA` el que el cajero no aceptó y `VENCIDA` el que nadie confirmó en 30 minutos.
  */
-export const ESTADOS_ORDEN = ['ABIERTA', 'EN_PRECUENTA', 'ANULADA', 'UNIDA', 'CERRADA'] as const;
+export const ESTADOS_ORDEN = [
+  'ABIERTA',
+  'EN_PRECUENTA',
+  'ANULADA',
+  'UNIDA',
+  'CERRADA',
+  'PENDIENTE',
+  'RECHAZADA',
+  'VENCIDA',
+] as const;
 export type EstadoOrden = (typeof ESTADOS_ORDEN)[number];
 
 /** Tipo de orden. En 3a toda orden es `MESA`; los demás valores los usan las secciones 4 y 5. */

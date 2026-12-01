@@ -180,6 +180,22 @@ export class CartaVentaService {
     return this.armarLinea(carta, entrada);
   }
 
+  /**
+   * La línea del cargo de envío (historia 008, criterios 39 y 60): un producto simple sin modificadores, con `precio`
+   * como precio unitario y cantidad 1, para que el costo de envío entre a la cuenta como un ítem más. 409
+   * `PRODUCTO_ENVIO_NO_CONFIGURADO` si el producto ya no es válido (desactivado, con estación o con control de stock).
+   * `prepararLinea` no admite un precio libre. **Firma** de la fase A: la lógica se implementa en el grupo C3 (T12).
+   */
+  async prepararCargo(entrada: {
+    sucursalId: string;
+    productoId: string;
+    precio: string;
+    instante: Date;
+  }): Promise<LineaPreparada> {
+    void entrada;
+    throw new Error('No implementado');
+  }
+
   /** La parte pura de `prepararLinea`: arma la línea con la carta ya cargada (compartida con `prepararLineas`). */
   private armarLinea(carta: CartaCargada, entrada: LineaParaPreparar): LineaPreparada {
     const productoId = entrada.productoId.toLowerCase();

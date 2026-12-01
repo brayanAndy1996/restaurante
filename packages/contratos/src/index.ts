@@ -17,3 +17,4 @@ export * from './comprobantes';
 export * from './caja';
 export * from './facturacion';
 export * from './inventario';
+export * from './delivery';

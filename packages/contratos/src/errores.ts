@@ -1,4 +1,4 @@
-import { ESTADOS_LLAMADO, MEDIOS_PAGO } from '@restaurante/dominio';
+import { ESTADOS_LLAMADO, ESTADOS_ORDEN, MEDIOS_PAGO } from '@restaurante/dominio';
 import { z } from 'zod';
 import { seQuitaSchema, usadoEnSchema } from './carta';
 import { uuidSchema } from './comunes';
@@ -107,6 +107,23 @@ export const CODIGOS_ERROR = [
   // Sección "Inventario" (historia 007, entrega 7a). 422:
   'STOCK_INSUFICIENTE',
   'CANTIDAD_FUERA_DE_RANGO',
+  // Sección "Para llevar y delivery" (historia 008, entrega 8a). `FUERA_DE_HORARIO` ya existe (002) y lo usa también el
+  // pedido web. 409:
+  'PEDIDOS_NO_DISPONIBLES',
+  'PEDIDO_PENDIENTE',
+  'PEDIDO_VENCIDO',
+  'PEDIDO_CERRADO',
+  'PRODUCTO_ENVIO_NO_CONFIGURADO',
+  'ORDEN_SIN_MESA',
+  // 422:
+  'CONSENTIMIENTO_REQUERIDO',
+  'MODALIDAD_NO_DISPONIBLE',
+  'DISTRITO_SIN_COBERTURA',
+  'PEDIDO_MINIMO',
+  'PAGA_CON_INSUFICIENTE',
+  'COSTO_ENVIO_REQUERIDO',
+  // 429 (con `reintentarEnSegundos` y `Retry-After`):
+  'DEMASIADOS_PEDIDOS',
 ] as const;
 
 export const codigoErrorSchema = z.enum(CODIGOS_ERROR);
@@ -121,7 +138,10 @@ export const errorRespuestaSchema = z.object({
   codigo: z.string(),
   mensaje: z.string(),
   campos: z.array(campoErrorSchema).optional(),
-  /** Solo en `BLOQUEO_TEMPORAL` (429): segundos que faltan; también va en la cabecera `Retry-After`. */
+  /**
+   * Solo en `BLOQUEO_TEMPORAL`, `DEMASIADOS_LLAMADOS` y `DEMASIADOS_PEDIDOS` (429): segundos que faltan; también va en
+   * la cabecera `Retry-After`.
+   */
   reintentarEnSegundos: z.number().int().nonnegative().optional(),
   /** Solo en `EN_USO` de un cambio de tipo (criterio 10c de 003): dónde se usa el producto. */
   usadoEn: usadoEnSchema.optional(),
@@ -163,8 +183,15 @@ export const errorRespuestaSchema = z.object({
     .optional(),
   /** Solo en `LLAMADO_TOMADO` (criterio 43 de 005): quién ya está atendiendo el llamado. */
   atendidoPor: z.object({ id: uuidSchema, nombre: z.string() }).optional(),
-  /** Solo en `LLAMADO_CERRADO` (criterios 44 y 53 de 005): el estado en que quedó el llamado. */
-  estado: z.enum(ESTADOS_LLAMADO).optional(),
+  /**
+   * Solo en `LLAMADO_CERRADO` (criterios 44 y 53 de 005): el estado en que quedó el llamado; y en `PEDIDO_CERRADO`
+   * (criterios 42, 43 y 47 de 008): el estado en que quedó la orden del pedido.
+   */
+  estado: z.union([z.enum(ESTADOS_LLAMADO), z.enum(ESTADOS_ORDEN)]).optional(),
+  /** Solo en `PEDIDO_MINIMO` (criterio 19 de 008): lo que falta para el pedido mínimo, como monto con 2 decimales. */
+  faltante: z.string().optional(),
+  /** Solo en `PEDIDO_CERRADO` (criterio 42 de 008): quién confirmó el pedido, si lo confirmó otra persona. */
+  confirmadoPor: z.object({ id: uuidSchema, nombre: z.string() }).optional(),
 });
 
 export type CodigoError = z.infer<typeof codigoErrorSchema>;

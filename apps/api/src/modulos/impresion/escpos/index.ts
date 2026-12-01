@@ -47,6 +47,12 @@ export type { ComprobanteParaTicket, ContextoDeComprobante } from './plantillas/
 export { documentoDeReporteCaja } from './plantillas/reporte-caja';
 export type { ContextoDeReporteCaja, ReporteParaTicket } from './plantillas/reporte-caja';
 export { documentoDeGaveta } from './plantillas/gaveta';
+export { documentoDePedido } from './plantillas/pedido';
+export type {
+  ContextoDePedido,
+  LineaDePedidoParaTicket,
+  PedidoParaTicket,
+} from './plantillas/pedido';
 export type { ContextoDePrecuenta, PrecuentaParaTicket } from './plantillas/precuenta';
 export { MUESTRA_DE_CARACTERES, documentoDePrueba } from './plantillas/prueba';
 export type { ImpresoraDePrueba } from './plantillas/prueba';

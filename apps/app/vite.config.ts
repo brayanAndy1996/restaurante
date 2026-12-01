@@ -66,6 +66,13 @@ export default defineConfig({
       '@restaurante/dominio/inventario': fileURLToPath(
         new URL('../../packages/dominio/src/inventario/index.ts', import.meta.url),
       ),
+      // Historia 008: las reglas del pedido (sin `decimal.js`) y sus montos (con él) van aparte y antes de la general.
+      '@restaurante/dominio/delivery/montos': fileURLToPath(
+        new URL('../../packages/dominio/src/delivery/montos.ts', import.meta.url),
+      ),
+      '@restaurante/dominio/delivery': fileURLToPath(
+        new URL('../../packages/dominio/src/delivery/index.ts', import.meta.url),
+      ),
       '@restaurante/dominio': fileURLToPath(
         new URL('../../packages/dominio/src/index.ts', import.meta.url),
       ),

@@ -30,7 +30,11 @@ export type {
 } from './suscripcion.service';
 export { SuscripcionModule } from './suscripcion.module';
 export { SucursalesConsultaService } from './sucursales-consulta.service';
-export type { DatosPublicosSucursal, SucursalVisible } from './sucursales-consulta.service';
+export type {
+  ContactoPublicoSucursal,
+  DatosPublicosSucursal,
+  SucursalVisible,
+} from './sucursales-consulta.service';
 export { SucursalesConsultaModule } from './sucursales-consulta.module';
 export { SuscripcionesPlataformaService } from './suscripciones-plataforma.service';
 export { PlanesService } from './planes.service';

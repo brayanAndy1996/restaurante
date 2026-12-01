@@ -1,3 +1,4 @@
+import type { EstadoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { ordenNoAbierta, ordenNoEncontrada } from './errores-pedidos';
 
@@ -5,7 +6,8 @@ import { ordenNoAbierta, ordenNoEncontrada } from './errores-pedidos';
 export interface OrdenBloqueada {
   id: string;
   sucursalId: string;
-  estado: 'ABIERTA' | 'EN_PRECUENTA' | 'ANULADA' | 'UNIDA' | 'CERRADA';
+  /** Historia 008: también `PENDIENTE`, `RECHAZADA` y `VENCIDA` (un pedido web que no es una orden abierta: 409 `ORDEN_NO_ABIERTA`). */
+  estado: EstadoOrden;
   comensales: number;
   /** La orden a la que se unió, si quedó `UNIDA`. */
   unidaA: string | null;

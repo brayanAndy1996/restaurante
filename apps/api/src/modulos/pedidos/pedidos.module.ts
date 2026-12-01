@@ -21,6 +21,7 @@ import { EventosPedidos } from './eventos-pedidos';
 import { LlamadosMostrador } from './llamados-mostrador';
 import { MovimientosService } from './movimientos.service';
 import { OrdenesController } from './ordenes.controller';
+import { OrdenesSinMesaService } from './ordenes-sin-mesa.service';
 import { OrdenesService } from './ordenes.service';
 import { PedidosConsultaService } from './pedidos-consulta.service';
 import { PrecuentasController } from './precuentas.controller';
@@ -38,6 +39,10 @@ import { VistaOrdenService } from './vista-orden';
  * `ImpresionModule` (3b). Exporta solo
  * `PedidosConsultaService` (la sección 4 y los llamados de la 005) y `AperturaDeMesasService` (los llamados);
  * nada del envío de comandas.
+ *
+ * Historia 008 (para llevar y delivery): exporta `OrdenesSinMesaService`, la única puerta del módulo `delivery` a la orden
+ * (las órdenes `PENDIENTE`, `RECHAZADA` y `VENCIDA` y el contador de pedidos, `contador_pedido`, de la migración de la
+ * fase C).
  *
  * Historia 006 (caja): además es dueño de `descuento`, `cortesia` y `contador_llamado` (todavía sin tablas: fase C) y
  * exporta `CuentasDePedidos` (la cuenta para cobrar, el registro del cobro y la venta de mostrador) y el puerto
@@ -73,6 +78,7 @@ import { VistaOrdenService } from './vista-orden';
     DescuentosService,
     CortesiasService,
     LlamadosMostrador,
+    OrdenesSinMesaService,
     RegistroDeCobros,
     { provide: COBROS, useExisting: RegistroDeCobros },
   ],
@@ -80,6 +86,7 @@ import { VistaOrdenService } from './vista-orden';
     PedidosConsultaService,
     AperturaDeMesasService,
     CuentasDePedidos,
+    OrdenesSinMesaService,
     RegistroDeCobros,
     COBROS,
   ],

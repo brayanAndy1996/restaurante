@@ -129,8 +129,17 @@ export class PedidosConsultaService implements OnModuleInit {
     return resultado;
   }
 
-  /** `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA`. */
-  async hayOrdenesAbiertas(sucursalId: string, transaccion?: Transaction): Promise<boolean> {
+  /**
+   * `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA`. Historia 008 (criterio 65): `ahora` es el
+   * instante del reloj de la API con el que, en la fase C, también se cuentan los pedidos web `PENDIENTE` vigentes (los
+   * vencidos no). Hoy `ahora` no cambia nada.
+   */
+  async hayOrdenesAbiertas(
+    sucursalId: string,
+    transaccion?: Transaction,
+    ahora?: Date,
+  ): Promise<boolean> {
+    void ahora;
     const filas = await this.conexion.query<{ hay: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM orden
                        WHERE sucursal_id = $1 AND estado IN ('ABIERTA', 'EN_PRECUENTA')) AS hay`,
