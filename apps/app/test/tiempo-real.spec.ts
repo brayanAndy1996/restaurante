@@ -113,9 +113,10 @@ describe('la conexión de la sesión', () => {
       [...CLAVES_TIEMPO_REAL.turno],
       [...CLAVES_TIEMPO_REAL.facturacion],
       [...CLAVES_TIEMPO_REAL.inventario],
+      [...CLAVES_TIEMPO_REAL.pedidos],
     ]);
     // Si ya hay una lectura en camino, esa sirve: no se cancela para bajar lo mismo dos veces.
-    expect(opcionesDeInvalidacion).toEqual(Array(9).fill({ cancelRefetch: false }));
+    expect(opcionesDeInvalidacion).toEqual(Array(10).fill({ cancelRefetch: false }));
   });
 
   it('inventario.stock vuelve a pedir el stock (comandero, porciones, lista y kardex)', async () => {

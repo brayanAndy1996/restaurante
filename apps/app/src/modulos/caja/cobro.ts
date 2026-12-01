@@ -166,6 +166,17 @@ export const CLIENTE_VACIO: ClienteEscrito = {
   direccion: '',
 };
 
+/**
+ * Datos sugeridos al llegar a cobrar desde un pedido (008, criterio 90): el tipo de comprobante ("Factura"
+ * si el pedido tiene RUC), el RUC ya escrito y, en efectivo, "paga con" como recibido. La persona puede
+ * cambiarlos: son solo un punto de partida, nunca se mandan solos.
+ */
+export interface SugerenciaDeCobro {
+  tipoComprobante?: 'BOLETA' | 'FACTURA';
+  ruc?: string;
+  pagaConEfectivo?: string;
+}
+
 /** Una boleta de más de S/ 700.00 exige documento y nombre del cliente (RF-59, criterio 51). */
 export function boletaExigeCliente(total: string): boolean {
   const t = comoDecimal(total);

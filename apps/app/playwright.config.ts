@@ -3,8 +3,8 @@ import { defineConfig } from '@playwright/test';
 /**
  * Pruebas E2E de la PWA contra la API real y PostgreSQL (criterio 104 de la sección 002, tarea T35).
  * Corren en un viewport de celular (360 × 740, táctil), que es el dispositivo de las personas del
- * restaurante. La E2E de caja (`caja.spec.ts`) y la de facturación electrónica (`facturacion.spec.ts`, 6b) corren
- * además en el proyecto `tablet` (768 × 1024).
+ * restaurante. La E2E de caja (`caja.spec.ts`), la de facturación electrónica (`facturacion.spec.ts`, 6b) y la de
+ * "para llevar y delivery" (`pedidos.spec.ts`, 008, criterio 94) corren además en el proyecto `tablet` (768 × 1024).
  *
  * Requisitos: la base preparada, migrada y con el superadministrador de la semilla
  * (`pnpm db:preparar && pnpm db:migrar && pnpm db:semilla`) y las variables de la API (`DATABASE_URL`,
@@ -46,7 +46,7 @@ export default defineConfig({
     // criterios 118 y 179 de 006). Solo esos archivos: las demás pruebas no se repiten.
     {
       name: 'tablet',
-      testMatch: '**/{caja,facturacion}.spec.ts',
+      testMatch: '**/{caja,facturacion,pedidos}.spec.ts',
       use: { viewport: { width: 768, height: 1024 }, hasTouch: true, deviceScaleFactor: 2 },
     },
   ],

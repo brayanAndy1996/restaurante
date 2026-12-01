@@ -46,6 +46,11 @@ type Panel = 'carta' | 'borrador';
 interface EstadoDeLlegada {
   vista?: Panel;
   unida?: boolean;
+  /**
+   * Viene de un pedido para llevar o delivery (008, criterio 90): "modo pedido", sin mesa. El título
+   * reemplaza al de la mesa y los productos nuevos se marcan "para llevar" por defecto.
+   */
+  pedido?: { titulo: string };
 }
 
 /** `/salon/ordenes/:id/agregar`: el comandero de una cuenta (criterios 91 y 92 de 004). */
@@ -184,7 +189,7 @@ function Comandero({
     const resultado = await enviarBorrador({ clave, ordenId, clientes, productos });
     if (!montado.current) return;
     if (resultado.resultado === 'enviado') {
-      navegar(rutaDeOrden(ordenId), {
+      navegar(llegada.pedido ? `/caja/pedidos/${ordenId}` : rutaDeOrden(ordenId), {
         replace: true,
         state: {
           enviado: { numero: resultado.envio.numero, esAdicion: resultado.envio.esAdicion },
@@ -210,7 +215,7 @@ function Comandero({
     return <Navigate to="/salon" replace />;
   }
 
-  const mesas = orden ? tituloDeMesas(orden.mesas) : 'la cuenta';
+  const mesas = llegada.pedido ? llegada.pedido.titulo : orden ? tituloDeMesas(orden.mesas) : 'la cuenta';
   const hayQueEnviar = borrador.lineas.length > 0 || borrador.porReintentar;
 
   const totalPorEnviar = montoEnSoles(totalDelBorrador(borrador.lineas));
@@ -258,7 +263,11 @@ function Comandero({
   return (
     <Pagina
       titulo={`Agregar a ${mesas}`}
-      atras={{ a: rutaDeOrden(ordenId), etiqueta: orden ? tituloDeMesas(orden.mesas) : 'Cuenta' }}
+      atras={
+        llegada.pedido
+          ? { a: `/caja/pedidos/${ordenId}`, etiqueta: 'Pedido' }
+          : { a: rutaDeOrden(ordenId), etiqueta: orden ? tituloDeMesas(orden.mesas) : 'Cuenta' }
+      }
       ancho="ancho"
       {...(pie ? { pie } : {})}
     >
@@ -343,6 +352,7 @@ function Comandero({
         onGuardar={guardar}
         onCerrar={() => setAbierto(null)}
         stock={stock}
+        paraLlevarPorDefecto={!!llegada.pedido}
         {...(consumidoSinLaLinea ? { consumido: consumidoSinLaLinea } : {})}
       />
     </Pagina>

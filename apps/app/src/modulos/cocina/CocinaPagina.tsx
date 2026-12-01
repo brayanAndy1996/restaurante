@@ -27,7 +27,7 @@ import { useEstadoTiempoReal } from '../../lib/tiempo-real';
 import { disponibilidadVaEnCocina, inventarioVaEnCocina } from '../acceso/navegacion';
 import { useSesionActiva } from '../acceso/sesion';
 import { resumenDeImpresion, useEstadoDeImpresion } from '../impresion/estado';
-import { etiquetaDeOrden, pendientesEnOrden, recientesEnOrden } from './cocina';
+import { etiquetaDeClienteDePedido, etiquetaDeOrden, pendientesEnOrden, recientesEnOrden } from './cocina';
 import './cocina.css';
 import {
   estacionesDelEquipo,
@@ -179,15 +179,19 @@ function CocinaDeSucursal({ empresaId, sucursalId }: { empresaId: string; sucurs
 
   function tarjeta(c: ComandaKds, modo: 'pendiente' | 'reciente') {
     const mesa = etiquetaDeOrden(c.orden);
+    const clienteDePedido = etiquetaDeClienteDePedido(c.orden);
     const deMostrador = c.orden.numeroLlamado != null;
+    const esPedido = c.orden.tipo === 'DELIVERY' || c.orden.tipo === 'PARA_LLEVAR';
+    // El mostrador y los pedidos no tienen mesa ni mozo (008, criterio 64): la tarjeta dice solo el
+    // encabezado («Llamado N» o «Delivery N») y, en un pedido, «Cliente: …» en lugar del mozo.
+    const sinComensales = deMostrador || esPedido;
     return (
       <li key={c.id}>
         <TarjetaKds
           tipo={c.tipo}
           mesa={mesa}
-          mozo={c.orden.mozo?.nombre ?? ''}
-          // El mostrador no tiene mesa ni mozo: la tarjeta dice solo «Llamado N» y la estación.
-          {...(deMostrador ? {} : { comensales: c.orden.comensales })}
+          mozo={clienteDePedido ?? c.orden.mozo?.nombre ?? ''}
+          {...(sinComensales ? {} : { comensales: c.orden.comensales })}
           estacion={c.estacion.nombre}
           creadaEn={c.creadaEn}
           ahora={ahora}

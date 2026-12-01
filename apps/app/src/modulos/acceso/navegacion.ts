@@ -105,6 +105,15 @@ export function inventarioVaEnCocina(sesion: SesionDeNavegacion | null | undefin
 }
 
 /**
+ * La bandeja de pedidos web y por teléfono (008): quien gestiona pedidos (`GESTIONAR_PEDIDOS_WEB`), si la
+ * sucursal tiene el módulo `PEDIDOS_WEB` en su plan. Vive como el segmento "Pedidos" dentro de Caja, no como
+ * un destino propio (decisión del plan: ni el Supervisor ni el Administrador tienen un lugar libre en la barra).
+ */
+export function veLosPedidos(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return sesion ? puede(sesion, 'GESTIONAR_PEDIDOS_WEB', 'PEDIDOS_WEB') : false;
+}
+
+/**
  * A dónde se entra (criterio 87 de 004): "Salón" para quien atiende mesas, "Cocina" para quien solo usa
  * la pantalla de cocina y "Caja" para quien solo opera la caja. `null` si no tiene ninguna (por ejemplo, el plan
  * no incluye el módulo): entonces se queda en Inicio.
