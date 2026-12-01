@@ -173,14 +173,14 @@ Sin tareas programadas: toda lectura aplica `estadoVigentePedido` con el reloj d
 | Operación | Orden |
 | --- | --- |
 | Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
-| Confirmar | orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos de las líneas **y el producto de envío** `FOR KEY SHARE`, en una sola pasada ascendente con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → `prepararCargo` (vuelve a pedir el producto de envío, que ya es suyo) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Confirmar | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos de las líneas **y el producto de envío** `FOR KEY SHARE`, en una sola pasada ascendente con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → `prepararCargo` (vuelve a pedir el producto de envío, que ya es suyo) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Rechazar | orden (`FOR UPDATE`) → `pedido_web` (`FOR UPDATE`) |
-| Pedido por teléfono | consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Pedido por teléfono | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Costo de envío después | orden (`FOR UPDATE`) → producto de envío (`FOR KEY SHARE`) → `envio` e ítem |
 | Olvidar cliente | `cliente` (`FOR UPDATE`) → cuenta de sus entregas (sin bloquearlas) → `cliente` (`DELETE`, que toma sus direcciones y las entregas que lo apuntan). Las entregas no se piden antes del cliente: una confirmación en curso ya tiene su entrega y espera al cliente |
 | Cierre Z (006) | sin cambios: turnos (`FOR UPDATE`, por id) → lectura de órdenes sin bloquear |
 
-Regla: nadie toma una orden después de `stock_sucursal` (007), ni un consultivo de pedido después de una orden, ni `cliente` antes de una orden. La creación pública no toma ningún candado de filas de producto ni de stock, así que no participa en los ciclos de 007. Confirmar toma la orden antes que todo, como el envío de 004.
+Regla: nadie toma una orden después de `stock_sucursal` (007), ni un consultivo de pedido después de una orden, ni `cliente` antes de una orden. La creación pública no toma ningún candado de filas de producto ni de stock, así que no participa en los ciclos de 007. Confirmar y el pedido por teléfono toman el turno antes que la orden, como ya hace la venta de mostrador de 006 (turno antes de todo): así el cierre Z (que toma el turno `FOR UPDATE`) se serializa con cualquier confirmación o registro por teléfono en vuelo, en vez de decidir con una lectura sin bloquear que puede quedar vieja (ronda 2).
 
 ## Decisiones
 
@@ -233,6 +233,17 @@ El ataque encontró 3 fallas reproducibles y 2 imprecisiones de `spec.md` (ya an
 Además, el pedido por teléfono pasa a exigir `MODALIDAD_NO_DISPONIBLE` (criterio 54, ya aclarado): no es una decisión nueva, es la lectura correcta de la lista de exenciones que ya tenía `spec.md`, que la implementación de la ronda 1 no cumplía.
 
 Cada falla, antes de corregirse, se convierte en una prueba protegida nueva (test-writer, en `apps/api/test/delivery-critica/`).
+
+## Decisiones tras la ronda 2 de ataque adversarial (2026-12-01)
+
+La ronda 2 revisó primero los 4 arreglos de la ronda 1 (sin hallazgos nuevos en 3 de ellos) y encontró 2 fallas más.
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| `distritoNormalizado` de `packages/contratos/src/delivery.ts` deja de tener su propia limpieza parcial (solo U+0300–U+036F) y usa el mismo `normalizarDistrito` de `packages/dominio` que ya usa la API para la clave que guarda, **más** un rechazo explícito (422 `DATOS_INVALIDOS`, `campos.costoEnvio.distritos.<i>.nombre`) si un nombre normaliza a una cadena vacía (un nombre hecho solo de marcas combinantes). | Mantener dos normalizaciones "parecidas" y solo ampliar la lista de marcas del esquema | Es la misma clase de falla que la ronda 12 de 007 (dos normalizaciones que divergen con el tiempo): la única forma de que el esquema SIEMPRE coincida con lo que la base acepta o rechaza es que sea literalmente la misma función, no una reimplementación paralela. Rechazar el vacío en el esquema evita un `CHECK` de la base que nunca debería alcanzarse desde una entrada válida. |
+| Confirmar un pedido web y registrar uno por teléfono toman el turno abierto de la sucursal (`FOR SHARE`) **al principio de su transacción, antes que la orden**, igual que ya hace la venta de mostrador de 006. Así el cierre Z (que toma el turno `FOR UPDATE`) nunca decide con una lectura de órdenes que puede quedar vieja: o el Z ya tiene el turno y la confirmación espera (y al reanudar ve que ya no hay turno abierto, así que falla de forma limpia en vez de completarse huérfana), o la confirmación ya tiene el turno `FOR SHARE` y el Z espera a que termine antes de poder cerrarlo. | Que la confirmación vuelva a comprobar el turno justo antes de terminar (ventana más chica pero no nula); que el Z bloquee todas las órdenes `PENDIENTE` de la sucursal antes de decidir (candados sobre filas que hoy no se tocan) | Tomar el turno `FOR SHARE` desde el principio es la misma disciplina que ya usa 006 para la venta de mostrador (ninguna venta nueva se cuela mientras se cierra el turno), y no agrega un candado nuevo de otro tipo: solo adelanta uno que la operación ya iba a necesitar para existir (un pedido confirmado sin turno abierto no tiene dónde cobrarse). No cierra un ciclo nuevo porque el Z nunca toma la orden ni el stock, y confirmar ya tomaba el turno implícitamente al depender de que exista uno. |
+
+No hubo más hallazgos en el resto de la ronda (pedidos falsos, límites antifraude, montos manipulados, aislamiento, datos extremos en el ticket/WhatsApp, rutas sin clasificar): el revisor puede confirmarlo con el reporte completo del adversarial.
 
 ## Orden de implementación
 
