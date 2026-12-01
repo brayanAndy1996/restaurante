@@ -17,10 +17,19 @@ export function recortarClave(clave: string, limite: number): string {
   return Array.from(clave).slice(0, limite).join('');
 }
 
-/** Dirección y distrito normalizados: con ella se reconoce una dirección que la ficha ya tenía (criterio 71). */
+/**
+ * Dirección y distrito normalizados: con ella se reconoce una dirección que la ficha ya tenía (criterio 71).
+ *
+ * Se arma con `JSON.stringify` de un arreglo `[dirección, distrito]` y no uniendo ambos textos con un separador literal
+ * (historia 008, ronda 3 de ataque, falla F1): ni la dirección ni el distrito prohíben el `|`, así que con un separador
+ * dos pares distintos ("a|b" + "c" y "a" + "b|c") daban la misma clave y la ficha sobrescribía la dirección anterior.
+ * `JSON.stringify` escapa cualquier carácter que contengan los elementos, sin inventar una regla propia ni restringir
+ * lo que puede escribir el cliente. (`normalizarDistrito` es la única normalización de texto libre del dominio y sirve
+ * para ambos valores.)
+ */
 export function claveDeDireccion(direccion: string, distrito: string | null): string {
   return recortarClave(
-    `${normalizarDistrito(direccion)}|${normalizarDistrito(distrito ?? '')}`,
+    JSON.stringify([normalizarDistrito(direccion), normalizarDistrito(distrito ?? '')]),
     LIMITE_CLAVE_DIRECCION,
   );
 }
