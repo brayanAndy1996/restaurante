@@ -293,6 +293,17 @@ Quedaron 3 observaciones sin criterio que las exija, que se aceptan como están,
 | La creación de un pedido web toma `ahora` antes de esperar sus candados, así que una espera larga (milisegundos en la práctica) puede dejar `vence_en` un poco antes de `creado_en + 30 min`, o dar un 409 `PEDIDO_PENDIENTE` por un pedido que venció durante la espera. | **Aceptado.** El reloj más viejo nunca afloja ningún tope, solo los hace (insensiblemente) más estrictos; no hay forma de que esto deje pasar algo que debía rechazarse. |
 | El total y el "paga con" del pedido web no incluyen ICBPER (criterio 10), así que un cliente que pide un producto con `aplicaIcbper` ve un monto menor al que la cuenta cobrará al confirmar. | **Aceptado, ya decidido por el criterio 10.** No es un vacío nuevo: el criterio ya excluye el ICBPER del total que ve el cliente a propósito; el cajero ve la diferencia al confirmar (criterio 37, "un precio cambiado") y puede avisar antes de cobrar, igual que con cualquier otro cambio de precio entre crear y confirmar. |
 
+## Hallazgos de la revisión (T30, 2026-12-01)
+
+`revisor` encontró, además de la documentación desactualizada (ya corregida directamente), dos puntos de código que requieren una decisión antes de T32:
+
+- **`ESTADOS_CON_CUENTA` duplicado con contenido distinto.** `ordenes-sin-mesa.service.ts` (dueño de la orden) lo define con `ANULADA` incluida ("los estados de una orden que ya es una cuenta: su total sale de `calcularCuenta`"); `pedidos-web.service.ts` tiene su propia copia sin `ANULADA`. Efecto: el estado público de un pedido `ANULADO` muestra el total que el cliente vio al pedir, no el de la cuenta después de anular, al revés de lo que pide el criterio 32 ("el de la cuenta después"). **Decisión:** `pedidos-web.service.ts` deja de tener su propia copia y usa la de `ordenes-sin-mesa.service.ts` (exportada desde `pedidos/index.ts`), que es la correcta y la que ya usa el dueño de la orden.
+- **`GET /publico/.../pedidos/:id`, `whatsapp.url` vacío si la sucursal perdió su WhatsApp después de crear el pedido.** El contrato promete un enlace. **Decisión:** si el esquema lo permite, pasa a `null` en ese caso (revisar si hace falta ajustar `estadoPedidoPublicoSchema`); si el esquema no admite `null` ahí, se deja como está y se anota la razón.
+
+Además, `revisor` encontró código muerto (`PedidosConsultaService.ordenesAbiertas`/`OrdenAbiertaResumen`, sin consumidores desde que `TurnosService.cerrar` usa `contarOrdenesAbiertas`), un tipo flojo (`EventosDelivery.cambio` recibe `estado: string` en vez de `EstadoOrden`) y comentarios de "fase C/T6/T9/T12/T16" que ya pasaron. Se corrigen junto con lo anterior. Las demás duplicaciones menores que señaló (el patrón de los consultivos repetido en varios sitios, `MAXIMO_DIRECCIONES_CLIENTE` en dos paquetes, `tope-de-creaciones.ts` casi idéntico al de `llamados`) se dejan como están: son legibles, no tienen efecto en el comportamiento y refactorizarlas ahora no compensa el riesgo de tocar código ya probado por 5 rondas de ataque.
+
+Falta todavía: una prueba protegida para el criterio 59/60 (anular el ítem del cargo de envío, sin ticket de anulación, y poder agregar el costo otra vez) — el comportamiento se revisó por código y parece correcto, pero no tiene una prueba que lo confirme.
+
 ## Orden de implementación
 
 Primero **8a** completa (fases A, B, C y D, y su commit de cierre); después **8b** (fases A, C y D). El detalle está en `tasks.md`.
