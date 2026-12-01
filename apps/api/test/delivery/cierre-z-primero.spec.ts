@@ -84,10 +84,18 @@ async function esperarHasta(condicion: () => Promise<boolean>, que: string): Pro
   throw new Error(`No se logró a tiempo: ${que}`);
 }
 
+/**
+ * Cuántos procesos esperan un candado que tiene la conexión `retenedor` (la del Z de esta prueba), y solo esos: filtrar
+ * por el proceso que bloquea (y no por cualquier espera de la base) evita contar las esperas de otros archivos que
+ * corren en paralelo.
+ */
 async function esperandoCandado(): Promise<number> {
+  const { rows: pid } = await retenedor.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
   const { rows } = await admin.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM pg_stat_activity
-      WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
+      WHERE datname = current_database() AND pid <> pg_backend_pid()
+        AND wait_event_type = 'Lock' AND $1::int = ANY (pg_blocking_pids(pid))`,
+    [pid[0]!.pid],
   );
   return rows[0]!.n;
 }

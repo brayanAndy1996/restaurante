@@ -297,8 +297,12 @@ export class PedidosWebService {
     const porConexion = await this.limitePorConexion(sucursalId, huellaIp, ahora);
     if (!porConexion.permitido) throw demasiadosPedidos(porConexion.reintentarEnSegundos);
 
-    // El contador del día: desde aquí las creaciones de la sucursal se turnan. Después, el tope de pendientes
-    // vigentes de la sucursal (criterio 28).
+    // Cerrojo consultivo 4 · el tope de la sucursal (criterio 28, ronda 4). Turna TODAS las creaciones de la sucursal,
+    // antes de contar los pendientes vigentes: el contador del día es de un solo día operativo, así que dos creaciones
+    // a los dos lados de la hora de corte tomarían filas distintas y no se verían entre sí.
+    await this.cerrojo(`pedido-tope:${sucursalId}`);
+
+    // El contador del día (solo para el número visible) y, después, el tope de pendientes vigentes de la sucursal.
     const venceEn = venceEnPedido(ahora);
     const { numero } = await this.ordenes.crearPendiente({
       id,
