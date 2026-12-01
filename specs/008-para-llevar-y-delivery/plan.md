@@ -304,6 +304,25 @@ Además, `revisor` encontró código muerto (`PedidosConsultaService.ordenesAbie
 
 Falta todavía: una prueba protegida para el criterio 59/60 (anular el ítem del cargo de envío, sin ticket de anulación, y poder agregar el costo otra vez) — el comportamiento se revisó por código y parece correcto, pero no tiene una prueba que lo confirme.
 
+## C5 (PWA): verificación y desviaciones (T22 a T27, 2026-12-01)
+
+`frontend` entregó T22 a T26 sin commit (lo dejó para el cierre); el orquestador verificó todo de forma independiente antes de confirmar el commit `607b6be` (sin tocar `apps/api/` ni `packages/dominio/src/`, confirmado por `git status`):
+
+- Lint y tipos de `apps/app` y `packages/ui`: limpios. `apps/app` 1676/1676 pruebas, `packages/ui` 113/113. Build + presupuesto: **163,1 kB gzip** (límite 170 kB, margen 6,9 kB).
+- E2E nuevo (`pedidos.spec.ts`, criterio 94): 18/18 (9 en `celular`, 9 en `tablet`).
+- E2E existente completo en `celular` (001 a 007, para detectar regresiones en los archivos compartidos que C5 tocó — `ComanderoPagina`, `HojaDeProducto`, `CocinaPagina`, `MiTurno`, `PorCobrar`, `cobro.ts`, `tiempo-real.ts`): 69 pruebas en verde. La única falla (`facturacion.spec.ts`, "el worker carga el padrón de ejemplo") es una precondición de entorno ya documentada en `.env` (`WORKER`/`PADRON_RUC_URL` deshabilitados en este contenedor), ajena a 008 y ya presente antes de C5; no se investiga más aquí.
+- Revisión de código dirigida: ningún cálculo de montos a mano en las pantallas nuevas (siempre `@restaurante/dominio`/`@restaurante/dominio/delivery`); el pedido por teléfono reintenta con el mismo `id` guardado en `localStorage`, igual que el borrador de 004 y la venta de mostrador de 006.
+- T30/T31 (revisor/tester) ya habían cerrado la ruta crítica (API) antes de C5; como C5 es la parte no crítica de 8a (solo UI sobre una API ya atacada), `tasks.md` no le asigna su propio revisor — T27 queda cubierto por esta verificación directa del orquestador.
+
+Desviaciones que `frontend` reportó y el orquestador acepta tal cual (no son decisiones de negocio nuevas, son detalles de implementación razonables):
+
+1. "Contacto y horario" (WhatsApp, horario) vive en la misma pantalla de Ajustes › Delivery en vez de una pantalla aparte, por `PATCH /sucursales/:id` (ya aceptaba esos campos de 004/005).
+2. "Crear producto «Delivery»" enlaza al formulario de producto en blanco, sin precargar tipo/nombre (no se tocó `ProductoFormularioPagina.tsx` de 003).
+3. Ajustes › Mensajes al cliente no tiene E2E propio (sí lint/tipos); el resto de pantallas nuevas sí.
+4. El pedido por teléfono solo persiste el `id` y las líneas entre recargas, no el resto del formulario — el criterio 91 solo pide esto para los productos.
+
+Quedó corriendo en segundo plano, desde la depuración de `frontend`, `node apps/app/e2e/soporte/api-con-simulador.cjs` (puerto 3000, responde `/health`); el orquestador lo reutilizó para esta misma verificación y lo deja vivo (es inofensivo y la próxima sesión de E2E lo reutiliza igual).
+
 ## Orden de implementación
 
 Primero **8a** completa (fases A, B, C y D, y su commit de cierre); después **8b** (fases A, C y D). El detalle está en `tasks.md`.

@@ -77,12 +77,12 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C5 · PWA (HU-22, HU-23, HU-24)
 
-- [ ] T22 · frontend · Aviso global con sonido repetido y "Silenciar 5 minutos"; segmento "Pedidos" en Caja; bandeja con sus tres segmentos y el refresco. (criterios 86 a 88)
-- [ ] T23 · frontend · Detalle por confirmar (líneas, revisión, costo "a coordinar", tiempo, confirmar, rechazar con atajos, WhatsApp) y en curso (cuenta, agregar con el comandero en modo pedido, cobrar con datos sugeridos, ticket, costo de envío, mensajes). (criterios 89, 90)
-- [ ] T24 · frontend · Pedido por teléfono con la búsqueda del cliente, el comandero en modo pedido y el reintento con el mismo `id`. (criterio 91)
-- [ ] T25 · frontend · Ajustes › Delivery y Mensajes al cliente; KDS con "Delivery 1 · Rosa Quispe". (criterios 64, 92)
-- [ ] T26 · frontend · E2E del criterio 94 con Playwright; compatibilidad y presupuesto. (criterios 93, 94)
-- [ ] T27 · tester · Suite completa, lint, tipos, presupuesto de la PWA y E2E.
+- [x] T22 · frontend · Aviso global con sonido repetido y "Silenciar 5 minutos"; segmento "Pedidos" en Caja; bandeja con sus tres segmentos y el refresco. (criterios 86 a 88)
+- [x] T23 · frontend · Detalle por confirmar (líneas, revisión, costo "a coordinar", tiempo, confirmar, rechazar con atajos, WhatsApp) y en curso (cuenta, agregar con el comandero en modo pedido, cobrar con datos sugeridos, ticket, costo de envío, mensajes). (criterios 89, 90)
+- [x] T24 · frontend · Pedido por teléfono con la búsqueda del cliente, el comandero en modo pedido y el reintento con el mismo `id`. (criterio 91)
+- [x] T25 · frontend · Ajustes › Delivery y Mensajes al cliente; KDS con "Delivery 1 · Rosa Quispe". (criterios 64, 92)
+- [x] T26 · frontend · E2E del criterio 94 con Playwright; compatibilidad y presupuesto. (criterios 93, 94)
+- [x] T27 · tester · Suite completa, lint, tipos, presupuesto de la PWA y E2E. (Verificado directamente por el orquestador: ver `plan.md`, "C5 (PWA): verificación y desviaciones".)
 
 ### Fase D · Ataque, revisión y cierre
 
