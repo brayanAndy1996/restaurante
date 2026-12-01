@@ -46,7 +46,7 @@ import { VistaOrdenService } from './vista-orden';
 /**
  * Lo que la caja necesita de las órdenes (historia 006, "Interfaces de la API"). Pedidos es dueño de las órdenes, los
  * ítems, los descuentos, las cortesías y el número de llamado; el módulo de caja las cobra por este servicio y nunca
- * consulta esas tablas. Todo corre en la transacción de la empresa del contexto activo. FIRMAS de la fase A.
+ * consulta esas tablas. Todo corre en la transacción de la empresa del contexto activo.
  */
 
 /** Una línea de la cuenta tal como la guarda pedidos: un ítem con su cantidad vigente. */

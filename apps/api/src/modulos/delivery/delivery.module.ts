@@ -25,14 +25,14 @@ import { PedidosTelefonicosService } from './telefonicos.service';
 
 /**
  * Para llevar y delivery (historia 008): dueño de `delivery_sucursal`, `tarifa_envio`, `plantilla_mensaje`, `cliente`,
- * `cliente_direccion`, `entrega` y `pedido_web` (migración de la fase C, T6). Usa `OrdenesSinMesaService`,
+ * `cliente_direccion`, `entrega` y `pedido_web` (migración T6). Usa `OrdenesSinMesaService`,
  * `CuentasDePedidos` y `PedidosConsultaService` (pedidos), `CartaVentaService` y `CartaConsultaService` (carta),
  * `ContextoPublico` y `CartaWebConsultaService` (carta web), `SucursalesConsultaService` (plataforma, global), la cola de
  * impresión, la auditoría y la seguridad; nunca consulta tablas ajenas. Nadie importa `DeliveryModule`, y `PedidosModule`
  * no depende de él: no hay ciclos.
  *
- * Fase A: las firmas, con todas las rutas registradas y sin guardas (`@Permiso`, `@RequiereModulo`); las tres rutas
- * públicas ya son `@Publica` y, desde el grupo C2, tienen su lógica (el pedido web del cliente).
+ * Las rutas públicas (el pedido web del cliente) son `@Publica`; las de la bandeja, la configuración y los pedidos
+ * telefónicos llevan sus guardas (`@Permiso`, `@RequiereModulo`).
  */
 @Module({
   imports: [

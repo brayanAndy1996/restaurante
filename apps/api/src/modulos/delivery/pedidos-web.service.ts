@@ -46,7 +46,7 @@ import {
   cartaNoDisponible,
   direccionNormalizada,
 } from '../carta-web';
-import { OrdenesSinMesaService } from '../pedidos';
+import { ESTADOS_CON_CUENTA, OrdenesSinMesaService } from '../pedidos';
 import { SucursalesConsultaService, SuscripcionService } from '../plataforma';
 import { DeliveryConfiguracionService } from './configuracion.service';
 import { Entregas } from './entregas';
@@ -102,9 +102,6 @@ const ESTADO_PARA_EL_CLIENTE: Record<EstadoOrden, EstadoPedidoPublico> = {
   UNIDA: 'CONFIRMADO',
   ANULADA: 'ANULADO',
 };
-
-/** Las órdenes que ya son una cuenta: su total sale de la cuenta y no del pedido (criterio 32). */
-const ESTADOS_CON_CUENTA: readonly EstadoOrden[] = ['ABIERTA', 'EN_PRECUENTA', 'CERRADA'];
 
 /**
  * El pedido web visto por el cliente (historia 008, criterios 15 a 32; ruta crítica P2): las condiciones, crear el pedido
@@ -480,6 +477,7 @@ export class PedidosWebService {
         venceEn: venceEn.toISOString(),
         total,
         tiempoEstimadoMinutos: await this.entregas.tiempoEstimado(ordenId),
+        // El contrato (`whatsapp.url: string`) no admite `null`: si la sucursal perdió su WhatsApp, `url` va vacío.
         whatsapp: {
           url:
             lugar.whatsapp === null

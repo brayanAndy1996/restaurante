@@ -6,31 +6,16 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { OrdenesVigentes } from '../impresion';
 import { UsoDeMesas } from '../salon';
 
-/** Una orden abierta de una sucursal, para otros módulos. */
-export interface OrdenAbiertaResumen {
-  id: string;
-  estado: Extract<EstadoOrden, 'ABIERTA' | 'EN_PRECUENTA'>;
-  mozoId: string | null;
-  /** Las mesas vigentes de la orden. */
-  mesaIds: string[];
-  abiertaEn: Date;
-}
+/** Los estados de una orden abierta: la que tiene cuenta viva en una mesa. */
+type EstadoDeOrdenAbierta = Extract<EstadoOrden, 'ABIERTA' | 'EN_PRECUENTA'>;
 
 /** La orden abierta vigente de una mesa, con su mozo responsable (historia 005, criterios 35, 36 y 48). */
 export interface OrdenVigenteDeMesa {
   mesaId: string;
   /** La orden en la que está la mesa: la principal si la mesa se unió a otra. */
   ordenId: string;
-  estado: OrdenAbiertaResumen['estado'];
+  estado: EstadoDeOrdenAbierta;
   mozoId: string | null;
-}
-
-interface FilaOrdenAbierta {
-  id: string;
-  estado: OrdenAbiertaResumen['estado'];
-  mozo_id: string | null;
-  abierta_en: Date;
-  mesa_ids: string[];
 }
 
 /**
@@ -109,7 +94,7 @@ export class PedidosConsultaService implements OnModuleInit {
     const filas = await this.conexion.query<{
       mesa_id: string;
       orden_id: string;
-      estado: OrdenAbiertaResumen['estado'];
+      estado: EstadoDeOrdenAbierta;
       mozo_id: string | null;
     }>(
       `SELECT om.mesa_id, o.id AS orden_id, o.estado, o.mozo_id
@@ -176,32 +161,6 @@ export class PedidosConsultaService implements OnModuleInit {
       },
     );
     return filas[0]?.n ?? 0;
-  }
-
-  /** Las órdenes abiertas de la sucursal, de la más antigua a la más nueva. */
-  async ordenesAbiertas(
-    sucursalId: string,
-    transaccion?: Transaction,
-  ): Promise<OrdenAbiertaResumen[]> {
-    const filas = await this.conexion.query<FilaOrdenAbierta>(
-      `SELECT o.id, o.estado, o.mozo_id, o.abierta_en,
-              coalesce(array_agg(om.mesa_id ORDER BY om.desde, om.id)
-                         FILTER (WHERE om.mesa_id IS NOT NULL), '{}') AS mesa_ids
-         FROM orden o
-         LEFT JOIN orden_mesa om
-                ON om.orden_id = o.id AND om.empresa_id = o.empresa_id AND om.hasta IS NULL
-        WHERE o.sucursal_id = $1 AND o.estado IN ('ABIERTA', 'EN_PRECUENTA')
-        GROUP BY o.empresa_id, o.id
-        ORDER BY o.abierta_en, o.id`,
-      { bind: [sucursalId], type: QueryTypes.SELECT, transaction: transaccion },
-    );
-    return filas.map((f) => ({
-      id: f.id,
-      estado: f.estado,
-      mozoId: f.mozo_id,
-      mesaIds: f.mesa_ids,
-      abiertaEn: f.abierta_en,
-    }));
   }
 
   /** De las mesas pedidas, las que están en una orden abierta (relación vigente en `orden_mesa`). */

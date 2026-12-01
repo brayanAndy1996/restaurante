@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { TipoOrden } from '@restaurante/dominio';
+import type { EstadoOrden, TipoOrden } from '@restaurante/dominio';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { PUBLICADOR_EVENTOS, type PublicadorEventos } from '../../nucleo/eventos';
 
@@ -23,7 +23,7 @@ export class EventosDelivery {
   }
 
   /** Un pedido cambió de estado: la bandeja se refresca, sin sonido. */
-  cambio(sucursalId: string, datos: { ordenId: string; estado: string }): void {
+  cambio(sucursalId: string, datos: { ordenId: string; estado: EstadoOrden }): void {
     this.publicar(sucursalId, 'pedido.cambio', { ...datos });
   }
 

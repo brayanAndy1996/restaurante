@@ -42,10 +42,9 @@ import { VistaOrdenService } from './vista-orden';
  * nada del envío de comandas.
  *
  * Historia 008 (para llevar y delivery): exporta `OrdenesSinMesaService`, la única puerta del módulo `delivery` a la orden
- * (las órdenes `PENDIENTE`, `RECHAZADA` y `VENCIDA` y el contador de pedidos, `contador_pedido`, de la migración de la
- * fase C).
+ * (las órdenes `PENDIENTE`, `RECHAZADA` y `VENCIDA` y el contador de pedidos, `contador_pedido`).
  *
- * Historia 006 (caja): además es dueño de `descuento`, `cortesia` y `contador_llamado` (todavía sin tablas: fase C) y
+ * Historia 006 (caja): además es dueño de `descuento`, `cortesia` y `contador_llamado` y
  * exporta `CuentasDePedidos` (la cuenta para cobrar, el registro del cobro y la venta de mostrador) y el puerto
  * `COBROS` (`RegistroDeCobros`), donde el módulo de caja se registra al arrancar. No depende de caja.
  */

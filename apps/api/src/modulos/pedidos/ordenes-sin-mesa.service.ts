@@ -161,10 +161,10 @@ export interface OrdenParaEstadoPublico {
 /**
  * Las órdenes sin mesa (historia 008, `plan.md` "`OrdenesSinMesaService`"): `pedidos` es dueño de `orden` y de
  * `contador_pedido`, y este servicio es la única puerta de `delivery` a ellas. Todo corre dentro de la transacción de
- * quien llama. Grupo C2 (T9): `crearPendiente`, `bloquear`, `guardarVencida` y lo que el pedido web público lee de la
- * orden (`pendientesDe`, `contarPendientesVigentes`, `paraEstadoPublico` y `totalesDeCuentas`). Grupo C3 (T12):
- * `confirmarYEnviar`, `rechazar`, `agregarCargo`, `cargoVigente`, `resumenes` y `leer` (el detalle). Grupo C4 (T16):
- * `abrirYEnviar` (el pedido por teléfono) y `envioDe` (su réplica).
+ * quien llama. Sus operaciones: `crearPendiente`, `bloquear`, `guardarVencida` y lo que el pedido web público lee de la
+ * orden (`pendientesDe`, `contarPendientesVigentes`, `paraEstadoPublico` y `totalesDeCuentas`); `confirmarYEnviar`,
+ * `rechazar`, `agregarCargo`, `cargoVigente`, `resumenes` y `leer` (el detalle) para la bandeja; y `abrirYEnviar` (el
+ * pedido por teléfono) con `envioDe` (su réplica).
  */
 @Injectable()
 export class OrdenesSinMesaService {
@@ -814,8 +814,11 @@ export class OrdenesSinMesaService {
   }
 }
 
-/** Los estados de una orden que ya es una cuenta (tiene ítems): su total sale de `calcularCuenta`. */
-const ESTADOS_CON_CUENTA: readonly EstadoOrden[] = [
+/**
+ * Los estados de una orden que ya es una cuenta (tiene ítems): su total sale de `calcularCuenta`. La orden es la dueña de
+ * esta lista; `delivery` la usa para decidir de dónde sale el total público de un pedido.
+ */
+export const ESTADOS_CON_CUENTA: readonly EstadoOrden[] = [
   'ABIERTA',
   'EN_PRECUENTA',
   'CERRADA',

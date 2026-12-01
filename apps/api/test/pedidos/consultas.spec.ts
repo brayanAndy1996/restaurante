@@ -43,12 +43,11 @@ const enContexto = <T>(empresaId: string, fn: () => Promise<T>) =>
   ctx.app.get(ContextoEmpresa).ejecutar(empresaId, fn, { actor: { sistema: 'prueba' } });
 
 describe('PedidosConsultaService', () => {
-  it('hayOrdenesAbiertas y ordenesAbiertas ven las órdenes abiertas o en pre-cuenta de la sucursal, de la más antigua a la más nueva', async () => {
+  it('hayOrdenesAbiertas ve las órdenes abiertas o en pre-cuenta de la sucursal', async () => {
     const consulta = ctx.app.get(PedidosConsultaService);
     const pool = new PoolDeMesas(ctx, e.A.tokenAdmin, e.A.S3!);
     const admin3 = (await sesiones(ctx, e.A.base.admin, e.A.S3!)).contrasena;
     expect(await enContexto(e.A.empresaId, () => consulta.hayOrdenesAbiertas(e.A.S3!))).toBe(false);
-    expect(await enContexto(e.A.empresaId, () => consulta.ordenesAbiertas(e.A.S3!))).toEqual([]);
 
     const [m1, m2, m3] = [await pool.siguiente(), await pool.siguiente(), await pool.siguiente()];
     const o1 = await abrirOrden(ctx, admin3, { mesaId: m1.id, mozoId: e.A.base.admin.id });
@@ -61,12 +60,6 @@ describe('PedidosConsultaService', () => {
     await anularPorSql(api, e.A.empresaId, o3.body.id as string);
 
     expect(await enContexto(e.A.empresaId, () => consulta.hayOrdenesAbiertas(e.A.S3!))).toBe(true);
-    const abiertas = await enContexto(e.A.empresaId, () => consulta.ordenesAbiertas(e.A.S3!));
-    expect(abiertas.map((o) => [o.id, o.estado, o.mozoId, o.mesaIds])).toEqual([
-      [o1.body.id, 'ABIERTA', e.A.base.admin.id, [m1.id]],
-      [o2.body.id, 'EN_PRECUENTA', e.A.base.admin.id, [m2.id]],
-    ]);
-    expect(abiertas[0]!.abiertaEn).toBeInstanceOf(Date);
     // Solo las de la sucursal pedida, y nada de otra empresa.
     expect(await enContexto(e.A.empresaId, () => consulta.hayOrdenesAbiertas(randomUUID()))).toBe(
       false,

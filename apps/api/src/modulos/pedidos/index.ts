@@ -1,7 +1,7 @@
 export { PedidosModule } from './pedidos.module';
 export { PedidosConsultaService } from './pedidos-consulta.service';
-export type { OrdenAbiertaResumen, OrdenVigenteDeMesa } from './pedidos-consulta.service';
-export { OrdenesSinMesaService } from './ordenes-sin-mesa.service';
+export type { OrdenVigenteDeMesa } from './pedidos-consulta.service';
+export { ESTADOS_CON_CUENTA, OrdenesSinMesaService } from './ordenes-sin-mesa.service';
 export type {
   AbrirYEnviarEntrada,
   CargoDeEnvioVigente,
