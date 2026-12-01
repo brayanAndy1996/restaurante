@@ -216,6 +216,7 @@ Ninguna escribe datos. Se comprueba el ciclo subir, revertir y volver a subir en
 - **`hayOrdenesAbiertas` con el reloj de la API:** hoy no recibe `ahora`; si alguna prueba protegida de 006 lo llama con dos argumentos, el tercero opcional no la rompe.
 - **Presupuesto de `apps/web`:** 0.3 kB de margen en la carta. La isla del pedido debe cargarse después de la primera vista; si Next mete algo en el paquete inicial, el revisor lo detecta con `presupuesto`.
 - **El comandero en "modo pedido"** reusa un componente grande de 004; hay que evitar que el borrador de una orden sin mesa se mezcle con los de mesa (clave por `id` del pedido).
+- **Para C2 (T10), cuando las tres rutas públicas pasen a `@Publica`:** dos listas más de rutas públicas quedarán en rojo y necesitan el mismo ajuste que ya recibieron `fabrica-sesiones.ts` y `permisos-llamados.spec.ts` (fase B) — **autorizado de antemano, lo hace quien implemente T10**: `apps/api/test/impresion-critica/puente-aislamiento.spec.ts` (protegida de 004/3b, constante `RUTAS_PUBLICAS` ~línea 242: agregar las tres rutas con la nota `// Ajustado por 008-para-llevar-y-delivery: rutas públicas del pedido web.`) y `apps/api/test/rutas-acceso.spec.ts` (no protegida, su propia `RUTAS_PUBLICAS`, mismo ajuste). `apps/api/test/acceso/sesion-rutas.spec.ts` (protegida de 002) compara contra las rutas realmente `@Publica` y se pone en verde sola en cuanto T10 las marque; no necesita tocarse.
 
 ## Orden de implementación
 
