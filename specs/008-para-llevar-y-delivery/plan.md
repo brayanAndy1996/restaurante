@@ -172,10 +172,10 @@ Sin tareas programadas: toda lectura aplica `estadoVigentePedido` con el reloj d
 
 | Operación | Orden |
 | --- | --- |
-| Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → **consultivo `pedido-tope:<sucursalId>` (ronda 4)** → cuenta de pendientes vigentes → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
+| Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → **consultivo `pedido-tope:<sucursalId>` (ronda 4)** → `contador_pedido` (upsert) → inserción de la orden, `pedido_web` y `entrega` → cuenta de pendientes vigentes (sin contar la propia; precisión de la ronda 5, el orden real difiere del que describía esta fila antes). No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
 | Confirmar | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos de las líneas **y el producto de envío** `FOR KEY SHARE`, en una sola pasada ascendente con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → `prepararCargo` (vuelve a pedir el producto de envío, que ya es suyo) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Rechazar | orden (`FOR UPDATE`) → `pedido_web` (`FOR UPDATE`) |
-| Pedido por teléfono | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Pedido por teléfono | consultivo `pedido-id` (réplica) → **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` (precisión de la ronda 5: `pedido-id` se revisa antes del turno, no después) |
 | Costo de envío después | orden (`FOR UPDATE`) → producto de envío (`FOR KEY SHARE`) → `envio` e ítem |
 | Olvidar cliente | `cliente` (`FOR UPDATE`) → cuenta de sus entregas (sin bloquearlas) → `cliente` (`DELETE`, que toma sus direcciones y las entregas que lo apuntan). Las entregas no se piden antes del cliente: una confirmación en curso ya tiene su entrega y espera al cliente |
 | Cierre Z (006) | sin cambios: turnos (`FOR UPDATE`, por id) → lectura de órdenes sin bloquear |
@@ -275,6 +275,18 @@ Cuatro observaciones del ataque que se revisan y se aceptan tal cual, sin cambio
 - **Tabla de endpoints y lista de códigos de `spec.md` desactualizadas:** `TURNO_CERRADO` (ronda 2) y `MODALIDAD_NO_DISPONIBLE` (ronda 1) faltaban en las filas de `POST /pedidos` y `POST /pedidos/:id/confirmacion`, y `TURNO_CERRADO` faltaba en la lista de códigos reutilizados. Ya corregido en `spec.md` directamente (no es una decisión de negocio, solo faltaba escribirlo).
 
 Además, se encontró una prueba (no protegida) inestable: `apps/api/test/delivery/cierre-z-primero.spec.ts` puede fallar cuando corre junto a otros archivos, porque su ayudante `esperandoCandado()` cuenta cualquier espera de candado de toda la base, no solo la de su propia prueba. Se delega a quien corrija F1 que también ajuste ese ayudante (no es una prueba protegida; backend puede tocarla).
+
+## Ronda 5 de ataque adversarial: sin fallas (2026-12-01)
+
+La ronda 5 no encontró ninguna falla reproducible: revisó el candado `pedido-tope:<sucursalId>` de la ronda 4 (sin ciclos nuevos ni colisión de hash practicable), repitió el ataque general sobre todo 8a, y probó ángulos nuevos (cambio de hora de corte con pendientes, desactivar `PEDIDOS_WEB` con un pendiente en curso, un precio que cambia entre crear y confirmar, "olvidar un cliente" contra una confirmación en curso con el mismo teléfono) sin encontrar nada roto. Con esto, la Fase D de la entrega 8a se da por cerrada: 5 rondas, 9 fallas encontradas y corregidas, la última limpia.
+
+Quedaron 3 observaciones sin criterio que las exija, que se aceptan como están, sin cambio de código:
+
+| Observación | Decisión |
+| --- | --- |
+| Sin el módulo `PEDIDOS_WEB`, un pedido web pendiente bloquea el cierre Z hasta que vence (30 minutos), y mientras tanto no se puede rechazar (403 `MODULO_NO_INCLUIDO`), cobrar ni anular. | **Aceptado.** Es una espera acotada (nunca más de 30 minutos) que se resuelve sola; quitar el módulo con pedidos pendientes en curso es un caso administrativo raro, y el criterio 65 ya exige que un pendiente vigente bloquee el cierre sin excepción por el estado del módulo. Si en producción resulta molesto, se puede agregar más adelante una ruta de rechazo que no exija el módulo; no hace falta para el MVP. |
+| La creación de un pedido web toma `ahora` antes de esperar sus candados, así que una espera larga (milisegundos en la práctica) puede dejar `vence_en` un poco antes de `creado_en + 30 min`, o dar un 409 `PEDIDO_PENDIENTE` por un pedido que venció durante la espera. | **Aceptado.** El reloj más viejo nunca afloja ningún tope, solo los hace (insensiblemente) más estrictos; no hay forma de que esto deje pasar algo que debía rechazarse. |
+| El total y el "paga con" del pedido web no incluyen ICBPER (criterio 10), así que un cliente que pide un producto con `aplicaIcbper` ve un monto menor al que la cuenta cobrará al confirmar. | **Aceptado, ya decidido por el criterio 10.** No es un vacío nuevo: el criterio ya excluye el ICBPER del total que ve el cliente a propósito; el cajero ve la diferencia al confirmar (criterio 37, "un precio cambiado") y puede avisar antes de cobrar, igual que con cualquier otro cambio de precio entre crear y confirmar. |
 
 ## Orden de implementación
 
