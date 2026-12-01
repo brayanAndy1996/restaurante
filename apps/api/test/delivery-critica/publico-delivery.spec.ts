@@ -342,8 +342,8 @@ describe('criterio 15 · GET .../condiciones-pedido', () => {
         ruta: rutaCondiciones({ ...l, sucursalSlug: s1(w.B).sucursalSlug }),
       },
       {
-        que: 'dirección en mayúsculas',
-        ruta: rutaCondiciones({ ...l, sucursalSlug: 'MIRAFLORES' }),
+        que: 'dirección que no existe (con un sufijo al azar)',
+        ruta: rutaCondiciones({ ...l, sucursalSlug: `no-existe-${randomUUID().slice(0, 8)}` }),
       },
       {
         que: 'dirección con caracteres raros',

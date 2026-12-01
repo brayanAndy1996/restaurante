@@ -197,6 +197,13 @@ async function ponerOk(
   exigirEstado(await llamar(ctx, token, { metodo, ruta, cuerpo }), 200, que);
 }
 
+/** El nombre legible de una sucursal a partir de su dirección: `miraflores` es "Miraflores", `san-borja` es "San Borja". */
+const nombreDeSucursal = (slug: string): string =>
+  slug
+    .split('-')
+    .map((palabra) => palabra.charAt(0).toUpperCase() + palabra.slice(1))
+    .join(' ');
+
 /**
  * Deja un lugar (S1, S2 o S3 de A; S1 de B) listo para recibir pedidos web: carta publicada con su dirección, horario
  * de 12:00 a 23:00, WhatsApp `+51987654321` y la configuración de delivery de los datos de ejemplo.
@@ -223,8 +230,8 @@ export async function configurarLugar(
     token,
     'patch',
     `/sucursales/${sucursalId}`,
-    { horario: HORARIO, whatsapp: WHATSAPP },
-    `poner el horario y el WhatsApp de ${nombre} (002)`,
+    { nombre: nombreDeSucursal(sucursalSlug), horario: HORARIO, whatsapp: WHATSAPP },
+    `poner el nombre, el horario y el WhatsApp de ${nombre} (002)`,
   );
   if (config !== null) await guardarDelivery(ctx, token, sucursalId, config);
   const lugar: Lugar = { nombre, sucursalId, empresaSlug: e.empresaSlug, sucursalSlug };
@@ -715,9 +722,20 @@ export async function fila(
   donde: string,
   parametros: unknown[],
 ): Promise<Libre | null> {
+  // Las columnas NUMERIC se devuelven como texto con sus decimales exactos ('54.80', no 54.8): to_jsonb las deja
+  // como números y node-postgres los lee como coma flotante. El resto de columnas conserva su tipo.
+  const posicionTabla = parametros.length + 1;
   const { rows } = await admin.query(
-    `SELECT to_jsonb(t) AS fila FROM ${tabla} t WHERE ${donde}`,
-    parametros,
+    `SELECT to_jsonb(t) || coalesce(
+              (SELECT jsonb_object_agg(a.attname, to_jsonb(to_jsonb(t) ->> a.attname::text))
+                 FROM pg_attribute a
+                WHERE a.attrelid = to_regclass($${posicionTabla})
+                  AND a.attnum > 0 AND NOT a.attisdropped
+                  AND a.atttypid = 'numeric'::regtype
+                  AND to_jsonb(t) ->> a.attname::text IS NOT NULL),
+              '{}'::jsonb) AS fila
+       FROM ${tabla} t WHERE ${donde}`,
+    [...parametros, `public.${tabla}`],
   );
   return (rows[0]?.fila as Libre | undefined) ?? null;
 }

@@ -144,6 +144,9 @@ describe('criterios 30 y 75 · pedido.nuevo solo llega a la sala de la sucursal 
     const cuerpo = cuerpoW2(w.A);
     const cliente = clienteNuevo(ctx);
     await crearOk(ctx, s1(w.A), cuerpo, cliente);
+    // El `pedido.nuevo` de la creación sale después de confirmar la transacción: se espera a que llegue y se
+    // consume antes de limpiar; si no, llega después de limpiar y se confunde con uno de la réplica.
+    await exigirReparto(clientes, 'pedido.nuevo', DE_S1_DE_A);
     limpiar(clientes);
     exigirEstado(await enviarPedido(ctx, s1(w.A), cuerpo, cliente), 201, 'réplica');
     esperarError(

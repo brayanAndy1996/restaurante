@@ -755,11 +755,17 @@ describe('criterio 20 · horario y sucursal sin pedidos', () => {
   });
 
   it('una sucursal sin configuración de delivery guardada responde 409 PEDIDOS_NO_DISPONIBLES', async () => {
-    const w = await mundo();
-    const l = await lugarAparte('S3', 'san-borja', null);
-    const res = await enviarPedido(ctx, l, cuerpoW2(w.A));
-    esperarError(res, 409, 'PEDIDOS_NO_DISPONIBLES');
-    expect(res.body.mensaje).toBe(mensajeNoRecibe);
+    // Un mundo aparte, sin delivery configurado en ninguna sucursal: el S3 del mundo compartido ya lo configuró otra
+    // prueba de este archivo (y no hay ruta para "desconfigurarlo"), así que no sirve para esta.
+    const aparte = await prepararMundo(ctx, { configurarDelivery: false });
+    try {
+      const l = await configurarLugar(ctx, aparte.A, 'S3', 'san-borja', null);
+      const res = await enviarPedido(ctx, l, cuerpoW2(aparte.A));
+      esperarError(res, 409, 'PEDIDOS_NO_DISPONIBLES');
+      expect(res.body.mensaje).toBe(mensajeNoRecibe);
+    } finally {
+      await aparte.cierres.cerrarTodo();
+    }
   });
 });
 

@@ -253,7 +253,8 @@ describe('criterio 25 · réplica por id', () => {
     expect(
       await contar(
         admin,
-        `SELECT 1 FROM orden WHERE sucursal_id = '${l.sucursalId}' AND numero_pedido = ${p.numero}`,
+        `SELECT 1 FROM orden WHERE sucursal_id = '${l.sucursalId}' AND numero_pedido = ${p.numero}
+            AND dia_operativo_pedido = (SELECT dia_operativo_pedido FROM orden WHERE id = '${p.id}')`,
       ),
     ).toBe(1);
   });
