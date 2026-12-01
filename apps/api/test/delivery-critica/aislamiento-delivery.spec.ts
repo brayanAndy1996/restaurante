@@ -527,11 +527,12 @@ describe('criterio 85 · 100 peticiones simultáneas que alternan A y B', () => 
           ...(r.res.body.enCurso ?? []),
           ...(r.res.body.recientes ?? []),
         ] as { ordenId: string }[];
-        const { rows } = await admin.query<{ empresa_id: string }>(
-          `SELECT DISTINCT empresa_id FROM orden WHERE id = ANY($1::uuid[])`,
-          [filas.map((f) => f.ordenId)],
+        const ids = [...new Set(filas.map((f) => f.ordenId))];
+        const { rows } = await admin.query<{ id: string }>(
+          `SELECT id FROM orden WHERE id = ANY($1::uuid[]) AND empresa_id = $2`,
+          [ids, empresaDe[r.empresa]],
         );
-        if (rows.some((x) => x.empresa_id !== empresaDe[r.empresa])) {
+        if (rows.length !== ids.length) {
           problemas.push(`lista ${r.empresa}: trae pedidos de otra empresa`);
         }
       } else if (r.tipo === 'confirmar') {

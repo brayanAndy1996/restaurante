@@ -311,6 +311,7 @@ describe('criterio 66 · un PARA_LLEVAR o DELIVERY abierto bloquea la Z como en 
     esperarError(res, 409, 'CIERRE_BLOQUEADO');
     expect(res.body.ordenes).toBe(1);
     await limpiar(d);
+    exigirEstado(await cerrar(d, turnoId), 200, 'cerrar tras limpiar');
   });
 
   it('con otro turno abierto en la sucursal, el cierre procede aunque haya un pendiente vigente (solo el último se bloquea)', async () => {

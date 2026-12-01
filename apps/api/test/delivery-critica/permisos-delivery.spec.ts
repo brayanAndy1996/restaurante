@@ -34,6 +34,7 @@ import {
   sesionPin,
   type PersonaCarta,
 } from '../carta-critica/fabrica-permisos-carta';
+import { normalizar } from '../inventario-critica/fabrica-inventario';
 import { abrirCliente, rutasDeNest } from '../utilidades';
 import {
   MINUTO,
@@ -916,6 +917,7 @@ describe('criterio 79 · auditoría exacta', () => {
     const { ids } = await preparado();
     const w = ids.w;
     await ventanaNueva(w);
+    await normalizar(w.A.base, admin);
     const cajero = w.A.base.t.cajero;
     const l = await L();
     const antes = await acciones(w.A.empresaId);
@@ -962,6 +964,7 @@ describe('criterio 80 · ninguna ruta de esta sección pide clave de supervisor'
     const { ids } = await preparado();
     const w = ids.w;
     await ventanaNueva(w);
+    await normalizar(w.A.base, admin);
     const cajero = w.A.base.t.cajero;
     const l = await L();
     const a = await crearOk(ctx, l, cuerpoW2(w.A));

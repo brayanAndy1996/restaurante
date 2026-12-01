@@ -843,8 +843,8 @@ export async function fotoDePedidos(admin: Client, empresaId: string): Promise<u
   const { rows } = await admin.query(
     `SELECT jsonb_build_object('orden', to_jsonb(o), 'pedido', to_jsonb(p), 'entrega', to_jsonb(e)) AS fila
        FROM orden o
-       LEFT JOIN pedido_web p ON p.orden_id = o.id
-       LEFT JOIN entrega e ON e.orden_id = o.id
+       LEFT JOIN pedido_web p ON p.orden_id = o.id AND p.empresa_id = o.empresa_id
+       LEFT JOIN entrega e ON e.orden_id = o.id AND e.empresa_id = o.empresa_id
       WHERE o.empresa_id = $1
       ORDER BY o.id::text`,
     [empresaId],
