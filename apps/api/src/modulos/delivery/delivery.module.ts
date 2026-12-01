@@ -12,9 +12,11 @@ import { ClientesService } from './clientes.service';
 import { ConfiguracionController } from './configuracion.controller';
 import { DeliveryConfiguracionService } from './configuracion.service';
 import { ConfirmacionService } from './confirmacion.service';
+import { Entregas } from './entregas';
 import { EventosDelivery } from './eventos-delivery';
 import { PedidosWebService } from './pedidos-web.service';
 import { PublicoController } from './publico.controller';
+import { TopeDeCreaciones } from './tope-de-creaciones';
 import { TelefonicosController } from './telefonicos.controller';
 import { PedidosTelefonicosService } from './telefonicos.service';
 
@@ -26,7 +28,8 @@ import { PedidosTelefonicosService } from './telefonicos.service';
  * impresión, la auditoría y la seguridad; nunca consulta tablas ajenas. Nadie importa `DeliveryModule`, y `PedidosModule`
  * no depende de él: no hay ciclos.
  *
- * Fase A: solo las firmas, con todas las rutas registradas y sin guardas (`@Permiso`, `@RequiereModulo` ni `@Publica`).
+ * Fase A: las firmas, con todas las rutas registradas y sin guardas (`@Permiso`, `@RequiereModulo`); las tres rutas
+ * públicas ya son `@Publica` y, desde el grupo C2, tienen su lógica (el pedido web del cliente).
  */
 @Module({
   imports: [
@@ -52,6 +55,8 @@ import { PedidosTelefonicosService } from './telefonicos.service';
     PedidosTelefonicosService,
     ClientesService,
     EventosDelivery,
+    Entregas,
+    TopeDeCreaciones,
   ],
 })
 export class DeliveryModule {}

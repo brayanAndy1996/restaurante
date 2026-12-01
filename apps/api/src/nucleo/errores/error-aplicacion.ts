@@ -36,6 +36,10 @@ export interface DetalleDeError {
   diferencias?: { medio: MedioPago }[];
   /** Solo en `STOCK_INSUFICIENTE` (historia 007, criterios 6 y 12): lo que no alcanza, ordenado por nombre. */
   faltantes?: NonNullable<ErrorRespuesta['faltantes']>;
+  /** Solo en `PEDIDO_MINIMO` (historia 008, criterio 19): lo que falta para el pedido mínimo, con 2 decimales. */
+  faltante?: string;
+  /** Solo en `PEDIDO_CERRADO` (historia 008, criterio 42): quién confirmó el pedido, si lo confirmó otra persona. */
+  confirmadoPor?: { id: string; nombre: string };
 }
 
 /** Opciones de un `ErrorAplicacion` que no son parte de su respuesta HTTP. */

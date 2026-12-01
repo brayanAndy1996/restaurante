@@ -55,8 +55,8 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C2 · Pedido web público (HU-21, RF-42 a RF-45)
 
-- [ ] T9 · backend · `OrdenesSinMesaService.crearPendiente`, `bloquear`, `guardarVencida` y el contador del día. (criterios 21 a 23)
-- [ ] T10 · backend · `publico.controller.ts` con `@Publica()` (y la lista cerrada de rutas públicas), `PedidosWebService.crear` con el flujo de `plan.md` (consultivos en orden, réplica por huella, límites, tope en curso, validación con `prepararLineas`, montos, inserciones, `resumenParaWhatsapp`, `pedido.nuevo`) y `estado`; condiciones con `ETag`. (criterios 15 a 32)
+- [x] T9 · backend · `OrdenesSinMesaService.crearPendiente`, `bloquear`, `guardarVencida` y el contador del día. (criterios 21 a 23)
+- [x] T10 · backend · `publico.controller.ts` con `@Publica()` (y la lista cerrada de rutas públicas), `PedidosWebService.crear` con el flujo de `plan.md` (consultivos en orden, réplica por huella, límites, tope en curso, validación con `prepararLineas`, montos, inserciones, `resumenParaWhatsapp`, `pedido.nuevo`) y `estado`; condiciones con `ETag`. (criterios 15 a 32)
 - [ ] T11 · tester · Suite, lint y tipos; las partes de P1 y P2 de creación y estado en verde; las de confirmar, P3 a P6 pueden seguir en rojo.
 
 #### C3 · Bandeja, confirmar, rechazar, vencer, cargo, ticket y comanda (HU-22, RF-46)

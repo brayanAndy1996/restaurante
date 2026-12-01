@@ -7,7 +7,9 @@ export type {
   CargoDeEnvioVigente,
   CrearPendienteEntrada,
   FiltroResumenes,
+  OrdenParaEstadoPublico,
   OrdenSinMesaBloqueada,
+  PendienteBloqueado,
   ResumenOrdenSinMesa,
   TipoOrdenSinMesa,
 } from './ordenes-sin-mesa.service';
