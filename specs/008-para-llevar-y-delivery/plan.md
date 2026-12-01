@@ -1,0 +1,228 @@
+# 008 · Plan técnico
+
+Entregas 8a (API, bandeja y pedidos por teléfono) y 8b (pedir desde la carta web). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 8a completa y después 8b. Ninguna fase ha comenzado.
+
+## Módulos afectados
+
+### Entrega 8a
+
+- `packages/dominio`:
+  - `src/delivery/catalogos.ts`: las constantes del criterio 14 (`MINUTOS_VENCIMIENTO_PEDIDO`, `MAXIMO_LINEAS_PEDIDO_WEB`, `CANTIDAD_MAXIMA_PEDIDO_WEB`, `LARGO_NOTA_PEDIDO`, `COSTO_ENVIO_MAXIMO`, `LIMITE_PEDIDOS_IP`, `MAXIMO_PENDIENTES_SUCURSAL`, `FORMAS_PAGO_PEDIDO`, `MODOS_COSTO_ENVIO`, `TIPOS_PEDIDO` con su correspondencia a `TipoOrden`, `TIPOS_PLANTILLA`, `MARCADORES_PLANTILLA`).
+  - `src/delivery/estados.ts` (ruta crítica P2): `venceEnPedido`, `estadoVigentePedido`, `siguienteEstadoPedido` (6, 7).
+  - `src/delivery/aceptacion.ts` (P2): `modalidadesDisponibles`, `aceptaPedidosWeb` (8). Usa `dentroDeHorario` de 005.
+  - `src/delivery/montos.ts` (P4): `normalizarDistrito`, `costoDeEnvio`, `totalesDePedido`, `cumplePedidoMinimo`, `faltaParaMinimo`, `vueltoEstimado` (9 a 11). Usa `totalOrden` y `MONTO_MAXIMO` de `salon/montos.ts` y el `Decimal` de 006.
+  - `src/delivery/telefono.ts`: `normalizarTelefono`, `telefonoLegible` (12).
+  - `src/delivery/mensajes.ts`: `enlaceWhatsapp`, `resumenParaWhatsapp`, `textoDePlantilla`, `PLANTILLAS_POR_DEFECTO`, `TEXTO_CONSENTIMIENTO`, `VERSION_CONSENTIMIENTO` (13, 69, 70).
+  - Entrada `@restaurante/dominio/delivery` (`exports` de `package.json` y alias de Vite en `apps/app` y `apps/web`), con `estados`, `aceptacion`, `telefono` y `mensajes` sin `decimal.js`, y `@restaurante/dominio/delivery/montos` aparte (8b la carga bajo demanda).
+  - `src/salon/catalogos.ts`: `ESTADOS_ORDEN` gana `PENDIENTE`, `RECHAZADA` y `VENCIDA`.
+  - Pruebas protegidas en `test/delivery/`.
+- `packages/contratos`:
+  - `src/delivery.ts` (nuevo): `deliverySucursalEntrada`/`Respuesta`, `plantillasEntrada`/`Respuesta`, `condicionesInternas`, `condicionesPedido`, `pedidoWebEntrada`, `pedidoPublico`, `estadoPedidoPublico`, `pedidoResumen`, `bandejaRespuesta`, `pedidoDetalle`, `confirmacionEntrada`/`Respuesta`, `rechazoEntrada`/`Respuesta`, `costoEnvioEntrada`, `pedidoTelefonicoEntrada`, `registroTelefonicoRespuesta`, `mensajesRespuesta`, `clienteRespuesta`, eventos `pedido.nuevo` y `pedido.cambio`.
+  - `src/salon.ts`: `comandaKdsSchema.orden` con `tipo`, `numeroPedido` y `cliente` opcionales; `estadoOrdenSchema` sigue a `ESTADOS_ORDEN`.
+  - `src/impresion.ts`: `TIPOS_TRABAJO` con `PEDIDO`.
+  - `src/errores.ts`: los códigos nuevos y los campos `faltante` y `confirmadoPor`.
+- `apps/api`:
+  - `src/modulos/delivery/` (nuevo, dueño de `delivery_sucursal`, `tarifa_envio`, `plantilla_mensaje`, `cliente`, `cliente_direccion`, `entrega` y `pedido_web`): ver "Estructura".
+  - `src/modulos/pedidos/`: `ordenes-sin-mesa.service.ts` (nuevo, dueño de `contador_pedido` junto con `orden`), `pedidos-consulta.service.ts` (`hayOrdenesAbiertas` con `ahora`), `tickets-de-pedidos.ts` y `cocina.service.ts` (tipo, número del pedido y cliente en la comanda y el KDS), `movimientos.service.ts` y `precuentas.service.ts` (409 `ORDEN_SIN_MESA`), `errores-pedidos.ts`, `pedidos.module.ts` (exporta `OrdenesSinMesaService`).
+  - `src/modulos/carta/`: `CartaVentaService.prepararCargo`, `CartaConsultaService.esProductoDeEnvioValido`.
+  - `src/modulos/plataforma/`: `SucursalesConsultaService.contactoPublico`.
+  - `src/modulos/impresion/`: plantilla `escpos/plantillas/pedido.ts` (`documentoDePedido`), la rama "DELIVERY"/"PARA LLEVAR" de `escpos/plantillas/comanda.ts`, el tipo `PEDIDO` en la cola.
+  - `src/nucleo/`: nada nuevo (se usan `ContextoPublico`, `ip-cliente.ts`, la idempotencia y `ContextoEmpresa.alConfirmar`).
+  - `src/migraciones/`: ver "Migraciones".
+  - Pruebas protegidas en `test/delivery-critica/`; no protegidas en `test/delivery/`.
+- `apps/app`:
+  - `src/modulos/delivery/` (nuevo, bajo demanda): `BandejaPagina`, `PedidoDetallePagina` (por confirmar y en curso), `PedidoTelefonicoPagina`, `HojaDeRechazo`, `delivery.ts` (consultas y mutaciones con IK e `id` del cliente), `mensajes.ts`.
+  - `src/componentes/AvisosDePedidos.tsx` (aviso global y sonido repetido), `src/lib/avisos-de-pedidos.ts`.
+  - `src/modulos/caja/`: segmento "Pedidos" en `MiTurno`, enlace de la cuenta al pedido, datos sugeridos en `CobroPagina`.
+  - `src/modulos/salon/`: el comandero acepta una orden sin mesa (modo pedido) y marca "para llevar" por defecto.
+  - `src/modulos/cocina/`: KDS con "Delivery 1 · Rosa Quispe".
+  - `src/modulos/administracion/delivery/` (Ajustes › Delivery y Mensajes al cliente).
+  - E2E en `apps/app/e2e/` (94).
+
+### Entrega 8b
+
+- `apps/web`:
+  - `app/[empresa]/[sucursal]/pedido/page.tsx` (tus datos) y `app/[empresa]/[sucursal]/pedido/[id]/page.tsx` (estado y WhatsApp), con `no-store` y `noindex`; `robots.ts` las excluye.
+  - `componentes/pedido/` (nuevo): `PedidoEnCarta` (isla que se monta en la carta después de la primera vista: condiciones, "Agregar", barra), `HojaDePedidoWeb`, `FormularioDeDatos`, `EstadoDelPedido`, `BotonWhatsapp`, `perezoso.ts`. Reusan `componentes/mesa/HojaDeProducto.tsx`, `Hoja.tsx` y `Monto.tsx` (se mueven a `componentes/comun/` si hace falta, sin cambiar su comportamiento en el modo mesa).
+  - `lib/pedido-web.ts` (carrito en `localStorage`, envío con reintento por `id`), `lib/api.ts` (las tres rutas nuevas).
+  - `PRODUCT.md` y `DESIGN.md` ampliados (criterio 103), `presupuesto` con los límites del criterio 102.
+
+## Diseño
+
+### Estructura
+
+```
+apps/api/src/modulos/delivery/
+  delivery.module.ts              importa Pedidos, Carta, CartaWeb, Plataforma, Impresión, Auditoría, Seguridad
+  configuracion.controller.ts     /sucursales/:sucursalId/delivery, /delivery/mensajes, /delivery/condiciones
+  configuracion.service.ts        delivery_sucursal, tarifa_envio, plantilla_mensaje; faltantes; auditoría
+  publico.controller.ts           /publico/cartas/:empresaSlug/:sucursalSlug/(condiciones-pedido|pedidos|pedidos/:id)
+  pedidos-web.service.ts          crear (validación, límites, réplica, orden pendiente, entrega, evento) y estado
+  bandeja.controller.ts           /pedidos (GET), /pedidos/:id, /confirmacion, /rechazo, /costo-envio, /ticket, /mensajes
+  bandeja.service.ts              lista y detalle (revisión de líneas, cliente conocido, cuenta)
+  confirmacion.service.ts         confirmar y rechazar (bloqueo, vencido, réplica de la persona, envío, cargo, cliente)
+  telefonicos.controller.ts       POST /pedidos
+  telefonicos.service.ts          registrar (orden abierta, envío, cargo, cliente)
+  clientes.controller.ts          GET /clientes, DELETE /clientes/:id
+  clientes.service.ts             buscar, guardar al confirmar (direcciones, consentimiento), olvidar
+  entregas.ts                     lectura y escritura de entrega (único que la toca)
+  cargo-de-envio.ts               costo del pedido → prepararCargo → OrdenesSinMesa.agregarCargo
+  ticket-de-pedido.ts             documento y trabajo PEDIDO
+  mensajes.ts                     plantillas de la empresa con los datos del pedido
+  limites.ts                      uno pendiente por teléfono, por conexión y tope de la sucursal
+  replica.ts                      normalización y huellas (creación, confirmación, teléfono)
+  eventos-delivery.ts             pedido.nuevo, pedido.cambio (después de confirmar)
+  errores-delivery.ts
+```
+
+Dependencias: delivery → pedidos (`OrdenesSinMesaService`, `CuentasDePedidos` para la cuenta del detalle, `PedidosConsultaService`), carta (`CartaVentaService.prepararLineas`, `prepararLinea`, `prepararCargo`, `CartaConsultaService.esProductoDeEnvioValido`), carta web (`ContextoPublico`, `CartaWebConsultaService` para el nombre de la carta y la publicación), plataforma (`SucursalesConsultaService.contactoPublico`, `horaCorte`, `SuscripcionService.modulosDeSucursal`), impresión (cola), auditoría, seguridad (`SesionActual`, `UsuariosConsultaService.nombres`). Pedidos no depende de delivery. Delivery no lee tablas de pedidos, carta ni plataforma.
+
+### `OrdenesSinMesaService` (pedidos)
+
+Pedidos es dueño de la orden. Este servicio es la única puerta de delivery a ella:
+
+- `crearPendiente`: toma el número con `contador_pedido` (`INSERT … ON CONFLICT (empresa_id, sucursal_id, dia_operativo) DO UPDATE SET ultimo = contador_pedido.ultimo + 1 RETURNING ultimo`, como `LlamadosMostrador` de 006), inserta la orden `PENDIENTE` (`ON CONFLICT DO NOTHING`; sin fila, el id ya es de otra orden → 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`).
+- `confirmarYEnviar`: `bloquearOrden` (`FOR UPDATE`), exige `PENDIENTE`, `UPDATE orden SET estado = 'ABIERTA', abierta_en = $ahora`, y `EnviosService.enviar(ordenId, { id: ordenId, lineas })`. Si el envío lanza, la transacción se revierte entera (también el cambio de estado).
+- `abrirYEnviar`: como `abrirYEnviarMostrador` de 006, con tipo, canal `TELEFONO`, `cliente_nombre`, número del pedido y sin cobro.
+- `agregarCargo`: inserta un `envio` (número siguiente de la orden, `es_adicion` según corresponda, `huella_entrada` del cargo) y un `item` con la línea preparada por `prepararCargo`; no crea comandas, trabajos ni llama al puerto de inventario (no hay partes con control); sube `orden.version` y registra `orden.cambio`. Si la orden tiene cobros, 409 `CUENTA_EN_COBRO` (lo comprueba con el mismo puerto `COBROS` que usa el envío).
+- `rechazar` y `guardarVencida`: `UPDATE … SET estado, descartada_en` (el trigger valida la transición).
+- `resumenes`: las órdenes `PARA_LLEVAR` y `DELIVERY` de la sucursal por estado y ventana de tiempo, con su número, tipo, canal, cliente, `vence_en`, `abierta_en` y saldo (por `CuentasDePedidos`), con un número fijo de consultas.
+
+### Crear un pedido web (16 a 31; ruta crítica P2)
+
+1. Forma y tamaño (413, 400) antes de tocar la base; `normalizarTelefono`.
+2. `ContextoPublico` resuelve empresa y sucursal (404 de 005) y abre **una** transacción con el actor `carta-web`.
+3. Consultivo `pedido-id:<empresa>:<id>`; si ya existe un `pedido_web` con ese `orden_id`: misma huella → devuelve `respuesta_creacion`; otra → 422 (25).
+4. Configuración, contacto de la sucursal y `aceptaPedidosWeb` con el reloj de la API → 409 (20). Consentimiento, modalidad y forma de pago → 422 (18).
+5. Consultivo `pedido-telefono:<empresa>:<sucursal>:<e164>`; busca la entrega `PENDIENTE` de ese teléfono (por `OrdenesSinMesaService` el estado, por `entregas.ts` el teléfono): vigente → 409 `PEDIDO_PENDIENTE`; vencida → `guardarVencida` (26).
+6. Consultivo `pedido-ip:<empresa>:<sucursal>:<huella>`; `decidirLimite` con los `creado_en` de `pedido_web` de esa huella (27).
+7. Contador del día (`crearPendiente` lo toma con `FOR UPDATE` implícito del `UPDATE`): desde aquí las creaciones de la sucursal se turnan; cuenta los pendientes vigentes (índice parcial) → 429 (28).
+8. `prepararLineas` → 422 por línea (17); `totalesDePedido`, `costoDeEnvio`, `cumplePedidoMinimo`, `vueltoEstimado` → 422 (19).
+9. Inserta orden (paso 7), `pedido_web` y `entrega`; arma `pedidoPublico` con `resumenParaWhatsapp` y lo guarda en `respuesta_creacion`.
+10. `alConfirmar`: `pedido.nuevo`.
+
+Los consultivos van en este orden fijo (id → teléfono → conexión → contador); nadie los toma en otro orden. Un tope de peticiones en curso por sucursal en el proceso (`TopeDeCreaciones` de 005, 5 a la vez, 429 de 1 segundo) corta las ráfagas antes de abrir la transacción, salvo las réplicas exactas.
+
+### Confirmar (36 a 46; P2 y P4)
+
+1. IK (interceptor de 002) y forma.
+2. `OrdenesSinMesaService.bloquear(ordenId)` (`FOR UPDATE`; 404 si no es de la sucursal, de B o no es `PARA_LLEVAR`/`DELIVERY`).
+3. `pedido_web` y `entrega` `FOR UPDATE`. Si ya está confirmado: misma persona y misma huella de confirmación → `respuesta_confirmacion`; si no, 409 `PEDIDO_CERRADO` (42). Rechazado o vencido guardado → 409 `PEDIDO_CERRADO`. Pendiente con `venceEn` ≤ ahora (reloj después del bloqueo) → `guardarVencida`, se confirma la transacción y responde 409 `PEDIDO_VENCIDO` (43).
+4. Valida posiciones y cantidades; costo de envío según el modo (39).
+5. `confirmarYEnviar` con las líneas armadas desde `pedido_web.lineas` (producto, modificadores, observación) y las cantidades de la entrada, tiempo 1 y `paraLlevar: true`. 422 del envío → se revierte todo (38).
+6. Cargo de envío (`cargo-de-envio.ts`) si el costo es mayor que cero (39).
+7. `ClientesService.guardarAlConfirmar` (40, 71).
+8. Guarda en `pedido_web` la persona, el instante, las líneas confirmadas, la huella y la respuesta; en `entrega`, el costo y el tiempo.
+9. Encola el ticket (63) en la misma transacción (la cola de 3b ya encola con `alConfirmar`).
+10. `alConfirmar`: `pedido.cambio` (más los eventos de 004 que registró el envío).
+
+El paso 3 hace que dos confirmaciones o una confirmación y un rechazo se turnen por la orden (44). Para guardar el vencido y a la vez responder 409, el servicio marca el error como "confirmar la transacción y responder" (el mismo patrón que `guardarVencido` de los llamados de 005).
+
+### Pedido por teléfono (52 a 57; P3)
+
+Consultivo `pedido-id:<empresa>:<id>` → réplica por huella (`pedido_web` no existe en teléfono: la huella vive en `entrega.huella_entrada`; ver migraciones) → `abrirYEnviar` (contador, orden `ABIERTA`, envío de 004) → cargo de envío → entrega → cliente (si hay consentimiento) → ticket → `pedido.cambio`. Todo en la transacción de la petición; cualquier 422 la revierte.
+
+### Cierre de caja (65, 66; P5)
+
+`hayOrdenesAbiertas(sucursalId, transaccion, ahora)` pasa a `… estado IN ('ABIERTA','EN_PRECUENTA') OR (estado = 'PENDIENTE' AND vence_en > $ahora)`; `TurnosService.cerrar` (006) le pasa `reloj.ahora()`. `ordenes` del 409 usa la misma condición (`contarOrdenesAbiertas`). Sin `ahora`, usa el reloj de la API inyectado en el servicio (no `now()` de PostgreSQL, para que `RelojManual` gobierne las pruebas).
+
+### Vencimiento (35, 50, 51)
+
+Sin tareas programadas: toda lectura aplica `estadoVigentePedido` con el reloj de la API; toda escritura que toca un pendiente vencido lo guarda antes (`descartada_en = vence_en`). Las consultas que cuentan o listan pendientes filtran con `vence_en > $ahora`.
+
+### Comanda, KDS y tickets (63, 64)
+
+- `TicketsDePedidos.deComandas` lee además `tipo`, `numero_pedido` y `cliente_nombre`; `ContextoDeComanda` gana `tipoOrden`, `numeroPedido` y `cliente`; `encabezadoDe` agrega la rama: "DELIVERY 1" / "PARA LLEVAR 1" en `titulo` y "Cliente: …" en lugar de "Mozo: …". La rama de mostrador ("LLAMADO 23") y la de mesa no cambian. `mesa` del trabajo: "Delivery 1".
+- `CocinaService` arma `comandaKds.orden.tipo`, `numeroPedido` y `cliente`.
+- `documentoDePedido` (nueva plantilla) con los bloques de 3b (`titulo`, `columnas`, `linea`, `regla`, `marca`); sale en la impresora de caja de la sucursal (`impresoraDeCaja`).
+
+### Clientes (52, 70 a 74)
+
+- `guardarAlConfirmar(entrega)`: consultivo `cliente:<empresa>:<e164>` → `INSERT … ON CONFLICT (empresa_id, telefono) DO UPDATE SET nombre, consentimiento_*` → dirección con `ON CONFLICT (empresa_id, cliente_id, clave_normalizada) DO UPDATE SET usada_en` → borra las que pasen de 5 (las de `usada_en` más antiguo) → `entrega.cliente_id`.
+- `pedidosConfirmados` y `ultimoPedidoEn` salen de `entrega` con `cliente_id` (las confirmadas: delivery le pide a pedidos el estado de esas órdenes por `OrdenesSinMesaService`).
+- `olvidar`: `DELETE FROM cliente` (las direcciones caen en cascada, las entregas quedan con `cliente_id` nulo por `ON DELETE SET NULL`) y la fila de auditoría.
+
+### Réplicas e idempotencia
+
+- Creación pública: `id` del cliente + `huella_entrada` (sha-256 de la entrada normalizada) en `pedido_web` y `respuesta_creacion` (25). Sin `Idempotency-Key` (ruta pública, como los llamados de 005).
+- Confirmación y rechazo: IK obligatoria; además, réplica "de la misma persona" con la huella de la entrada (42, 47), como el paso a la cuenta de 005.
+- Teléfono: IK obligatoria; `id` del cliente + huella en `entrega.huella_entrada`; la respuesta se rearma desde la base (pedido, envío de 004 con `VistaOrdenService.armarEnvio`, mensaje).
+- Costo de envío y ticket: IK obligatoria (interceptor de 002).
+- Envío de 004: el id del envío es el de la orden; un segundo envío con ese id es la réplica de 004 (nunca dos ítems).
+
+### Eventos
+
+`EventosDelivery.nuevo(sucursalId, { ordenId, numero, tipo })` y `cambio(sucursalId, { ordenId, estado })` con el `PublicadorEventos` de 003 y `ContextoEmpresa.alConfirmar`. La PWA filtra por permisos.
+
+### PWA
+
+- `AvisosDePedidos` se monta en `AppLayout` para quien tiene `GESTIONAR_PEDIDOS_WEB` con `PEDIDOS_WEB`; escucha `pedido.nuevo` y `pedido.cambio`, consulta `GET /pedidos` (con `ETag`) para saber si quedan pendientes, y repite el sonido cada 30 segundos mientras `porConfirmar` no esté vacío (el mismo audio de los llamados de 005, desbloqueado con el primer toque).
+- El comandero de 004 recibe un "modo pedido": sin mesa, borrador por `id` del pedido (teléfono) o por orden (adiciones), "para llevar" marcado por defecto, y en teléfono no envía: devuelve las líneas al formulario.
+- Línea de base del presupuesto (criterio 119 de 006): medirla en la fase A con `pnpm build --force` y `presupuesto`, y anotarla aquí.
+
+### Carta web (8b)
+
+- La carta sigue siendo un componente de servidor con su caché. `PedidoEnCarta` es una isla de cliente que se importa con `import()` después de la primera vista (`requestIdleCallback`, o el primer toque en un producto): pide las condiciones, agrega "Agregar" a cada producto (los productos ya llevan sus datos en el HTML para la hoja) y la barra del pedido.
+- El carrito vive en `localStorage` (`pedido:<empresa>/<sucursal>`) con su `actualizadoEn`; se descarta pasadas 24 horas.
+- `/pedido` arma la página en el servidor con las condiciones (sin caché) y el formulario es de cliente; `/pedido/<id>` consulta el estado en el servidor y luego en el navegador cada 15 segundos.
+- Los montos (`decimal.js`) se cargan con `@restaurante/dominio/delivery/montos` solo en el carrito y el formulario.
+
+## Orden de los cerrojos
+
+| Operación | Orden |
+| --- | --- |
+| Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
+| Confirmar | orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos `FOR KEY SHARE` con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → producto de envío (`FOR KEY SHARE`, en `prepararCargo`; ya puede estar tomado por el envío) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Rechazar | orden (`FOR UPDATE`) → `pedido_web` (`FOR UPDATE`) |
+| Pedido por teléfono | consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Costo de envío después | orden (`FOR UPDATE`) → producto de envío (`FOR KEY SHARE`) → `envio` e ítem |
+| Olvidar cliente | `cliente` (`DELETE`, que toma sus direcciones y las entregas que lo apuntan) |
+| Cierre Z (006) | sin cambios: turnos (`FOR UPDATE`, por id) → lectura de órdenes sin bloquear |
+
+Regla: nadie toma una orden después de `stock_sucursal` (007), ni un consultivo de pedido después de una orden, ni `cliente` antes de una orden. La creación pública no toma ningún candado de filas de producto ni de stock, así que no participa en los ciclos de 007. Confirmar toma la orden antes que todo, como el envío de 004.
+
+## Decisiones
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| Pedido web = orden `PENDIENTE` con estados nuevos (decisión 1) | Una tabla de pedidos web separada que recién crea la orden al confirmar | El diseño lo dice ("el pedido web es una orden más, en estado pendiente") y el diagrama de estados lo dibuja; `esOrdenAbierta` ya excluye lo que no es `ABIERTA`/`EN_PRECUENTA`, así que salón, caja y cocina no cambian |
+| Módulo `delivery` dueño de entrega, cliente y configuración (decisión 2) | Todo dentro de `pedidos` | `pedidos` ya es el módulo más grande y crítico; el diseño pide que los datos de entrega crezcan "sin tocar lo demás"; es el patrón de `llamados` (005) |
+| Confirmar = `EnviosService.enviar` con id de envío = id de la orden (decisión 4) | Un envío nuevo con id aleatorio | La idempotencia de 004 y el índice del kardex de 007 garantizan un solo envío y un solo descuento aunque se pierda la réplica propia |
+| Cargo de envío como ítem (decisión 6) | Un "cargo" en `orden` que `calcularCuenta` sume aparte | No cambia el cálculo de montos de 006 (ruta crítica protegida), el comprobante ni la división; el envío sale en el comprobante como una línea |
+| `prepararCargo` nuevo en carta | Un parámetro de precio en `prepararLinea` | `prepararLinea` es la puerta de los precios de la carta en el envío (ruta crítica de 004): no se le abre un precio libre |
+| Número propio `numero_pedido` (decisión 20) | Reusar `numero_llamado` y su contador | El `CHECK` y el índice de `numero_llamado` son de 006 (mostrador) y su regla "sin saltos"; los pedidos web rechazados dejarían huecos en el mostrador |
+| Vencimiento al leer (decisión 7) | Una tarea del worker cada minuto | Mismo patrón que 005; sin carreras entre el worker y el cajero; el reloj de prueba gobierna todo |
+| Límites con consultivos y filas (decisión 14) | Redis | `CLAUDE.md`: solo PostgreSQL |
+| La ficha del cliente solo al confirmar (decisión 8) | Escribirla al crear el pedido web | Un pedido falso no debe cambiar la dirección guardada de un cliente real |
+| WhatsApp solo en la respuesta del pedido (decisión 9) | Agregarlo a `cartaPublica` | Las pruebas protegidas de 005 comparan la forma exacta de `cartaPublica` |
+| `condiciones-pedido` fuera de `pedidos/` | `pedidos/condiciones` | Chocaría con `pedidos/:id` |
+| Bandeja como segmento de Caja | Un destino nuevo en la barra | Supervisor y Administrador ya tienen cinco destinos (criterio 108 de 006); el Cajero, que es quien la usa, ya entra a Caja |
+| Ticket del pedido como trabajo `PEDIDO` | Agregar los datos de entrega al comprobante | El comprobante es de 006/6b (inmutable, con sus columnas y su plantilla); el ticket del pedido sale al confirmar, antes de cobrar |
+
+## Migraciones
+
+1. `202612010001-orden-pedidos.ts` (pedidos): `orden` (estados, `vence_en`, `descartada_en`, `cliente_nombre`, `numero_pedido`, `dia_operativo_pedido`, sus `CHECK` e índices) y el trigger `orden_transiciones_pedido`; tabla `contador_pedido`. El `down` se niega si hay órdenes en los estados nuevos o con `numero_pedido` (como los `down` de 006).
+2. `202612010002-delivery.ts` (delivery): `delivery_sucursal`, `tarifa_envio`, `plantilla_mensaje`, `cliente`, `cliente_direccion`, `entrega` (con `huella_entrada bytea NULL` para la réplica del pedido por teléfono), `pedido_web`, con RLS, trazabilidad, llaves compuestas, `CHECK`, índices y privilegios de `spec.md`.
+3. `202612010003-impresion-pedido.ts` (impresión): el `CHECK` de `trabajo_impresion.tipo` con `PEDIDO`. El `down` se niega si hay trabajos `PEDIDO`.
+
+Ninguna escribe datos. Se comprueba el ciclo subir, revertir y volver a subir en una base sin datos.
+
+## Riesgos
+
+- **Pruebas protegidas que afirman listas exactas.** `ESTADOS_ORDEN` en `packages/dominio/test/salon/catalogos.spec.ts`, `RUTAS_PUBLICAS` de 002, la forma de `comandaKds` y `TIPOS_TRABAJO`. La fase B busca cuáles son protegidas; solo `RUTAS_PUBLICAS` se ajusta con la nota de 005; las demás, si son protegidas, se consultan al orquestador.
+- **Cambiar la cabecera de la comanda** toca una plantilla probada por `impresion-critica/` (3b). La rama nueva no debe cambiar ni un byte de las comandas de mesa y de mostrador; test-writer lo cubre con una comparación exacta de esas dos.
+- **El envío de 004 dentro de la confirmación** hereda su tiempo y sus candados (007). Medir la confirmación de 30 líneas contra la cota de 004 y anotarla aquí.
+- **`hayOrdenesAbiertas` con el reloj de la API:** hoy no recibe `ahora`; si alguna prueba protegida de 006 lo llama con dos argumentos, el tercero opcional no la rompe.
+- **Presupuesto de `apps/web`:** 0.3 kB de margen en la carta. La isla del pedido debe cargarse después de la primera vista; si Next mete algo en el paquete inicial, el revisor lo detecta con `presupuesto`.
+- **El comandero en "modo pedido"** reusa un componente grande de 004; hay que evitar que el borrador de una orden sin mesa se mezcle con los de mesa (clave por `id` del pedido).
+
+## Orden de implementación
+
+Primero **8a** completa (fases A, B, C y D, y su commit de cierre); después **8b** (fases A, C y D). El detalle está en `tasks.md`.
+
+| Fase | 8a | 8b |
+| --- | --- | --- |
+| A · Armado mínimo y firmas | Contratos, firmas de dominio que lanzan "No implementado", módulo `delivery` con sus rutas sin guardas, `OrdenesSinMesaService` y los métodos nuevos de carta, plataforma e impresión sin implementar; línea de base del presupuesto de la PWA | Brief de diseño (`impeccable`) aprobado por el usuario; línea de base del presupuesto de `apps/web` |
+| B · Pruebas primero (crítica) | test-writer escribe P1 a P6 (`packages/dominio/test/delivery/` y `apps/api/test/delivery-critica/`); tester confirma el rojo | No aplica (no crítica) |
+| C · Implementación por grupos | C1 reglas puras, migraciones y configuración; C2 pedido web público; C3 bandeja, confirmar, rechazar, vencer, cargo, ticket y comanda; C4 teléfono, clientes, mensajes, cierre Z y permisos; C5 PWA y E2E | C6 carrito en la carta; C7 datos y envío; C8 estado, WhatsApp, E2E y despliegue |
+| D · Ataque, revisión y cierre | adversarial (pedidos falsos, doble confirmación, vencimiento en el borde, doble envío o descuento, datos de otra empresa, ficha del cliente envenenada, Z con pendientes); `git diff` de las pruebas protegidas; revisor; tester; documentador | revisor; tester; documentador |
