@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ClienteConsulta, ClienteRespuesta } from '@restaurante/contratos';
-import { normalizarDistrito, normalizarTelefono } from '@restaurante/dominio';
+import { normalizarTelefono } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { AuditoriaService } from '../auditoria';
+import { claveDeDireccion } from './claves';
 import { noEncontrado, telefonoInvalido } from './errores-delivery';
 
 /** Cuántas direcciones guarda la ficha de un cliente (criterio 71): al pasar de 5, se borra la menos reciente. */
@@ -32,7 +33,7 @@ export interface DatosDeCliente {
  * pedido web: un pedido falso no cambia la ficha de nadie).
  *
  * Orden de los cerrojos (plan): el consultivo `cliente:<e164>` se toma después de la orden y de la entrega, y `olvidar`
- * toma primero las entregas del cliente y después la ficha, así confirmar y olvidar nunca se cruzan en un abrazo mortal.
+ * toma la ficha y no pide ninguna entrega con espera, así confirmar y olvidar nunca se cruzan en un abrazo mortal.
  */
 @Injectable()
 export class ClientesService {
@@ -201,37 +202,36 @@ export class ClientesService {
    * lo tenían; los datos de entrega de los pedidos pasados se conservan. Deja la fila `olvidar_cliente` con
    * `{ clienteId, entregas }`, sin nombre, teléfono ni direcciones. 404 si no es de la empresa o ya se olvidó.
    *
-   * Toma primero las entregas del cliente y después borra la ficha (nunca al revés): una confirmación en curso toma su
-   * entrega antes que el cliente, así los dos no se esperan entre sí.
+   * Bloquea primero la fila del cliente (`FOR UPDATE`) y solo después cuenta sus entregas (ronda 1 de ataque, falla F3): a
+   * un cliente solo se le asigna una entrega pasando por `guardar`, que toma esa misma fila, así que quien está por
+   * asignarle una espera aquí en vez de colarse entre la cuenta y el borrado, y la cuenta es exactamente lo que el `ON
+   * DELETE SET NULL` deja huérfano. Las entregas no se bloquean antes (como hacía la primera versión): una confirmación
+   * en curso ya tiene su entrega y espera al cliente, y pedirlas después de tomar al cliente cerraría un ciclo con ella.
    */
   async olvidar(clienteId: string): Promise<void> {
     const id = clienteId.toLowerCase();
     const empresaId = this.contexto.empresaActual();
     const existe = await this.conexion.query<{ id: string }>(
-      'SELECT id FROM cliente WHERE empresa_id = $1 AND id = $2',
+      'SELECT id FROM cliente WHERE empresa_id = $1 AND id = $2 FOR UPDATE',
       { bind: [empresaId, id], type: QueryTypes.SELECT },
     );
     if (existe.length === 0) throw noEncontrado('El cliente');
-    const entregas = await this.conexion.query<{ id: string }>(
-      'SELECT id FROM entrega WHERE empresa_id = $1 AND cliente_id = $2 ORDER BY id FOR UPDATE',
+    // Con la ficha bloqueada, la cuenta no puede crecer hasta que esta transacción termine.
+    const [entregas] = await this.conexion.query<{ total: number }>(
+      'SELECT count(*)::int AS total FROM entrega WHERE empresa_id = $1 AND cliente_id = $2',
       { bind: [empresaId, id], type: QueryTypes.SELECT },
     );
     const borrado = await this.conexion.query<{ id: string }>(
       'DELETE FROM cliente WHERE empresa_id = $1 AND id = $2 RETURNING id',
       { bind: [empresaId, id], type: QueryTypes.SELECT },
     );
-    // Otro "olvidar" ganó entre la lectura y el borrado: ya no está.
+    // Con la ficha bloqueada no hay otro "olvidar" que la gane; por si acaso, ya no está.
     if (borrado.length === 0) throw noEncontrado('El cliente');
     await this.auditoria.registrar({
       accion: 'olvidar_cliente',
       entidad: 'cliente',
       entidadId: id,
-      detalle: { clienteId: id, entregas: entregas.length },
+      detalle: { clienteId: id, entregas: entregas?.total ?? 0 },
     });
   }
-}
-
-/** Dirección y distrito normalizados: con ella se reconoce una dirección que la ficha ya tenía (criterio 71). */
-function claveDeDireccion(direccion: string, distrito: string | null): string {
-  return `${normalizarDistrito(direccion)}|${normalizarDistrito(distrito ?? '')}`;
 }

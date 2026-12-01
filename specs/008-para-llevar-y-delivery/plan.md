@@ -173,11 +173,11 @@ Sin tareas programadas: toda lectura aplica `estadoVigentePedido` con el reloj d
 | Operación | Orden |
 | --- | --- |
 | Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
-| Confirmar | orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos `FOR KEY SHARE` con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → producto de envío (`FOR KEY SHARE`, en `prepararCargo`; ya puede estar tomado por el envío) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
+| Confirmar | orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos de las líneas **y el producto de envío** `FOR KEY SHARE`, en una sola pasada ascendente con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → `prepararCargo` (vuelve a pedir el producto de envío, que ya es suyo) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Rechazar | orden (`FOR UPDATE`) → `pedido_web` (`FOR UPDATE`) |
 | Pedido por teléfono | consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Costo de envío después | orden (`FOR UPDATE`) → producto de envío (`FOR KEY SHARE`) → `envio` e ítem |
-| Olvidar cliente | `cliente` (`DELETE`, que toma sus direcciones y las entregas que lo apuntan) |
+| Olvidar cliente | `cliente` (`FOR UPDATE`) → cuenta de sus entregas (sin bloquearlas) → `cliente` (`DELETE`, que toma sus direcciones y las entregas que lo apuntan). Las entregas no se piden antes del cliente: una confirmación en curso ya tiene su entrega y espera al cliente |
 | Cierre Z (006) | sin cambios: turnos (`FOR UPDATE`, por id) → lectura de órdenes sin bloquear |
 
 Regla: nadie toma una orden después de `stock_sucursal` (007), ni un consultivo de pedido después de una orden, ni `cliente` antes de una orden. La creación pública no toma ningún candado de filas de producto ni de stock, así que no participa en los ciclos de 007. Confirmar toma la orden antes que todo, como el envío de 004.

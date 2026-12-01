@@ -32,6 +32,7 @@ import {
   costoEnvioRequerido,
   distritoSinCobertura,
   idReutilizado,
+  modalidadNoDisponible,
   pagaConInsuficiente,
   productoEnvioNoConfigurado,
   telefonoInvalido,
@@ -57,7 +58,8 @@ import { TicketDePedido } from './ticket-de-pedido';
  *    cliente (solo con consentimiento), el ticket y, después de confirmar, `pedido.cambio`.
  *
  * Cualquier 422 o 409 revierte la transacción entera: no queda orden, número, cargo, cliente, ticket ni eventos. No se
- * exigen el horario, el pedido mínimo, `recibePedidosWeb` ni los límites de la web (criterio 54).
+ * exigen el horario, el pedido mínimo, `recibePedidosWeb` ni los límites de la web (criterio 54), pero sí que la modalidad
+ * (recojo o envío) esté disponible: 422 `MODALIDAD_NO_DISPONIBLE`.
  *
  * Orden de los cerrojos (plan): consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 → cargo →
  * entrega → consultivo `cliente` → `cliente` y sus direcciones.
@@ -109,6 +111,12 @@ export class PedidosTelefonicosService {
     const ahora = this.reloj.ahora();
     const config = await this.configuracion.configuracion(sucursalId);
 
+    // La modalidad sí se exige (criterio 54, precisión de la ronda 1): no hay envío ni recojo si la sucursal no los tiene
+    // activados, igual que en el pedido web (criterio 18). Antes de mirar el costo y de tocar nada. Aquí solo cuenta el
+    // interruptor de la modalidad: un producto de envío que ya no sirve no la apaga (a diferencia de la web), tiene su
+    // propio rechazo, 409 `PRODUCTO_ENVIO_NO_CONFIGURADO`, que sigue en pie (criterio 55).
+    if (entrada.tipo === 'RECOJO' ? !config.recojo : !config.envio) throw modalidadNoDisponible();
+
     // El costo de envío (criterio 55): lo decide la sucursal, o el cajero cuando está "a coordinar".
     const costo = this.costoDelPedido(entrada, normalizada, config.costoEnvio);
     const hayCargo = entrada.tipo === 'ENVIO' && compararMontos(costo, '0.00') > 0;
@@ -133,6 +141,8 @@ export class PedidosTelefonicosService {
       canal: 'TELEFONO',
       clienteNombre: normalizada.cliente.nombre,
       lineas,
+      // El producto del cargo se bloquea con los de las líneas, en una sola pasada ascendente (ronda 1, falla F2).
+      productoEnvioId: hayCargo ? config.productoEnvioId : null,
     });
 
     // El cargo de envío: un ítem más de la cuenta (el envío de 004 ya avisó `orden.cambio`).

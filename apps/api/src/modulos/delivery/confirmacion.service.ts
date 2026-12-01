@@ -58,9 +58,9 @@ function esLaMismaPersona(
  * 3. Las posiciones y el costo de envío; el envío de 004 con los precios de ahora (`confirmarYEnviar`); el cargo de envío;
  *    quién confirmó; el ticket; el evento. Todo en la transacción de la petición: cualquier 422 la revierte entera.
  *
- * Orden de los cerrojos (plan): orden, `pedido_web` y `entrega`, el envío de 004 (productos y stock de 007, en su orden), el
- * producto de envío (en `prepararCargo`) y el cliente: nadie toma una orden después del stock ni un
- * cliente antes de una orden.
+ * Orden de los cerrojos (plan): orden, `pedido_web` y `entrega`, el envío de 004 (productos de las líneas y el producto de
+ * envío, en una sola pasada ascendente, y el stock de 007, en su orden) y el cliente: nadie toma una orden después del
+ * stock ni un cliente antes de una orden. `prepararCargo` vuelve a pedir el producto de envío, que ya es suyo.
  */
 @Injectable()
 export class ConfirmacionService {
@@ -132,7 +132,12 @@ export class ConfirmacionService {
     });
     let envio: EnvioRespuesta;
     try {
-      envio = await this.ordenes.confirmarYEnviar({ ordenId, lineas: lineasEnvio });
+      envio = await this.ordenes.confirmarYEnviar({
+        ordenId,
+        lineas: lineasEnvio,
+        // El producto del cargo se bloquea con los de las líneas, en una sola pasada ascendente (ronda 1, falla F2).
+        productoEnvioId: hayCargo ? config.productoEnvioId : null,
+      });
     } catch (error) {
       throw conPosiciones(error, entrada);
     }

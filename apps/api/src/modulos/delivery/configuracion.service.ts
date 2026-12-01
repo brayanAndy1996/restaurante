@@ -11,7 +11,6 @@ import {
   PLANTILLAS_POR_DEFECTO,
   TIPOS_PLANTILLA,
   modalidadesDisponibles,
-  normalizarDistrito,
   sumarMontos,
   type ConfigDeliveryParaAceptar,
   type FaltanteDelivery,
@@ -28,6 +27,7 @@ import { CartaConsultaService } from '../carta';
 import { CartaWebConsultaService } from '../carta-web';
 import { SucursalesConsultaService, SuscripcionService } from '../plataforma';
 import { SesionActual } from '../seguridad';
+import { claveDeDistrito } from './claves';
 import { datosInvalidos, noEncontrado, referenciaInvalida } from './errores-delivery';
 
 /** El módulo del plan del que depende todo el delivery (pregunta 18). */
@@ -448,7 +448,7 @@ export class DeliveryConfiguracionService {
               empresaId,
               sucursalId,
               distrito.nombre,
-              normalizarDistrito(distrito.nombre),
+              claveDeDistrito(distrito.nombre),
               distrito.costo,
               new Date(ahora.getTime() + indice),
             ],

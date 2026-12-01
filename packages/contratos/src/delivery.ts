@@ -125,10 +125,16 @@ function sinRepetir(ids: readonly string[], ctx: z.RefinementCtx): void {
 /**
  * El nombre de un distrito sin mayúsculas, tildes ni espacios de más. Es el mismo algoritmo de `normalizarDistrito`
  * (`packages/dominio`, criterio 9), repetido aquí solo para que el esquema detecte distritos repetidos sin depender de
- * una regla que se implementa en otra fase.
+ * una regla que se implementa en otra fase. Se recorta a los 60 caracteres que admite la columna de la clave
+ * (`tarifa_envio.distrito_normalizado`), como la API: dos distritos que coinciden hasta ahí se tratan como repetidos (400)
+ * en vez de chocar con el índice único.
  */
 const distritoNormalizado = (texto: string): string =>
-  texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  Array.from(
+    texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' '),
+  )
+    .slice(0, 60)
+    .join('');
 
 // ---------------------------------------------------------------------------------------------------
 // Configuración de delivery de una sucursal (criterios 1, 2, 4 y 5)

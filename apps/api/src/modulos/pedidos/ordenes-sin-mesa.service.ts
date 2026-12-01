@@ -64,6 +64,11 @@ export interface AbrirYEnviarEntrada {
   canal: Extract<CanalOrden, 'TELEFONO'>;
   clienteNombre: string;
   lineas: readonly LineaEnvioEntradaValidada[];
+  /**
+   * El producto con el que se cobrará el envío, si el pedido lleva cargo: se bloquea en la misma pasada ascendente que las
+   * líneas (ronda 1 de ataque, falla F2) y no después, en `agregarCargo`.
+   */
+  productoEnvioId?: string | null;
 }
 
 /** El cargo de envío vigente de una orden (el ítem del producto de envío que no se anuló). */
@@ -345,6 +350,8 @@ export class OrdenesSinMesaService {
   async confirmarYEnviar(entrada: {
     ordenId: string;
     lineas: readonly LineaEnvioEntradaValidada[];
+    /** El producto del cargo de envío, si lo hay: entra en la misma pasada de candados que las líneas. */
+    productoEnvioId?: string | null;
   }): Promise<EnvioRespuesta> {
     const ordenId = entrada.ordenId.toLowerCase();
     const ahora = this.reloj.ahora();
@@ -356,7 +363,11 @@ export class OrdenesSinMesaService {
     );
     // Quien llama la bloqueó y la vio pendiente: que no esté es una carrera que no debería pasar; se rechaza sin cambios.
     if (abierta.length === 0) throw pedidoYaNoPendiente();
-    return this.envios.enviar(ordenId, { id: ordenId, lineas: [...entrada.lineas] });
+    return this.envios.enviar(
+      ordenId,
+      { id: ordenId, lineas: [...entrada.lineas] },
+      entrada.productoEnvioId == null ? [] : [entrada.productoEnvioId],
+    );
   }
 
   /**
@@ -426,7 +437,11 @@ export class OrdenesSinMesaService {
     );
     // El `id` ya es de otra orden de la empresa (de un pedido distinto, web, una mesa…): no es una réplica de este.
     if (insertada.length === 0) throw idDeClienteReutilizado();
-    const envio = await this.envios.enviar(id, { id, lineas: [...entrada.lineas] });
+    const envio = await this.envios.enviar(
+      id,
+      { id, lineas: [...entrada.lineas] },
+      entrada.productoEnvioId == null ? [] : [entrada.productoEnvioId],
+    );
     return { numero, envio };
   }
 
