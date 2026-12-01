@@ -21,6 +21,7 @@ import { MostradorService } from './mostrador.service';
 import { ReportesCaja } from './reportes-caja';
 import { TicketsDeCaja } from './tickets-de-caja';
 import { TurnosController } from './turnos.controller';
+import { TurnosDePedidos } from './turnos-de-pedidos';
 import { TurnosService } from './turnos.service';
 
 /**
@@ -46,6 +47,7 @@ import { TurnosService } from './turnos.service';
     MostradorService,
     NotasCreditoService,
     CobrosDePedidos,
+    TurnosDePedidos,
     ParametrosDeCuenta,
     AlcanceDeTurnosDeCaja,
     AlcanceDeReimpresionDeReportes,

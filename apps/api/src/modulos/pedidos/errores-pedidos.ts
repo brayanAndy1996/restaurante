@@ -286,3 +286,15 @@ export const pedidoYaNoPendiente = (): ErrorAplicacion =>
     'CONFLICTO',
     'Otra operación se estaba aplicando a los mismos datos. Intenta de nuevo',
   );
+
+/**
+ * 409 `TURNO_CERRADO` (el código de 006): el cierre Z cerró el último turno de la sucursal mientras se confirmaba un pedido
+ * web o se registraba uno por teléfono (historia 008, ronda 2 de ataque adversarial, falla F6, criterio 65). La operación
+ * se rechaza sin cambios (el pedido sigue `PENDIENTE`) en vez de dejar una orden `ABIERTA` sin ningún turno donde cobrarla.
+ */
+export const sinTurnoAbierto = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'TURNO_CERRADO',
+    'El turno de la sucursal se cerró mientras se procesaba el pedido: abre la caja e inténtalo de nuevo',
+  );

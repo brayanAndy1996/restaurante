@@ -8,6 +8,7 @@ import { AperturaDeMesasService } from './apertura-de-mesas.service';
 import { AnulacionesController } from './anulaciones.controller';
 import { AnulacionesService } from './anulaciones.service';
 import { COBROS, RegistroDeCobros } from './cobros';
+import { RegistroDeTurnos } from './turnos';
 import { CocinaController } from './cocina.controller';
 import { CocinaService } from './cocina.service';
 import { CortesiasController } from './cortesias.controller';
@@ -80,6 +81,7 @@ import { VistaOrdenService } from './vista-orden';
     LlamadosMostrador,
     OrdenesSinMesaService,
     RegistroDeCobros,
+    RegistroDeTurnos,
     { provide: COBROS, useExisting: RegistroDeCobros },
   ],
   exports: [
@@ -88,6 +90,7 @@ import { VistaOrdenService } from './vista-orden';
     CuentasDePedidos,
     OrdenesSinMesaService,
     RegistroDeCobros,
+    RegistroDeTurnos,
     COBROS,
   ],
 })

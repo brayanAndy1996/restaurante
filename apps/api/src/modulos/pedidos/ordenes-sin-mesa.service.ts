@@ -28,8 +28,10 @@ import {
   montosInconsistentes,
   ordenNoEncontrada,
   pedidoYaNoPendiente,
+  sinTurnoAbierto,
 } from './errores-pedidos';
 import { EventosPedidos } from './eventos-pedidos';
+import { RegistroDeTurnos, type ResultadoDeTurnos } from './turnos';
 import { VistaOrdenService } from './vista-orden';
 
 /** Las dos clases de orden sin mesa (historia 008): para llevar y delivery. */
@@ -176,7 +178,25 @@ export class OrdenesSinMesaService {
     @Inject(CartaVentaService) private readonly carta: CartaVentaService,
     @Inject(EventosPedidos) private readonly eventos: EventosPedidos,
     @Inject(VistaOrdenService) private readonly vista: VistaOrdenService,
+    @Inject(RegistroDeTurnos) private readonly turnos: RegistroDeTurnos,
   ) {}
+
+  /**
+   * Toma los turnos abiertos de la sucursal con `FOR SHARE` hasta el final de la transacción (historia 008, ronda 2 de
+   * ataque adversarial, falla F6, criterio 65). Quien confirma un pedido web lo llama **antes** de `bloquear` la orden: el
+   * cierre Z toma esos turnos `FOR UPDATE`, así que se serializa con la confirmación en vuelo (si la confirmación llegó
+   * primero, el Z espera y después ve la orden abierta; si el Z llegó primero, la confirmación espera y al reanudar ve el
+   * turno cerrado: `exigirTurno` la rechaza). Una sucursal sin ningún turno abierto no cambia nada: confirmar no exige
+   * un turno, solo que no se cierre debajo de la operación.
+   */
+  tomarTurnos(sucursalId: string): Promise<ResultadoDeTurnos> {
+    return this.turnos.bloquearAbiertos(sucursalId);
+  }
+
+  /** 409 `TURNO_CERRADO` si el cierre Z cerró el último turno mientras la operación esperaba: no queda dónde cobrar. */
+  exigirTurno(turnos: ResultadoDeTurnos): void {
+    if (turnos.habia > 0 && turnos.abiertos === 0) throw sinTurnoAbierto();
+  }
 
   /**
    * Toma el siguiente número del pedido de la sucursal en su día operativo (`contador_pedido`) e inserta la orden
@@ -409,6 +429,8 @@ export class OrdenesSinMesaService {
   async abrirYEnviar(
     entrada: AbrirYEnviarEntrada,
   ): Promise<{ numero: number; envio: EnvioRespuesta }> {
+    // El turno `FOR SHARE` antes que el número y la orden (ronda 2, falla F6): el cierre Z se serializa con este registro.
+    this.exigirTurno(await this.tomarTurnos(entrada.sucursalId));
     const empresaId = this.contexto.empresaActual();
     const ahora = this.reloj.ahora();
     const id = entrada.id.toLowerCase();

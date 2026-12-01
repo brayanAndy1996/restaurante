@@ -58,7 +58,7 @@ function esLaMismaPersona(
  * 3. Las posiciones y el costo de envío; el envío de 004 con los precios de ahora (`confirmarYEnviar`); el cargo de envío;
  *    quién confirmó; el ticket; el evento. Todo en la transacción de la petición: cualquier 422 la revierte entera.
  *
- * Orden de los cerrojos (plan): orden, `pedido_web` y `entrega`, el envío de 004 (productos de las líneas y el producto de
+ * Orden de los cerrojos (plan): el turno abierto de la sucursal (`FOR SHARE`, ronda 2), orden, `pedido_web` y `entrega`, el envío de 004 (productos de las líneas y el producto de
  * envío, en una sola pasada ascendente, y el stock de 007, en su orden) y el cliente: nadie toma una orden después del
  * stock ni un cliente antes de una orden. `prepararCargo` vuelve a pedir el producto de envío, que ya es suyo.
  */
@@ -93,6 +93,10 @@ export class ConfirmacionService {
     const sucursalId = this.sesion.sucursalActiva();
     const principal = this.sesion.principal();
 
+    // Antes que la orden: el turno abierto de la sucursal con `FOR SHARE` (ronda 2, falla F6, criterio 65), como la venta de
+    // mostrador de 006. El cierre Z lo toma `FOR UPDATE`: si ya lo tiene, esperamos y al reanudar vemos que no queda
+    // turno; si lo tenemos nosotros, el Z espera a que esta confirmación termine y entonces la cuenta como orden abierta.
+    const turnos = await this.ordenes.tomarTurnos(sucursalId);
     const orden = await this.ordenes.bloquear(ordenId);
     const pedido = await this.pedidosWeb.leer(ordenId, true);
     const entrega = await this.entregas.deOrden(ordenId, true);
@@ -106,6 +110,8 @@ export class ConfirmacionService {
       return this.yaResuelto(orden, pedido, huella, principal);
     }
     await this.exigirVigente(ordenId, orden, ahora);
+    // Una réplica y un vencido responden como siempre; confirmar de verdad falla si el Z cerró el último turno mientras esperábamos.
+    this.ordenes.exigirTurno(turnos);
 
     // La entrada: posiciones y costo de envío (criterios 36 y 39).
     this.validarPosiciones(pedido, entrada);

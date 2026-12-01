@@ -29,3 +29,4 @@ export type {
   MostradorParaAbrir,
 } from './cuentas-de-pedidos';
 export * from './cobros';
+export * from './turnos';
