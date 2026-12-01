@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a)»). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -76,6 +76,8 @@ La entrega 6b de la especificación 006, «Facturación electrónica» (HU-27, H
 **Sin T34 no se sale a producción:** sin adaptador real, los emisores solo pueden facturar en modo `SIMULADO`, y sus comprobantes no tienen valor tributario.
 
 La entrega 7a de la especificación 007, «Inventario: stock en la operación» (HU-20 y HU-33; HU-11 en «Quedan N»; RF-13, RF-25, RF-38, RF-67 a RF-70, RF-72, RF-73 y RF-74 en cantidades), está terminada y pendiente de integrarla a `main`. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/). Incluye la revisión, catorce rondas de ataque adversarial sobre la ruta crítica (descuento al enviar, permisos y aislamiento) y la verificación de la suite, el lint y los tipos. Ver «Inventario: stock en la operación (7a)» más abajo. La 7b (compras, costo promedio, mínimos y alertas) no ha empezado.
+
+La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a)» más abajo. La 8b (pedir desde la carta web, `apps/web`) no ha empezado.
 
 ## Requisitos
 
@@ -709,6 +711,52 @@ El usuario aprobó el 2026-11-29 las recomendaciones de las preguntas abiertas d
 pnpm --filter @restaurante/dominio test                                 # reglas puras (corre toda la suite de dominio)
 pnpm --filter @restaurante/api exec vitest run test/inventario-critica  # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
 pnpm --filter @restaurante/app e2e inventario.spec.ts                   # E2E del inventario
+```
+
+## Para llevar y delivery (8a)
+
+La 8a incluye la API (`apps/api/src/modulos/delivery/`), la bandeja y el pedido por teléfono de la PWA. Pedir desde la carta web (`apps/web`) es la 8b y todavía no existe: mientras tanto, los pedidos web se prueban contra la API pública (ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md), sección 9.6). La especificación, el plan y las tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/), y el plan guarda las decisiones de las cinco rondas de ataque adversarial.
+
+### Qué hace
+
+- **Pedido web** (HU-21, RF-42 a RF-46): el cliente arma su pedido en la carta de la sucursal (por ahora, por la API pública), deja sus datos y su consentimiento, y el sistema lo guarda como una orden `PENDIENTE` con su número y le abre WhatsApp hacia el local con el resumen. No llega a cocina hasta que el Cajero lo confirma. Vence a los 30 minutos sin respuesta.
+- **Bandeja** (HU-22): quien tiene `GESTIONAR_PEDIDOS_WEB` ve en Caja los pedidos "Por confirmar", "En curso" y "Recientes" de la sucursal, con un aviso sonoro para los nuevos. Confirmar pasa la orden a `ABIERTA` y la envía a cocina (comanda por estación, descuento de stock) en el mismo paso; rechazar deja un motivo, sin tocar cocina ni stock.
+- **Pedido por teléfono** (HU-23, RF-47, RF-48): el Cajero lo registra con el cliente reconocido por su celular (hasta 5 direcciones guardadas); nace ya `ABIERTA` y va a cocina al registrarse.
+- **Costo de envío** (RF-45): fijo, por distrito o a coordinar por el Cajero al confirmar; entra a la cuenta y al comprobante como una línea más, con el producto que elige el Administrador.
+- **Mensajes al cliente** (HU-24, RF-49): cuatro plantillas por empresa (confirmado, rechazado, listo para recoger, en camino) con marcadores; abren WhatsApp con el texto listo, sin envío automático.
+- **Clientes y consentimiento** (RF-43, RNF-15): la ficha de un cliente (nombre, teléfono, hasta 5 direcciones) se crea o actualiza solo al confirmar un pedido web o al registrar uno por teléfono con consentimiento; nunca se comparte entre empresas, y el Administrador puede "olvidar" una ficha.
+- **Cierre de caja** (RF-55): un pedido web pendiente vigente bloquea el cierre Z del último turno, igual que una mesa o una pre-cuenta abierta; confirmar y el cierre se serializan por el turno, así que ninguno decide con una lectura vieja.
+- **Mismo circuito de siempre:** desde que se confirma, el pedido se cobra, se mueve de medio de pago, se cancela y se comprueba como cualquier orden (006); solo mover, unir y pedir pre-cuenta quedan reservados a las mesas.
+
+### Configurar una sucursal para recibir pedidos
+
+Ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md), que recorre Ajustes › Delivery (modalidades, costo de envío, producto de envío, pedido mínimo, formas de pago, tiempo estimado y mensajes al cliente), la bandeja, confirmar y rechazar, el pedido por teléfono, el KDS y el cierre de caja, paso a paso con la empresa de demostración.
+
+### Cómo se relaciona con pedidos, carta, caja y carta web
+
+- **Tablas.** `delivery` es dueño de `delivery_sucursal`, `tarifa_envio`, `plantilla_mensaje`, `cliente`, `cliente_direccion`, `entrega` y `pedido_web`. `pedidos` sigue siendo dueño de la orden: `OrdenesSinMesaService` es la única puerta de `delivery` hacia ella (crear la orden pendiente, confirmarla y enviarla a cocina con `EnviosService` de 004, rechazarla, vencerla, agregar el cargo de envío y los resúmenes de la bandeja). `delivery` no lee las tablas de `pedidos`, `carta` ni `plataforma`; `pedidos` no depende de `delivery`.
+- **El pedido web es una orden más**, con tres estados nuevos (`PENDIENTE`, `RECHAZADA`, `VENCIDA`) en `ESTADOS_ORDEN`: salón, caja y cocina no cambian, porque lo que no es `ABIERTA`/`EN_PRECUENTA` ya quedaba fuera de sus listas.
+- **Carta** (`carta`) le da `CartaVentaService.prepararCargo` (la línea del costo de envío, con el mismo precio controlado que cualquier línea de la carta) y `CartaConsultaService.esProductoDeEnvioValido`.
+- **Carta web** (`carta-web`) le da el nombre de la carta y su publicación; las tres rutas públicas nuevas (`/publico/cartas/:empresaSlug/:sucursalSlug/condiciones-pedido|pedidos|pedidos/:id`) reutilizan sin cambios la resolución pública de la empresa y la sucursal, la validación de líneas y los límites por conexión de 005.
+- **Reglas puras** en `packages/dominio/src/delivery/` (vencimiento, transiciones, aceptación de pedidos web, montos del envío y el pedido mínimo, normalización de teléfonos y distritos, textos de WhatsApp), con `decimal.js` para los montos.
+- **Orden de los cerrojos:** confirmar y el pedido por teléfono toman el turno abierto de la sucursal (`FOR SHARE`) **antes que la orden**, igual que ya hace la venta de mostrador de 006 (detalle completo en [`specs/008-para-llevar-y-delivery/plan.md`](specs/008-para-llevar-y-delivery/plan.md), «Orden de los cerrojos»): así el cierre Z, que toma el turno `FOR UPDATE`, nunca decide con una lectura de órdenes que puede quedar vieja.
+
+### Límites conocidos
+
+- Fuera de esta entrega: el delivery completo (repartidores, zonas con mapa, seguimiento en vivo), WhatsApp automático con la API oficial, precios distintos por canal, Rappi o PedidosYa, y el pago en línea.
+- El total y el "paga con" que ve el cliente al pedir no incluyen el ICBPER (si el producto de envío lo aplica); el Cajero ve la diferencia al confirmar y puede avisar antes de cobrar.
+- Sin el módulo `PEDIDOS_WEB`, un pedido web pendiente sigue bloqueando el cierre Z hasta que vence (nunca más de 30 minutos): es una espera acotada que se resuelve sola.
+- Hasta que exista la 8b, un pedido web solo se puede crear contra la API pública (con `curl` o similar), no desde una pantalla pensada para el cliente.
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/delivery-critica/` (la API contra PostgreSQL real: aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y `packages/dominio/test/delivery/` (reglas puras: vencimiento, transiciones, aceptación y montos; no usan base de datos). Las de desarrollo están en `apps/api/test/delivery/`.
+- **E2E:** `apps/app/e2e/pedidos.spec.ts` recorre el flujo completo (configurar, pedido web, aviso, confirmar, cocina, cobro, rechazo, pedido por teléfono y bloqueo del cierre) en viewport de celular y de tablet.
+
+```bash
+pnpm --filter @restaurante/dominio test                              # reglas puras (corre toda la suite de dominio)
+pnpm --filter @restaurante/api exec vitest run test/delivery-critica # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
+pnpm --filter @restaurante/app e2e pedidos.spec.ts                   # E2E de para llevar y delivery
 ```
 
 ## Pruebas

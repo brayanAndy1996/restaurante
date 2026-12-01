@@ -90,7 +90,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T29 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1 a P6 (ni las protegidas de 001 a 007, salvo los ajustes autorizados de la fase B).
 - [x] T30 · revisor · Comparar 8a con `spec.md`, `plan.md` y `CLAUDE.md` (módulos dueños de sus tablas, RLS, `decimal.js`, idempotencia, efectos después de confirmar, nombres en español).
 - [x] T31 · tester · Suite completa, lint, tipos, presupuesto y E2E. (El E2E de 008 todavía no existe: depende de C5, que sigue pendiente. El E2E de 001 a 007 no se repitió: nada de la API tocada en 8a cambia sus contratos públicos ni sus pruebas protegidas, que ya quedaron 100% en verde.)
-- [ ] T32 · documentador · Commit de cierre de 8a; `README.md`, una guía nueva en `docs/guia-de-uso/` con el número que siga (configurar, bandeja, confirmar, teléfono, mensajes, clientes) y las notas de `docs/aprendizaje/` que correspondan.
+- [x] T32 · documentador · Commit de cierre de 8a; `README.md`, una guía nueva en `docs/guia-de-uso/` con el número que siga (configurar, bandeja, confirmar, teléfono, mensajes, clientes) y las notas de `docs/aprendizaje/` que correspondan.
 - [ ] T33 · orquestador · Llevar a los documentos compartidos los "Cambios propuestos" aprobados.
 
 ---
