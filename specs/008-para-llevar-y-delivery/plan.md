@@ -247,6 +247,18 @@ La ronda 2 revisó primero los 4 arreglos de la ronda 1 (sin hallazgos nuevos en
 
 No hubo más hallazgos en el resto de la ronda (pedidos falsos, límites antifraude, montos manipulados, aislamiento, datos extremos en el ticket/WhatsApp, rutas sin clasificar): el revisor puede confirmarlo con el reporte completo del adversarial.
 
+## Decisiones tras la ronda 3 de ataque adversarial (2026-12-01)
+
+La ronda 3 se centró en el riesgo de abrazo mortal entre confirmar y el cobro que la ronda 2 dejó sin cerrar, y lo descartó: `cobros.service.ts` toma la orden `FOR UPDATE` y después el turno, pero con `FOR SHARE`, igual que confirmar; dos `FOR SHARE` sobre el turno no chocan entre sí, así que no hay ciclo (confirmado con SQL directo y contra la API real, con un Z en cola de por medio). Ninguna otra ruta toma el turno con un candado exclusivo salvo el cierre Z y el reporte X/Z, y ninguna de las dos tiene una orden tomada antes. **No hace falta ningún cambio por este riesgo; queda cerrado.**
+
+Encontró 1 falla:
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| `claveDeDireccion` deja de unir la dirección y el distrito normalizados con un separador literal (`` `${a}\|${b}` ``, que una dirección o un distrito con un `\|` de verdad puede falsificar) y pasa a `JSON.stringify([normalizarDireccion(direccion), normalizarDistrito(distrito ?? '')])` (o el nombre que tenga la función de dirección), recortado al límite de la columna como ya hace hoy. | Escapar el `\|` a mano, o prohibir ese carácter en la entrada | `JSON.stringify` de un arreglo ya escapa cualquier carácter que sus elementos contengan, sin inventar una regla de escape propia ni restringir qué puede escribir el cliente en su dirección; es la misma idea que ya usan otras claves compuestas del proyecto (una lista, no una concatenación con separador). |
+
+Dos observaciones del ataque que no son fallas, por si otra ronda las repite: tras el 409 `TURNO_CERRADO`, un reintento sin turno abierto confirma igual (el plan ya lo permite, es un 409 pasajero); el teléfono revisa la réplica por `id` antes de tomar el turno, así que nunca ve ese 409 en una réplica.
+
 ## Orden de implementación
 
 Primero **8a** completa (fases A, B, C y D, y su commit de cierre); después **8b** (fases A, C y D). El detalle está en `tasks.md`.
