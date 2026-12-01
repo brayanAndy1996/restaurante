@@ -17,6 +17,7 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { OrdenesSinMesaService, type OrdenSinMesaBloqueada } from '../pedidos';
 import { SesionActual, UsuariosConsultaService } from '../seguridad';
 import { BandejaService } from './bandeja.service';
+import { ClientesService } from './clientes.service';
 import { DeliveryConfiguracionService } from './configuracion.service';
 import { Entregas, type EntregaLeida } from './entregas';
 import {
@@ -58,7 +59,7 @@ function esLaMismaPersona(
  *    quién confirmó; el ticket; el evento. Todo en la transacción de la petición: cualquier 422 la revierte entera.
  *
  * Orden de los cerrojos (plan): orden, `pedido_web` y `entrega`, el envío de 004 (productos y stock de 007, en su orden), el
- * producto de envío (en `prepararCargo`) y, en el grupo C4, el cliente: nadie toma una orden después del stock ni un
+ * producto de envío (en `prepararCargo`) y el cliente: nadie toma una orden después del stock ni un
  * cliente antes de una orden.
  */
 @Injectable()
@@ -76,6 +77,7 @@ export class ConfirmacionService {
     @Inject(DeliveryConfiguracionService)
     private readonly configuracion: DeliveryConfiguracionService,
     @Inject(EventosDelivery) private readonly eventos: EventosDelivery,
+    @Inject(ClientesService) private readonly clientes: ClientesService,
   ) {}
 
   // ---------------------------------------------------------------------------------------------------
@@ -144,7 +146,21 @@ export class ConfirmacionService {
         avisar: false,
       });
     }
-    // La ficha del cliente se escribe aquí al confirmar (criterios 40 y 71): grupo C4 (T17), después de la orden.
+    // La ficha del cliente se escribe aquí, al confirmar (criterios 40 y 71), con su consentimiento y después de la
+    // orden y la entrega; crear el pedido no la toca.
+    if (entrega.consentimiento !== null) {
+      const clienteId = await this.clientes.guardar({
+        nombre: entrega.nombre,
+        telefono: entrega.telefono,
+        direccion: entrega.direccion,
+        referencia: entrega.referencia,
+        distrito: entrega.distrito,
+        canal: 'WEB',
+        consentimiento: entrega.consentimiento,
+        en: ahora,
+      });
+      await this.entregas.asignarCliente(ordenId, clienteId, ahora);
+    }
 
     // Quién confirmó, cuándo, las líneas, el costo y el tiempo (criterios 41 y 78).
     const lineasConfirmadas = [...entrada.lineas]

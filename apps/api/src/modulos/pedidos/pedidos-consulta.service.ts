@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import type { EstadoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
+import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { OrdenesVigentes } from '../impresion';
 import { UsoDeMesas } from '../salon';
 
@@ -46,6 +47,7 @@ export class PedidosConsultaService implements OnModuleInit {
     @Inject(CONEXION_API) private readonly conexion: Sequelize,
     @Inject(UsoDeMesas) private readonly usos: UsoDeMesas,
     @Inject(OrdenesVigentes) private readonly vigentes: OrdenesVigentes,
+    @Inject(RELOJ) private readonly reloj: Reloj,
   ) {}
 
   onModuleInit(): void {
@@ -130,22 +132,50 @@ export class PedidosConsultaService implements OnModuleInit {
   }
 
   /**
-   * `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA`. Historia 008 (criterio 65): `ahora` es el
-   * instante del reloj de la API con el que, en la fase C, también se cuentan los pedidos web `PENDIENTE` vigentes (los
-   * vencidos no). Hoy `ahora` no cambia nada.
+   * `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA` o, desde la historia 008 (criterio 65), un pedido web
+   * `PENDIENTE` vigente: con `vence_en` posterior a `ahora`. Los vencidos (guardados o no) no cuentan. `ahora` es el instante
+   * del reloj de la API (sin él, el reloj inyectado, no el `now()` de PostgreSQL, así `RelojManual` gobierna las pruebas).
    */
   async hayOrdenesAbiertas(
     sucursalId: string,
     transaccion?: Transaction,
     ahora?: Date,
   ): Promise<boolean> {
-    void ahora;
     const filas = await this.conexion.query<{ hay: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM orden
-                       WHERE sucursal_id = $1 AND estado IN ('ABIERTA', 'EN_PRECUENTA')) AS hay`,
-      { bind: [sucursalId], type: QueryTypes.SELECT, transaction: transaccion },
+                       WHERE sucursal_id = $1
+                         AND (estado IN ('ABIERTA', 'EN_PRECUENTA')
+                              OR (estado = 'PENDIENTE' AND vence_en > $2))) AS hay`,
+      {
+        bind: [sucursalId, ahora ?? this.reloj.ahora()],
+        type: QueryTypes.SELECT,
+        transaction: transaccion,
+      },
     );
     return filas[0]?.hay === true;
+  }
+
+  /**
+   * Cuántas órdenes bloquean el cierre de caja (el `ordenes` del 409 `CIERRE_BLOQUEADO`, historia 006 criterio 33 y 008
+   * criterio 65): las `ABIERTA` y `EN_PRECUENTA` más los pedidos web `PENDIENTE` vigentes. La misma condición que
+   * `hayOrdenesAbiertas`.
+   */
+  async contarOrdenesAbiertas(
+    sucursalId: string,
+    transaccion?: Transaction,
+    ahora?: Date,
+  ): Promise<number> {
+    const filas = await this.conexion.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM orden
+        WHERE sucursal_id = $1
+          AND (estado IN ('ABIERTA', 'EN_PRECUENTA') OR (estado = 'PENDIENTE' AND vence_en > $2))`,
+      {
+        bind: [sucursalId, ahora ?? this.reloj.ahora()],
+        type: QueryTypes.SELECT,
+        transaction: transaccion,
+      },
+    );
+    return filas[0]?.n ?? 0;
   }
 
   /** Las órdenes abiertas de la sucursal, de la más antigua a la más nueva. */

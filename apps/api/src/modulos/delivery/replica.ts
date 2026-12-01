@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { PedidoWebEntradaValidada } from '@restaurante/contratos';
+import type {
+  PedidoTelefonicoEntradaValidada,
+  PedidoWebEntradaValidada,
+} from '@restaurante/contratos';
 import { sumarMontos, type FormaPagoPedido, type TipoPedido } from '@restaurante/dominio';
 import { jsonCanonico } from '../../nucleo/idempotencia';
 
@@ -93,6 +96,74 @@ export function huellaDeConfirmacion(entrada: {
         lineas,
         costoEnvio: entrada.costoEnvio === undefined ? null : sumarMontos([entrada.costoEnvio]),
         tiempoEstimadoMinutos: entrada.tiempoEstimadoMinutos ?? null,
+      }),
+      'utf8',
+    )
+    .digest();
+}
+
+/**
+ * La entrada de un pedido por teléfono normalizada (criterio 56): lo del pedido web más el costo de envío con 2 decimales,
+ * el tiempo estimado y el consentimiento, que también son parte de lo que pidió el cajero.
+ */
+export interface EntradaTelefonicaNormalizada extends EntradaWebNormalizada {
+  costoEnvio: string | null;
+  tiempoEstimadoMinutos: number | null;
+  consentimiento: boolean;
+}
+
+export function normalizarEntradaTelefonica(
+  entrada: PedidoTelefonicoEntradaValidada,
+  e164: string,
+): EntradaTelefonicaNormalizada {
+  return {
+    id: entrada.id.toLowerCase(),
+    tipo: entrada.tipo,
+    lineas: entrada.lineas.map((linea) => ({
+      productoId: linea.productoId.toLowerCase(),
+      modificadorIds: linea.modificadorIds.map((id) => id.toLowerCase()).sort(),
+      cantidad: linea.cantidad,
+      observacion: linea.observacion ?? null,
+    })),
+    cliente: { nombre: entrada.cliente.nombre, telefono: e164 },
+    entrega:
+      entrada.tipo === 'ENVIO'
+        ? {
+            direccion: entrada.entrega.direccion,
+            referencia: entrada.entrega.referencia,
+            distrito: entrada.entrega.distrito ?? null,
+          }
+        : null,
+    pago: {
+      forma: entrada.pago.forma,
+      pagaCon: entrada.pago.pagaCon === undefined ? null : sumarMontos([entrada.pago.pagaCon]),
+    },
+    ruc: entrada.ruc ?? null,
+    nota: entrada.nota ?? null,
+    costoEnvio: entrada.costoEnvio === undefined ? null : sumarMontos([entrada.costoEnvio]),
+    tiempoEstimadoMinutos: entrada.tiempoEstimadoMinutos ?? null,
+    consentimiento: entrada.consentimiento,
+  };
+}
+
+/** Huella de la entrada normalizada de un pedido por teléfono, sin el `id`; se guarda en `entrega.huella_entrada`. */
+export function huellaDeEntradaTelefonica(entrada: EntradaTelefonicaNormalizada): Buffer {
+  const { tipo, lineas, cliente, entrega, pago, ruc, nota, costoEnvio, tiempoEstimadoMinutos } =
+    entrada;
+  return createHash('sha256')
+    .update(
+      jsonCanonico({
+        canal: 'TELEFONO',
+        tipo,
+        lineas,
+        cliente,
+        entrega,
+        pago,
+        ruc,
+        nota,
+        costoEnvio,
+        tiempoEstimadoMinutos,
+        consentimiento: entrada.consentimiento,
       }),
       'utf8',
     )

@@ -39,6 +39,7 @@ import {
   sinImpresora,
 } from './errores-delivery';
 import { revisionDeLinea } from './lineas-del-pedido';
+import { MensajesDePedido } from './mensajes';
 import { PedidoWebGuardado, type PedidoWebLeido } from './pedido-web-guardado';
 import { TicketDePedido } from './ticket-de-pedido';
 
@@ -51,7 +52,7 @@ const MAXIMO_RECIENTES = 30;
  * envío que se agrega después y el ticket. Todo corre en la transacción de la petición con la sucursal activa de la sesión;
  * la lista se arma con un número fijo de consultas (el mismo con 3 que con 60 pedidos). Un pendiente cuyo `venceEn` ya
  * pasó sale `VENCIDA` sin escribir nada (criterio 35, `estadoVigentePedido` con el reloj de la API). Los mensajes por
- * WhatsApp (criterio 67) llegan en el grupo C4 (T18).
+ * WhatsApp (criterio 67) usan las plantillas de la empresa (`MensajesDePedido`).
  */
 @Injectable()
 export class BandejaService {
@@ -67,6 +68,7 @@ export class BandejaService {
     @Inject(DeliveryConfiguracionService)
     private readonly configuracion: DeliveryConfiguracionService,
     @Inject(TicketDePedido) private readonly ticket: TicketDePedido,
+    @Inject(MensajesDePedido) private readonly mensajesDePedido: MensajesDePedido,
   ) {}
 
   // ---------------------------------------------------------------------------------------------------
@@ -357,10 +359,33 @@ export class BandejaService {
     return resultado;
   }
 
-  /** `GET /pedidos/:id/mensajes` (criterio 67). **Firma**: la lógica llega en el grupo C4 (T18). */
-  mensajes(ordenId: string): Promise<MensajesRespuesta> {
-    void ordenId;
-    throw new Error('No implementado');
+  // ---------------------------------------------------------------------------------------------------
+  // Los mensajes al cliente (criterios 67 a 69)
+  // ---------------------------------------------------------------------------------------------------
+
+  /**
+   * `GET /pedidos/:id/mensajes`: las cuatro plantillas de la empresa llenas con los datos del pedido y, con un celular, el
+   * enlace de WhatsApp al cliente (`url` es `null` con un fijo). La API no envía nada (criterio 68). `{total}` es el de la
+   * cuenta, o el del pedido si todavía está pendiente; `{tiempo}`, el de la entrega o, si aún no tiene, el de la
+   * configuración; `{motivo}`, el del rechazo. 404 si el pedido no es de la sucursal activa.
+   */
+  async mensajes(ordenIdEntrada: string): Promise<MensajesRespuesta> {
+    const ordenId = ordenIdEntrada.toLowerCase();
+    const sucursalId = this.sesion.sucursalActiva();
+    const detalle = await this.armarDetalle(ordenId);
+    const tiempo =
+      detalle.entrega.tiempoEstimadoMinutos ??
+      (await this.configuracion.configuracion(sucursalId)).tiempoEstimadoMinutos;
+    const mensajes = await this.mensajesDePedido.todos({
+      sucursalId,
+      nombre: detalle.entrega.nombre,
+      telefono: detalle.entrega.telefono,
+      numero: detalle.numero,
+      total: detalle.cuenta?.total ?? detalle.totalCliente ?? detalle.totalActual,
+      tiempoEstimadoMinutos: tiempo,
+      motivo: detalle.rechazado?.motivo ?? null,
+    });
+    return { mensajes };
   }
 
   // ---------------------------------------------------------------------------------------------------

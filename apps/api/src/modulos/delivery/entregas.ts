@@ -26,6 +26,24 @@ export interface EntregaNueva {
   creadoEn: Date;
 }
 
+/** Lo que se guarda de la entrega de un pedido por teléfono al registrarlo (criterios 53 y 54). */
+export interface EntregaTelefonicaNueva extends Omit<
+  EntregaNueva,
+  'consentimientoVersion' | 'consentimientoEn'
+> {
+  /** `null` si el cliente no dio su consentimiento por teléfono: la entrega se guarda y no hay ficha. */
+  consentimiento: { version: string; en: Date } | null;
+  /** SHA-256 de la entrada normalizada: reconoce la réplica del mismo `id` (criterio 56). */
+  huellaEntrada: Buffer;
+  tiempoEstimadoMinutos: number | null;
+}
+
+/** Lo que una réplica por `id` necesita de la entrega de un pedido por teléfono ya registrado. */
+export interface EntregaTelefonicaGuardada {
+  sucursalId: string;
+  huellaEntrada: Buffer | null;
+}
+
 /** La entrega de un pedido tal como la leen la bandeja, la confirmación y el ticket. */
 export interface EntregaLeida {
   ordenId: string;
@@ -122,6 +140,60 @@ export class Entregas {
         ],
         type: QueryTypes.INSERT,
       },
+    );
+  }
+
+  /** Guarda la entrega del pedido por teléfono: con la huella de la entrada y el consentimiento que dio el cliente (o ninguno). */
+  async insertarDePedidoTelefonico(entrega: EntregaTelefonicaNueva): Promise<void> {
+    await this.conexion.query(
+      `INSERT INTO entrega (empresa_id, orden_id, sucursal_id, nombre, telefono, direccion, referencia, distrito,
+                            forma_pago, paga_con, ruc, nota, modo_costo_envio, costo_envio, tiempo_estimado_minutos,
+                            cliente_id, consentimiento, consentimiento_version, consentimiento_en, huella_entrada,
+                            creado_en, actualizado_en)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULL, $16, $17, $18, $19, $20, $20)`,
+      {
+        bind: [
+          this.contexto.empresaActual(),
+          entrega.ordenId,
+          entrega.sucursalId,
+          entrega.nombre,
+          entrega.telefono,
+          entrega.direccion,
+          entrega.referencia,
+          entrega.distrito,
+          entrega.formaPago,
+          entrega.pagaCon,
+          entrega.ruc,
+          entrega.nota,
+          entrega.modoCostoEnvio,
+          entrega.costoEnvio,
+          entrega.tiempoEstimadoMinutos,
+          entrega.consentimiento !== null,
+          entrega.consentimiento?.version ?? null,
+          entrega.consentimiento?.en ?? null,
+          entrega.huellaEntrada,
+          entrega.creadoEn,
+        ],
+        type: QueryTypes.INSERT,
+      },
+    );
+  }
+
+  /** La sucursal y la huella de la entrada de la entrega de esa orden (la réplica por `id` de un pedido por teléfono, criterio 56). */
+  async huellaDeOrden(ordenId: string): Promise<EntregaTelefonicaGuardada | null> {
+    const filas = await this.conexion.query<{ sucursal_id: string; huella_entrada: Buffer | null }>(
+      'SELECT sucursal_id, huella_entrada FROM entrega WHERE orden_id = $1',
+      { bind: [ordenId], type: QueryTypes.SELECT },
+    );
+    const f = filas[0];
+    return f === undefined ? null : { sucursalId: f.sucursal_id, huellaEntrada: f.huella_entrada };
+  }
+
+  /** La entrega queda con el cliente de la ficha que se guardó al confirmar o registrar (criterio 40). */
+  async asignarCliente(ordenId: string, clienteId: string, en: Date): Promise<void> {
+    await this.conexion.query(
+      'UPDATE entrega SET cliente_id = $2, actualizado_en = $3 WHERE orden_id = $1',
+      { bind: [ordenId, clienteId, en], type: QueryTypes.UPDATE },
     );
   }
 

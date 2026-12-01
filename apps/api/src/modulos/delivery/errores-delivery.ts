@@ -218,3 +218,13 @@ export const ordenNoAbiertaDelPedido = (): ErrorAplicacion =>
 /** 409 `SIN_IMPRESORA` (criterio 63): la sucursal no tiene impresora de caja para el ticket del pedido. */
 export const sinImpresora = (): ErrorAplicacion =>
   new ErrorAplicacion(409, 'SIN_IMPRESORA', 'La sucursal no tiene una impresora de caja activa');
+
+// ---------------------------------------------------------------------------------------------------
+// Pedido por teléfono y clientes (criterios 52 a 56 y 73)
+// ---------------------------------------------------------------------------------------------------
+
+/** 400 `DATOS_INVALIDOS` del teléfono escrito (criterios 52 y 54): no es un celular ni un fijo peruano. */
+export const telefonoInvalido = (campo: string, mensaje: string): ErrorAplicacion =>
+  new ErrorAplicacion(400, 'DATOS_INVALIDOS', 'Los datos enviados no son válidos', [
+    { campo, mensaje },
+  ]);

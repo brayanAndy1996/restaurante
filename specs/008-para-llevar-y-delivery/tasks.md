@@ -68,11 +68,11 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C4 · Teléfono, clientes, mensajes, cierre de caja y permisos (HU-23, HU-24, RF-47 a RF-49, RF-55)
 
-- [ ] T16 · backend · `OrdenesSinMesaService.abrirYEnviar` y `PedidosTelefonicosService` (todo o nada, réplicas por IK y por `id`, cargo, ticket, eventos). (criterios 53 a 57)
-- [ ] T17 · backend · `ClientesService`: búsqueda exacta, guardar al confirmar y al registrar (consentimiento, direcciones, tope de 5), olvidar con auditoría. (criterios 40, 52, 70 a 74)
-- [ ] T18 · backend · Mensajes de un pedido con las plantillas de la empresa. (criterios 67 a 69)
-- [ ] T19 · backend · `hayOrdenesAbiertas` con los pendientes vigentes y el reloj de la API, y su uso en el cierre de 006. (criterios 65, 66)
-- [ ] T20 · backend · `@Permiso`, `@RequiereModulo` y `@Publica` en todas las rutas según la tabla de endpoints; trazabilidad de quién confirmó o rechazó. (criterios 76 a 80)
+- [x] T16 · backend · `OrdenesSinMesaService.abrirYEnviar` y `PedidosTelefonicosService` (todo o nada, réplicas por IK y por `id`, cargo, ticket, eventos). (criterios 53 a 57)
+- [x] T17 · backend · `ClientesService`: búsqueda exacta, guardar al confirmar y al registrar (consentimiento, direcciones, tope de 5), olvidar con auditoría. (criterios 40, 52, 70 a 74)
+- [x] T18 · backend · Mensajes de un pedido con las plantillas de la empresa. (criterios 67 a 69)
+- [x] T19 · backend · `hayOrdenesAbiertas` con los pendientes vigentes y el reloj de la API, y su uso en el cierre de 006. (criterios 65, 66)
+- [x] T20 · backend · `@Permiso`, `@RequiereModulo` y `@Publica` en todas las rutas según la tabla de endpoints; trazabilidad de quién confirmó o rechazó. (criterios 76 a 80)
 - [ ] T21 · tester · Suite, lint y tipos; P1 a P6 en verde.
 
 #### C5 · PWA (HU-22, HU-23, HU-24)

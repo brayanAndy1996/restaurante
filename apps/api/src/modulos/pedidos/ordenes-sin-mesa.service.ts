@@ -30,6 +30,7 @@ import {
   pedidoYaNoPendiente,
 } from './errores-pedidos';
 import { EventosPedidos } from './eventos-pedidos';
+import { VistaOrdenService } from './vista-orden';
 
 /** Las dos clases de orden sin mesa (historia 008): para llevar y delivery. */
 export type TipoOrdenSinMesa = Extract<TipoOrden, 'PARA_LLEVAR' | 'DELIVERY'>;
@@ -155,8 +156,8 @@ export interface OrdenParaEstadoPublico {
  * `contador_pedido`, y este servicio es la única puerta de `delivery` a ellas. Todo corre dentro de la transacción de
  * quien llama. Grupo C2 (T9): `crearPendiente`, `bloquear`, `guardarVencida` y lo que el pedido web público lee de la
  * orden (`pendientesDe`, `contarPendientesVigentes`, `paraEstadoPublico` y `totalesDeCuentas`). Grupo C3 (T12):
- * `confirmarYEnviar`, `rechazar`, `agregarCargo`, `cargoVigente`, `resumenes` y `leer` (el detalle). `abrirYEnviar` sigue
- * siendo una **firma** de la fase A: la lógica llega en el grupo C4 (T16).
+ * `confirmarYEnviar`, `rechazar`, `agregarCargo`, `cargoVigente`, `resumenes` y `leer` (el detalle). Grupo C4 (T16):
+ * `abrirYEnviar` (el pedido por teléfono) y `envioDe` (su réplica).
  */
 @Injectable()
 export class OrdenesSinMesaService {
@@ -169,6 +170,7 @@ export class OrdenesSinMesaService {
     @Inject(EnviosService) private readonly envios: EnviosService,
     @Inject(CartaVentaService) private readonly carta: CartaVentaService,
     @Inject(EventosPedidos) private readonly eventos: EventosPedidos,
+    @Inject(VistaOrdenService) private readonly vista: VistaOrdenService,
   ) {}
 
   /**
@@ -185,17 +187,7 @@ export class OrdenesSinMesaService {
     const empresaId = this.contexto.empresaActual();
     const ahora = this.reloj.ahora();
     const id = entrada.id.toLowerCase();
-    const horaCorte = await this.sucursales.horaCorte(entrada.sucursalId);
-    const dia = diaOperativo(ahora, horaCorte ?? '00:00');
-    const [contador] = await this.conexion.query<{ ultimo: number }>(
-      `INSERT INTO contador_pedido (empresa_id, sucursal_id, dia_operativo, ultimo, creado_en, actualizado_en)
-       VALUES ($1, $2, $3::date, 1, $4, $4)
-       ON CONFLICT (empresa_id, sucursal_id, dia_operativo)
-       DO UPDATE SET ultimo = contador_pedido.ultimo + 1, actualizado_en = EXCLUDED.actualizado_en
-       RETURNING ultimo`,
-      { bind: [empresaId, entrada.sucursalId, dia, ahora], type: QueryTypes.SELECT },
-    );
-    const numero = contador!.ultimo;
+    const { numero, dia } = await this.tomarNumero(entrada.sucursalId, ahora);
     const insertada = await this.conexion.query<{ id: string }>(
       `INSERT INTO orden (id, empresa_id, sucursal_id, tipo, canal, estado, mozo_id, comensales, abierta_en,
                           sin_consumo, version, vence_en, cliente_nombre, numero_pedido, dia_operativo_pedido,
@@ -394,10 +386,79 @@ export class OrdenesSinMesaService {
     );
   }
 
-  /** Registra un pedido por teléfono: la orden `ABIERTA` con su número y su envío de 004, sin cobro (criterio 53). */
-  abrirYEnviar(entrada: AbrirYEnviarEntrada): Promise<{ numero: number; envio: EnvioRespuesta }> {
-    void entrada;
-    throw new Error('No implementado');
+  /**
+   * Registra un pedido por teléfono (criterio 53): toma el número del pedido, crea la orden `ABIERTA` de canal `TELEFONO`
+   * (sin mozo, 1 comensal, `abierta_en` igual a ahora, `cliente_nombre`, sin vencimiento) y envía sus líneas con el envío de
+   * 004 (`EnviosService.enviar`, con el id del envío igual al de la orden; cada línea con el tiempo y el "para llevar" que
+   * trae). Todo en la transacción de quien llama: si el envío lanza (líneas rechazadas, `STOCK_INSUFICIENTE`,
+   * `MONTO_FUERA_DE_RANGO`) o algo falla después (el cargo, el "paga con"), la orden, el número, el envío, las comandas y la
+   * llamada al inventario se revierten juntos y el número no se consume. La réplica por `id` la resuelve quien llama antes de
+   * abrir nada: un `id` que ya es de otra orden es 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`.
+   */
+  async abrirYEnviar(
+    entrada: AbrirYEnviarEntrada,
+  ): Promise<{ numero: number; envio: EnvioRespuesta }> {
+    const empresaId = this.contexto.empresaActual();
+    const ahora = this.reloj.ahora();
+    const id = entrada.id.toLowerCase();
+    const { numero, dia } = await this.tomarNumero(entrada.sucursalId, ahora);
+    const insertada = await this.conexion.query<{ id: string }>(
+      `INSERT INTO orden (id, empresa_id, sucursal_id, tipo, canal, estado, mozo_id, comensales, abierta_en,
+                          sin_consumo, version, vence_en, cliente_nombre, numero_pedido, dia_operativo_pedido,
+                          creado_en, actualizado_en)
+       VALUES ($1, $2, $3, $4, $5, 'ABIERTA', NULL, 1, $6, false, 1, NULL, $7, $8, $9::date, $6, $6)
+       ON CONFLICT DO NOTHING
+       RETURNING id`,
+      {
+        bind: [
+          id,
+          empresaId,
+          entrada.sucursalId,
+          entrada.tipo,
+          entrada.canal,
+          ahora,
+          entrada.clienteNombre,
+          numero,
+          dia,
+        ],
+        type: QueryTypes.SELECT,
+      },
+    );
+    // El `id` ya es de otra orden de la empresa (de un pedido distinto, web, una mesa…): no es una réplica de este.
+    if (insertada.length === 0) throw idDeClienteReutilizado();
+    const envio = await this.envios.enviar(id, { id, lineas: [...entrada.lineas] });
+    return { numero, envio };
+  }
+
+  /**
+   * El envío de 004 de la orden tal como salió (el que lleva el id de la orden): la réplica de un pedido por teléfono
+   * (criterio 56) lo arma igual que la primera vez, sin crear nada. 404 si la orden no es de la sucursal activa.
+   */
+  envioDe(ordenId: string): Promise<EnvioRespuesta> {
+    return this.vista.armarEnvio(ordenId.toLowerCase(), this.sesion.sucursalActiva());
+  }
+
+  /**
+   * El siguiente número del pedido de la sucursal en su día operativo (`contador_pedido`): una sola sentencia atómica que
+   * crea la fila del día con 1 o suma 1 a la que ya existe, como `LlamadosMostrador` de 006. La fila queda bloqueada hasta
+   * que la transacción termina: las creaciones de la sucursal y el día se turnan y una revertida no consume el número.
+   */
+  private async tomarNumero(
+    sucursalId: string,
+    ahora: Date,
+  ): Promise<{ numero: number; dia: string }> {
+    const empresaId = this.contexto.empresaActual();
+    const horaCorte = await this.sucursales.horaCorte(sucursalId);
+    const dia = diaOperativo(ahora, horaCorte ?? '00:00');
+    const [contador] = await this.conexion.query<{ ultimo: number }>(
+      `INSERT INTO contador_pedido (empresa_id, sucursal_id, dia_operativo, ultimo, creado_en, actualizado_en)
+       VALUES ($1, $2, $3::date, 1, $4, $4)
+       ON CONFLICT (empresa_id, sucursal_id, dia_operativo)
+       DO UPDATE SET ultimo = contador_pedido.ultimo + 1, actualizado_en = EXCLUDED.actualizado_en
+       RETURNING ultimo`,
+      { bind: [empresaId, sucursalId, dia, ahora], type: QueryTypes.SELECT },
+    );
+    return { numero: contador!.ultimo, dia };
   }
 
   /**

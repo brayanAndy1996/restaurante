@@ -3,6 +3,7 @@ import type { MensajeAlCliente } from '@restaurante/contratos';
 import {
   enlaceWhatsapp,
   normalizarTelefono,
+  TIPOS_PLANTILLA,
   textoDePlantilla,
   type TipoPlantilla,
 } from '@restaurante/dominio';
@@ -39,12 +40,25 @@ export class MensajesDePedido {
 
   /** El mensaje de ese tipo, con el texto de la plantilla de la empresa (o el de por defecto). */
   async de(tipo: TipoPlantilla, datos: DatosDeMensaje): Promise<MensajeAlCliente> {
+    const [mensaje] = await this.varios([tipo], datos);
+    return mensaje!;
+  }
+
+  /** Los cuatro mensajes del pedido (criterio 67), en el orden de `TIPOS_PLANTILLA`, con una sola lectura de las plantillas. */
+  todos(datos: DatosDeMensaje): Promise<MensajeAlCliente[]> {
+    return this.varios(TIPOS_PLANTILLA, datos);
+  }
+
+  private async varios(
+    tipos: readonly TipoPlantilla[],
+    datos: DatosDeMensaje,
+  ): Promise<MensajeAlCliente[]> {
     const plantillas = await this.configuracion.plantillas();
     const sucursal = await this.sucursales.contactoPublico(datos.sucursalId);
     const carta = await this.cartaWeb.deLaEmpresa();
-    const plantilla = plantillas.plantillas.find((p) => p.tipo === tipo)!;
     const nombreSucursal = sucursal?.nombre ?? '';
-    const texto = textoDePlantilla(plantilla.texto, {
+    const telefono = normalizarTelefono(datos.telefono);
+    const valores = {
       nombre: datos.nombre,
       numero: datos.numero,
       total: datos.total,
@@ -56,12 +70,15 @@ export class MensajesDePedido {
       // El nombre de la carta web; sin carta, el de la sucursal.
       restaurante: carta?.nombre ?? nombreSucursal,
       sucursal: nombreSucursal,
-    });
-    const telefono = normalizarTelefono(datos.telefono);
-    return {
-      tipo,
-      texto,
-      url: telefono !== null && telefono.celular ? enlaceWhatsapp(telefono.e164, texto) : null,
     };
+    return tipos.map((tipo) => {
+      const plantilla = plantillas.plantillas.find((p) => p.tipo === tipo)!;
+      const texto = textoDePlantilla(plantilla.texto, valores);
+      return {
+        tipo,
+        texto,
+        url: telefono !== null && telefono.celular ? enlaceWhatsapp(telefono.e164, texto) : null,
+      };
+    });
   }
 }

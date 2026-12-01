@@ -52,6 +52,8 @@ export class TicketDePedido {
       sucursal: sucursal?.nombre ?? '',
       hora: horaLocal(this.reloj.ahora()),
     });
+    // Una reimpresión lleva el id del trabajo de la emisión (así la réplica de un pedido por teléfono reconoce el original).
+    const emision = opciones.reimpresion ? await this.impresion.trabajoDePedido(ordenId) : null;
     const [trabajoId] = await this.impresion.encolar([
       {
         sucursalId,
@@ -63,6 +65,7 @@ export class TicketDePedido {
         mesa: `${orden.tipo === 'DELIVERY' ? 'Delivery' : 'Para llevar'} ${orden.numero}`,
         ordenId: orden.ordenId,
         envioNumero: null,
+        reimpresionDeId: emision,
         documento: opciones.reimpresion ? conMarcas(documento, { reimpresion: true }) : documento,
       },
     ]);

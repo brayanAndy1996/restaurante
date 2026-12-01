@@ -322,6 +322,17 @@ export class ColaImpresionService implements ImpresionPuerto {
     return filas[0] ?? null;
   }
 
+  async trabajoDePedido(ordenId: string): Promise<string | null> {
+    // El de la emisión: las reimpresiones llevan `reimpresion_de_id`.
+    const filas = await this.conexion.query<{ id: string }>(
+      `SELECT id FROM trabajo_impresion
+        WHERE orden_id = $1 AND tipo = 'PEDIDO' AND reimpresion_de_id IS NULL
+        ORDER BY creado_en, id LIMIT 1`,
+      { bind: [ordenId], type: QueryTypes.SELECT },
+    );
+    return filas[0]?.id ?? null;
+  }
+
   async trabajosDePrecuentas(
     precuentaIds: readonly string[],
   ): Promise<ReadonlyMap<string, string>> {
