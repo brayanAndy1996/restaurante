@@ -6,8 +6,8 @@
   - **Quedan fuera (después del MVP, según los dos documentos):** el **delivery completo** (repartidores registrados, zonas con mapa, seguimiento en vivo), WhatsApp automático con la API oficial, precios distintos por canal, integración con Rappi o PedidosYa y pago en línea.
   - Fuente de negocio: `fuentes.md` de esta carpeta. El especificador no pudo abrir los documentos compartidos y armó un borrador de `fuentes.md` con el texto ya copiado en las secciones 002 a 007; el orquestador leyó después los dos documentos completos y pegó en la parte D de `fuentes.md` el texto que faltaba (HU-21 y HU-24 completas, RF-48 y RF-49 literales, el paso 2 del flujo de delivery y las reglas de delivery completas) — ninguno contradice lo que ya estaba escrito aquí. Donde las fuentes no alcanzan (una decisión de negocio, no un texto faltante), los criterios están escritos con la recomendación de cada pregunta de "Preguntas abiertas" y la citan como "pregunta N".
   - Las especificaciones anteriores llaman a esta sección "sección 5" o "sección de delivery"; su carpeta es `008-para-llevar-y-delivery`.
-- **Ruta crítica:** pendiente de la clasificación del orquestador (paso 3). Propuesta del especificador: sí, en parte (P1 a P6 de 8a); 8b no. Ver "Propuesta de clasificación de ruta crítica".
-- **Estado:** borrador (2026-11-30), pendiente de la aprobación del usuario y de las 18 preguntas abiertas.
+- **Ruta crítica:** sí, en parte. Confirmado por el orquestador (paso 3, 2026-12-01): P1 a P6 en 8a (aislamiento, pedido web, pedido por teléfono, montos, bloqueo del cierre, permisos y trazabilidad); 8b no es crítica. Ver "Clasificación de ruta crítica".
+- **Estado:** aprobada por el usuario (2026-12-01), con las 18 preguntas de "Preguntas abiertas" resueltas según la recomendación de cada una. Lista para TDD de la ruta crítica.
 
 ## Objetivo
 
@@ -53,9 +53,9 @@ Se reutiliza de 005, sin cambiarlo: la resolución pública de la empresa y la s
 | Pago en línea | No ("solo ventas al contado"; RNF-18) | — | — |
 | Reportes | Solo los datos | Sección de reportes | Tipo, canal, estados, motivos y autores de cada pedido |
 
-## Propuesta de clasificación de ruta crítica
+## Clasificación de ruta crítica
 
-Propuesta del especificador para el paso 3; la decide el orquestador. `CLAUDE.md` pone en la ruta crítica "Pedidos web: confirmación, vencimiento y protección contra pedidos falsos", "Enviar comanda: … descuento de stock … e idempotencia", el cálculo de montos, "Cobro y caja: … el bloqueo del cierre con mesas o pedidos abiertos", los permisos con su trazabilidad y auditoría, y el aislamiento entre empresas.
+Confirmada por el orquestador (paso 3, 2026-12-01), sobre la propuesta del especificador, sin cambios. `CLAUDE.md` pone en la ruta crítica "Pedidos web: confirmación, vencimiento y protección contra pedidos falsos", "Enviar comanda: … descuento de stock … e idempotencia", el cálculo de montos, "Cobro y caja: … el bloqueo del cierre con mesas o pedidos abiertos", los permisos con su trazabilidad y auditoría, y el aislamiento entre empresas.
 
 | Parte | Entrega | Crítica | Motivo |
 | --- | --- | --- | --- |
@@ -475,9 +475,9 @@ Los decide el usuario con la aprobación; se revisan después del ataque.
 - **Presupuesto de la carta web:** quedan 0.3 kB de margen (139.7 de 140 kB); todo lo del pedido debe cargarse después (criterio 102). Si no cabe, el revisor propone otro límite.
 - **El texto del consentimiento y la política de privacidad** están en "Pendientes de validar" del diseño: el texto de esta sección es provisional y cambia con una versión nueva sin tocar la estructura.
 
-## Preguntas abiertas
+## Preguntas abiertas (resueltas)
 
-Cada una trae la recomendación del especificador; los criterios ya están escritos con ella.
+El usuario aprobó las 18 recomendaciones el 2026-12-01; los criterios ya están escritos con ellas.
 
 1. **¿Dividimos la sección en 8a (API, bandeja y teléfono) y 8b (pedir desde la carta web)?** **Recomiendo sí** ("Entregas"): 8a tiene toda la ruta crítica, se prueba sin la carta web y ya permite pedidos por teléfono; 8b es otra aplicación con su presupuesto al límite y un brief de diseño que tú apruebas. Hasta terminar 8b, los clientes no pueden pedir por la web.
 2. **¿Qué es "delivery" en el MVP?** **Recomiendo:** recojo en el local y envío con la gente del restaurante, sin registrar repartidores, sin zonas en un mapa, sin seguimiento y sin estados "en camino" o "entregado" en el sistema (eso es el "delivery completo" de después del MVP). El pedido se cobra con la caja de siempre: al despachar (delivery) o al recoger. Sin pago en línea.

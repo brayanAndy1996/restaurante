@@ -1,8 +1,6 @@
 # 008 · Tareas
 
-Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica: propuesta del especificador, pendiente de la clasificación del orquestador (paso 3); si cambia, se ajustan P1 a P6.
-
-**Antes de empezar.** El usuario aprueba la especificación con sus 18 preguntas abiertas (el texto de los documentos compartidos ya está completo en `fuentes.md`, parte D, y no cambia ningún criterio).
+Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (2026-12-01): P1 a P6 en 8a; 8b no es crítica.
 
 **Orden de ejecución.** Primero **8a · API, bandeja y pedidos por teléfono** completa (fases A, B, C y D, y su commit de cierre); después **8b · Pedir desde la carta web** (fases A, C y D). Cada grupo de la fase C termina con un commit propio (lo hace el documentador) y la suite en verde, salvo las pruebas protegidas de 008 que se ponen en verde en un grupo posterior (cada tarea del tester dice cuáles pueden seguir en rojo). Las pruebas protegidas de 001 a 007 nunca quedan en rojo en un commit.
 
