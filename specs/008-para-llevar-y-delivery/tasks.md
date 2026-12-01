@@ -73,7 +73,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T18 · backend · Mensajes de un pedido con las plantillas de la empresa. (criterios 67 a 69)
 - [x] T19 · backend · `hayOrdenesAbiertas` con los pendientes vigentes y el reloj de la API, y su uso en el cierre de 006. (criterios 65, 66)
 - [x] T20 · backend · `@Permiso`, `@RequiereModulo` y `@Publica` en todas las rutas según la tabla de endpoints; trazabilidad de quién confirmó o rechazó. (criterios 76 a 80)
-- [ ] T21 · tester · Suite, lint y tipos; P1 a P6 en verde.
+- [x] T21 · tester · Suite, lint y tipos; P1 a P6 en verde.
 
 #### C5 · PWA (HU-22, HU-23, HU-24)
 
