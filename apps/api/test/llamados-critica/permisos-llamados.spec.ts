@@ -271,13 +271,19 @@ const normal = (ruta: string) => ruta.replace(/:[A-Za-z]+/g, ':p');
 const esRutaPublicaDe6b = (ruta: string): boolean =>
   ruta === '/publico/comprobantes' || ruta.startsWith('/publico/comprobantes/');
 
+// Ajustado por 008-para-llevar-y-delivery: rutas públicas nuevas, no son de 005.
+const esRutaPublicaDe008 = (ruta: string): boolean =>
+  /^\/publico\/cartas\/:[A-Za-z]+\/:[A-Za-z]+\/(condiciones-pedido|pedidos|pedidos\/:[A-Za-z]+)$/.test(
+    ruta,
+  );
+
 /** Las rutas que cubre el criterio 58. */
 const esRutaDe005 = (ruta: string): boolean =>
   ruta === '/llamados' ||
   ruta.startsWith('/llamados/') ||
   ruta === '/carta-web' ||
   ruta.startsWith('/carta-web/') ||
-  (ruta.startsWith('/publico/') && !esRutaPublicaDe6b(ruta)) ||
+  (ruta.startsWith('/publico/') && !esRutaPublicaDe6b(ruta) && !esRutaPublicaDe008(ruta)) ||
   /^\/sucursales\/:[A-Za-z]+\/qr-mesas$/.test(ruta) ||
   /^\/sucursales\/:[A-Za-z]+\/mesas\/:[A-Za-z]+\/qr$/.test(ruta);
 
