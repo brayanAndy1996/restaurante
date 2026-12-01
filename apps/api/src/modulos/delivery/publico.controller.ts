@@ -10,12 +10,14 @@ import type { Request, Response } from 'express';
 import { ENTORNO, type Entorno } from '../../config/entorno';
 import { PipeZod } from '../../nucleo/errores/pipes';
 import { ipDelCliente } from '../../nucleo/http/ip-cliente';
+import { Publica } from '../seguridad';
 import { PedidosWebService } from './pedidos-web.service';
 
 /**
  * Las tres rutas públicas del pedido web (historia 008, criterios 15, 16 y 32; ruta crítica P1 y P2). **Firmas** de la
- * fase A: sin `@Publica()` todavía (sin sesión responden 401; la fase C, T10 y T20, las abre y las agrega a la lista
- * cerrada de rutas públicas). `:id` que no es UUID es 404, no 400 (rutas públicas, "Contrato").
+ * fase A; `@Publica()` se adelantó de T10 para que la lista cerrada de rutas públicas de 002 (criterio 1) no quede en
+ * rojo entre la fase B y la fase C (la lógica real llega en T10 y T20). `:id` que no es UUID es 404, no 400 (rutas
+ * públicas, "Contrato").
  */
 @Controller('publico/cartas/:empresaSlug/:sucursalSlug')
 export class PublicoController {
@@ -26,6 +28,7 @@ export class PublicoController {
 
   /** 200 `condicionesPedido` con `ETag` (304 con `If-None-Match`); 404. */
   @Get('condiciones-pedido')
+  @Publica()
   condiciones(
     @Param('empresaSlug') empresaSlug: string,
     @Param('sucursalSlug') sucursalSlug: string,
@@ -38,6 +41,7 @@ export class PublicoController {
    * `PEDIDO_PENDIENTE` o `CONFLICTO`; 413; 422; 429 `DEMASIADOS_PEDIDOS`.
    */
   @Post('pedidos')
+  @Publica()
   crear(
     @Param('empresaSlug') empresaSlug: string,
     @Param('sucursalSlug') sucursalSlug: string,
@@ -56,6 +60,7 @@ export class PublicoController {
 
   /** 200 `estadoPedidoPublico` (`no-store`, `noindex`); 404. */
   @Get('pedidos/:id')
+  @Publica()
   estado(
     @Param('empresaSlug') empresaSlug: string,
     @Param('sucursalSlug') sucursalSlug: string,
