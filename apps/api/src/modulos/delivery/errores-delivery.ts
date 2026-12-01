@@ -1,4 +1,5 @@
 import type { CampoError } from '@restaurante/contratos';
+import type { EstadoOrden } from '@restaurante/dominio';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 
 /**
@@ -133,3 +134,87 @@ export const pagaConInsuficiente = (): ErrorAplicacion =>
     'El monto con el que pagas no alcanza para el total',
     [{ campo: 'pago.pagaCon', mensaje: 'Debe ser por lo menos el total del pedido' }],
   );
+
+// ---------------------------------------------------------------------------------------------------
+// Confirmar, rechazar y el costo de envío (criterios 36 a 51 y 60)
+// ---------------------------------------------------------------------------------------------------
+
+/**
+ * 409 `PEDIDO_VENCIDO` (criterios 43, 47 y 51): el pedido pasó de sus 30 minutos. **Confirma la transacción** (el pedido
+ * queda guardado como `VENCIDA`, con la misma `descartada_en` sin importar quién lo guarde) y responde el error.
+ */
+export const pedidoVencido = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'PEDIDO_VENCIDO',
+    'El pedido venció porque nadie lo confirmó en 30 minutos. Si el cliente lo quiere, regístralo por teléfono',
+    undefined,
+    undefined,
+    undefined,
+    { conservarCambios: true },
+  );
+
+/**
+ * 409 `PEDIDO_CERRADO` (criterios 42, 43 y 47): el pedido ya no está pendiente (lo confirmaron, lo rechazaron, venció, o es
+ * un pedido por teléfono, que nace confirmado). Lleva el `estado` en que quedó la orden y, si lo confirmó otra persona,
+ * quién (`confirmadoPor`).
+ */
+export const pedidoCerrado = (
+  estado: EstadoOrden,
+  confirmadoPor?: { id: string; nombre: string },
+): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'PEDIDO_CERRADO',
+    'El pedido ya no está pendiente',
+    undefined,
+    undefined,
+    confirmadoPor === undefined ? { estado } : { estado, confirmadoPor },
+  );
+
+/** 409 `PRODUCTO_ENVIO_NO_CONFIGURADO` (criterios 39 y 60): la sucursal no tiene un producto con el que cobrar el envío. */
+export const productoEnvioNoConfigurado = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'PRODUCTO_ENVIO_NO_CONFIGURADO',
+    'Elige en Ajustes › Delivery el producto con el que se cobra el envío',
+  );
+
+/** 422 `COSTO_ENVIO_REQUERIDO` (criterio 39): con el envío a coordinar, el cajero escribe el costo al confirmar. */
+export const costoEnvioRequerido = (): ErrorAplicacion =>
+  new ErrorAplicacion(422, 'COSTO_ENVIO_REQUERIDO', 'Escribe el costo de envío de este pedido', [
+    { campo: 'costoEnvio', mensaje: 'Escribe el costo de envío' },
+  ]);
+
+/** 422 `DATOS_INVALIDOS` (criterio 39): el costo de envío ya está fijado y la entrada no lo acepta. */
+export const costoEnvioNoAceptado = (): ErrorAplicacion =>
+  new ErrorAplicacion(422, 'DATOS_INVALIDOS', 'El costo de envío de este pedido ya está fijado', [
+    {
+      campo: 'costoEnvio',
+      mensaje: 'Este pedido ya tiene su costo de envío; no se cambia al confirmar',
+    },
+  ]);
+
+/** 422 `DATOS_INVALIDOS` (criterio 36): una `posicion` que no es de una línea del pedido o está repetida. */
+export const posicionesInvalidas = (campos: CampoError[]): ErrorAplicacion =>
+  new ErrorAplicacion(422, 'DATOS_INVALIDOS', 'Las líneas a confirmar no son válidas', campos);
+
+/** 409 `CONFLICTO` (criterio 60): la orden ya tiene un cargo de envío; para cambiarlo se anula y se agrega otra vez. */
+export const cargoDeEnvioYaExiste = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CONFLICTO',
+    'Para cambiar el costo, anula el cargo de envío y agrégalo otra vez',
+  );
+
+/** 409 `CONFLICTO` (criterio 60): el costo de envío se agrega a un delivery, no a un pedido para llevar. */
+export const envioSoloDelivery = (): ErrorAplicacion =>
+  new ErrorAplicacion(409, 'CONFLICTO', 'Solo un pedido delivery lleva costo de envío');
+
+/** 409 `ORDEN_NO_ABIERTA` (criterios 60 y 63): la orden no está abierta. */
+export const ordenNoAbiertaDelPedido = (): ErrorAplicacion =>
+  new ErrorAplicacion(409, 'ORDEN_NO_ABIERTA', 'La orden ya no está abierta');
+
+/** 409 `SIN_IMPRESORA` (criterio 63): la sucursal no tiene impresora de caja para el ticket del pedido. */
+export const sinImpresora = (): ErrorAplicacion =>
+  new ErrorAplicacion(409, 'SIN_IMPRESORA', 'La sucursal no tiene una impresora de caja activa');

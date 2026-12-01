@@ -15,3 +15,5 @@ CLAUDE.md
 prototipo/index.html
 # Resultados de las pruebas E2E (Playwright): se generan al correrlas y no se versionan
 **/e2e/resultados
+# Foto de las comandas de mesa y de mostrador de 008 (comparación byte a byte con toMatchFileSnapshot): no se reformatea
+apps/api/test/delivery/comanda-sin-cambios.snap.json

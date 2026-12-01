@@ -61,9 +61,9 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C3 · Bandeja, confirmar, rechazar, vencer, cargo, ticket y comanda (HU-22, RF-46)
 
-- [ ] T12 · backend · `OrdenesSinMesaService.confirmarYEnviar`, `rechazar`, `agregarCargo`, `cargoVigente` y `resumenes`; `CartaVentaService.prepararCargo`; mover, unir y pre-cuenta con 409 `ORDEN_SIN_MESA`. Medir la confirmación de 30 líneas con el puerto real contra la cota del envío de 004 y anotarla en `plan.md`. (criterios 38, 39, 62)
-- [ ] T13 · backend · `BandejaService` (lista con `ETag` y consultas fijas, detalle con revisión, cliente conocido y cuenta), `ConfirmacionService` (confirmar y rechazar con el flujo de `plan.md`, réplica de la misma persona, vencido guardado con 409), `POST /pedidos/:id/costo-envio`. (criterios 33 a 48, 50, 51, 60)
-- [ ] T14 · backend · Ticket del pedido (`documentoDePedido`, trabajo `PEDIDO`, reimpresión) y la comanda y el KDS marcados (`comanda.ts`, `TicketsDePedidos`, `CocinaService`), sin cambiar ni un byte de las comandas de mesa y de mostrador (prueba de comparación exacta del desarrollador). (criterios 63, 64)
+- [x] T12 · backend · `OrdenesSinMesaService.confirmarYEnviar`, `rechazar`, `agregarCargo`, `cargoVigente` y `resumenes`; `CartaVentaService.prepararCargo`; mover, unir y pre-cuenta con 409 `ORDEN_SIN_MESA`. Medir la confirmación de 30 líneas con el puerto real contra la cota del envío de 004 y anotarla en `plan.md`. (criterios 38, 39, 62)
+- [x] T13 · backend · `BandejaService` (lista con `ETag` y consultas fijas, detalle con revisión, cliente conocido y cuenta), `ConfirmacionService` (confirmar y rechazar con el flujo de `plan.md`, réplica de la misma persona, vencido guardado con 409), `POST /pedidos/:id/costo-envio`. (criterios 33 a 48, 50, 51, 60)
+- [x] T14 · backend · Ticket del pedido (`documentoDePedido`, trabajo `PEDIDO`, reimpresión) y la comanda y el KDS marcados (`comanda.ts`, `TicketsDePedidos`, `CocinaService`), sin cambiar ni un byte de las comandas de mesa y de mostrador (prueba de comparación exacta del desarrollador). (criterios 63, 64)
 - [ ] T15 · tester · Suite, lint y tipos; P2 en verde; P3 a P6 pueden seguir en rojo.
 
 #### C4 · Teléfono, clientes, mensajes, cierre de caja y permisos (HU-23, HU-24, RF-47 a RF-49, RF-55)

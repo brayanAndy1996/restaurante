@@ -14,8 +14,11 @@ import { DeliveryConfiguracionService } from './configuracion.service';
 import { ConfirmacionService } from './confirmacion.service';
 import { Entregas } from './entregas';
 import { EventosDelivery } from './eventos-delivery';
+import { MensajesDePedido } from './mensajes';
+import { PedidoWebGuardado } from './pedido-web-guardado';
 import { PedidosWebService } from './pedidos-web.service';
 import { PublicoController } from './publico.controller';
+import { TicketDePedido } from './ticket-de-pedido';
 import { TopeDeCreaciones } from './tope-de-creaciones';
 import { TelefonicosController } from './telefonicos.controller';
 import { PedidosTelefonicosService } from './telefonicos.service';
@@ -56,6 +59,9 @@ import { PedidosTelefonicosService } from './telefonicos.service';
     ClientesService,
     EventosDelivery,
     Entregas,
+    PedidoWebGuardado,
+    MensajesDePedido,
+    TicketDePedido,
     TopeDeCreaciones,
   ],
 })

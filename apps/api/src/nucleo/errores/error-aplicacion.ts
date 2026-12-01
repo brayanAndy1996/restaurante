@@ -6,7 +6,7 @@ import type {
   SeQuita,
   UsadoEn,
 } from '@restaurante/contratos';
-import type { EstadoLlamado, MedioPago } from '@restaurante/dominio';
+import type { EstadoLlamado, EstadoOrden, MedioPago } from '@restaurante/dominio';
 import type { ZodError } from 'zod';
 
 /**
@@ -20,8 +20,11 @@ export interface DetalleDeError {
   ordenId?: string;
   /** Solo en `LLAMADO_TOMADO` (historia 005, criterio 43): quién ya está atendiendo el llamado. */
   atendidoPor?: { id: string; nombre: string };
-  /** Solo en `LLAMADO_CERRADO` (historia 005, criterios 44 y 53): el estado en que quedó el llamado. */
-  estado?: EstadoLlamado;
+  /**
+   * Solo en `LLAMADO_CERRADO` (historia 005, criterios 44 y 53): el estado en que quedó el llamado; y en `PEDIDO_CERRADO`
+   * (historia 008, criterios 42, 43 y 47): el estado en que quedó la orden del pedido.
+   */
+  estado?: EstadoLlamado | EstadoOrden;
   /** Solo en `YA_REEMPLAZADO` (historia 006, criterio 134): el comprobante que ya reemplazó al rechazado. */
   comprobanteId?: string;
   /** Solo en `TURNO_YA_ABIERTO` (historia 006, criterio 26): el turno que ya está abierto. */

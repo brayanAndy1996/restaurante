@@ -9,7 +9,9 @@
 //   del pedido de la sucursal en su día operativo, propio de los pedidos para llevar y delivery, decisión 20).
 // - `CHECK`: un `PENDIENTE`, `RECHAZADA` o `VENCIDA` es canal `WEB`, tipo `PARA_LLEVAR` o `DELIVERY` y lleva `vence_en`;
 //   `(estado IN ('RECHAZADA','VENCIDA')) = (descartada_en IS NOT NULL)`; `numero_pedido` y su día van juntos y solo en
-//   `PARA_LLEVAR` y `DELIVERY`. Cada uno deja pasar el valor nulo de lo que no es de pedidos (la prueba de catálogo de
+//   `PARA_LLEVAR` y `DELIVERY`; `abierta_en` deja de ser obligatoria (decisión 18: la orden se "abre" al confirmarla; un pedido
+//   `PENDIENTE`, `RECHAZADA` o `VENCIDA` nunca se abrió y su creación queda en `creado_en`) y un `CHECK` la exige en todo lo
+//   demás. Cada uno deja pasar el valor nulo de lo que no es de pedidos (la prueba de catálogo de
 //   002 inserta filas casi vacías en una copia).
 // - Índices: único parcial del número por sucursal y día (la red de seguridad del contador) y el de los pendientes por
 //   sucursal y vencimiento (el tope de la sucursal y la bandeja).
@@ -36,6 +38,10 @@ ALTER TABLE orden
   ADD COLUMN cliente_nombre text,
   ADD COLUMN numero_pedido integer,
   ADD COLUMN dia_operativo_pedido date,
+  -- La orden se abre al confirmarla (decisión 18): un pedido que nadie confirmó (todavía o nunca) no tiene apertura.
+  ALTER COLUMN abierta_en DROP NOT NULL,
+  ADD CONSTRAINT orden_abierta_en_ck
+    CHECK (abierta_en IS NOT NULL OR estado IN ('PENDIENTE', 'RECHAZADA', 'VENCIDA')),
   ADD CONSTRAINT orden_cliente_nombre_ck
     CHECK (cliente_nombre IS NULL OR char_length(cliente_nombre) BETWEEN 1 AND 80),
   -- Un pedido pendiente, rechazado o vencido es un pedido web para llevar o delivery con su vencimiento.
@@ -115,6 +121,7 @@ DROP FUNCTION orden_transiciones_pedido();
 DROP INDEX orden_pedidos_pendientes_idx;
 DROP INDEX orden_pedido_numero_unico;
 ALTER TABLE orden
+  DROP CONSTRAINT orden_abierta_en_ck,
   DROP CONSTRAINT orden_numero_pedido_ck,
   DROP CONSTRAINT orden_descartada_ck,
   DROP CONSTRAINT orden_pedido_web_ck,
@@ -124,6 +131,7 @@ ALTER TABLE orden
   DROP COLUMN cliente_nombre,
   DROP COLUMN descartada_en,
   DROP COLUMN vence_en,
+  ALTER COLUMN abierta_en SET NOT NULL,
   DROP CONSTRAINT orden_estado_check;
 ALTER TABLE orden ADD CONSTRAINT orden_estado_check
   CHECK (estado IN ('ABIERTA', 'EN_PRECUENTA', 'ANULADA', 'UNIDA', 'CERRADA'));

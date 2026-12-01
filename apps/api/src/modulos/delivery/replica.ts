@@ -73,3 +73,28 @@ export function huellaDeEntradaWeb(entrada: EntradaWebNormalizada): Buffer {
     .update(jsonCanonico({ tipo, lineas, cliente, entrega, pago, ruc, nota }), 'utf8')
     .digest();
 }
+
+/**
+ * Huella de lo que el cajero pidió al confirmar (criterio 42): las líneas ordenadas por posición, el costo de envío con 2
+ * decimales y el tiempo estimado. La misma confirmación escrita en otro orden o con otro formato da la misma huella; con
+ * ella se reconoce la réplica "de la misma persona" aunque llegue con otra `Idempotency-Key`.
+ */
+export function huellaDeConfirmacion(entrada: {
+  lineas: readonly { posicion: number; cantidad: number }[];
+  costoEnvio?: string | undefined;
+  tiempoEstimadoMinutos?: number | undefined;
+}): Buffer {
+  const lineas = entrada.lineas
+    .map(({ posicion, cantidad }) => ({ posicion, cantidad }))
+    .sort((a, b) => a.posicion - b.posicion || a.cantidad - b.cantidad);
+  return createHash('sha256')
+    .update(
+      jsonCanonico({
+        lineas,
+        costoEnvio: entrada.costoEnvio === undefined ? null : sumarMontos([entrada.costoEnvio]),
+        tiempoEstimadoMinutos: entrada.tiempoEstimadoMinutos ?? null,
+      }),
+      'utf8',
+    )
+    .digest();
+}

@@ -14,7 +14,7 @@ import { conMontosConsistentes } from '../../nucleo/errores/montos-inconsistente
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { MesasConsultaService } from '../salon';
 import { SesionActual, UsuariosConsultaService } from '../seguridad';
-import { bloquearOrden, exigirOrdenAbierta } from './bloqueos-orden';
+import { bloquearOrden, exigirOrdenAbierta, exigirOrdenDeMesa } from './bloqueos-orden';
 import { cuentaDeDatos, leerDatosDeCuenta, montosDeDescuentos } from './cuenta-de-orden';
 import {
   idDeClienteReutilizado,
@@ -113,6 +113,7 @@ export class PrecuentasService {
       return this.devolver(previa, orden.id, sucursalId);
     }
     exigirOrdenAbierta(orden);
+    exigirOrdenDeMesa(orden);
 
     // La vigente sin cambios (criterio 52): toda escritura que cambia los ítems la invalida, y además se compara
     // su versión con la de la orden: si no coincide (algo cambió sin invalidarla) ya no vale y se emite la siguiente.

@@ -1,0 +1,1875 @@
+{
+  "mesa 4 · COMANDA": {
+    "documento": {
+      "version": 1,
+      "tipo": "COMANDA",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · COMANDA"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESA 4"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 324,
+        "sha256": "585a4b0476604986a5477918bcf981bb5b4328754a3a199055e52317f2fe9bce"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 388,
+        "sha256": "654693791a62364c29dfa8919dd06b86dcb572f8f00a1f7b1b9d0f02c43746be"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 388,
+        "sha256": "52568f24d31c59834791d84942ff7875dccd1af08e80917c7c89496a8bbc2581"
+      }
+    ]
+  },
+  "mesa 4 · ADICION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ADICION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ADICIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESA 4"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 324,
+        "sha256": "823647f03f56b5fe3a59b17ad0ae32653df480404134ff6bba07c38d310423b9"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 388,
+        "sha256": "a7705435b703b07f474decb1679385b8c2c44ccda438127dc28d0c4433fd7b85"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 388,
+        "sha256": "2897a4b55b499cbc4037fc2730240e8b5c0a74604c9e048cda6a3b84259780cb"
+      }
+    ]
+  },
+  "mesa 4 · MARCHAR": {
+    "documento": {
+      "version": 1,
+      "tipo": "MARCHAR",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · MARCHAR"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESA 4"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 291,
+        "sha256": "bbc02df237b3ef040a56143f9dc842782fed9312d9be013ffecdd9e0e226431a"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 339,
+        "sha256": "aabb022c2b1a618560a3a6aa483d45377bfa4e118dafa1e2574d6feb6edb2301"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 339,
+        "sha256": "791e8eec3da8705d6149d469cd5f5d06f2ff6b52e89e8d2782087f436694c8f3"
+      }
+    ]
+  },
+  "mesa 4 · ANULACION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ANULACION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ANULACIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESA 4"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Motivo: Se cayó el plato",
+          "negrita": true
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 340,
+        "sha256": "dd31882ebdd515324b9fcb411131cbce1ada59ca732ea96e2ec1d3f6612931e8"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 388,
+        "sha256": "c4535e0e509b386f397fcef0ed5e7751c43ba87eb6b08926ca35c5279feafb80"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 388,
+        "sha256": "96dea049d63c0fb5271bf477e1be1152f58fcfba74fe6183e7988ecae56c1283"
+      }
+    ]
+  },
+  "dos mesas unidas · COMANDA": {
+    "documento": {
+      "version": 1,
+      "tipo": "COMANDA",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · COMANDA"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESAS 4 + 5"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 2"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 329,
+        "sha256": "0d2ce1b2e0e28fb9961dc0e0187a50b3f5cf36e623f357bfad5784f2d720ab8d"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 393,
+        "sha256": "675260da25bbf447728948570a516582a1dfec37229893bac4af08aaba0b7570"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 393,
+        "sha256": "3a79bb73401f7eb5db016d4fe2209607fdcda94c3c6a174924cb54984685eba2"
+      }
+    ]
+  },
+  "dos mesas unidas · ADICION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ADICION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ADICIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESAS 4 + 5"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 2"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 329,
+        "sha256": "9c729deec15b780225d73cddcb06fdfde49a425ac316cc00b484654c91073775"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 393,
+        "sha256": "ea9d43c0e0fa37a895f482d3281e8c2e2ba76220c66b10154af35909e88b17ef"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 393,
+        "sha256": "cb6a4aac5e7ba0174ae5cb041465d6199d52f7add521ea8fb54e30012b26ece1"
+      }
+    ]
+  },
+  "dos mesas unidas · MARCHAR": {
+    "documento": {
+      "version": 1,
+      "tipo": "MARCHAR",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · MARCHAR"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESAS 4 + 5"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 2"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 296,
+        "sha256": "f1d508fae98de1f6db71b99beb76f68fe609e4c82356f5f1ba89a1afa490cfe8"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 344,
+        "sha256": "c31bc68cf69f47bca8d0e94b00067316ea76ebe9ee0a3276512ab2e49515c9eb"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 344,
+        "sha256": "1cf52e4f9dd1f8fd270c783ead143404de52942c9b9f493775926ae7f89cb592"
+      }
+    ]
+  },
+  "dos mesas unidas · ANULACION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ANULACION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ANULACIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "MESAS 4 + 5"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 2"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Motivo: Se cayó el plato",
+          "negrita": true
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 345,
+        "sha256": "b7ff8f19f797a4cebefc6b719f6be36fc76858da6c9101a5ee675a3ac4c9f1b1"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 393,
+        "sha256": "d9df65ffadf68d46f069c904565df3fc3b5db2270f89efbdccec52be95018ba0"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 393,
+        "sha256": "2fc731f61b3d0cc19aca63fad6641a6db0ec0a348c8c0403cb926cc003935ad4"
+      }
+    ]
+  },
+  "sin mesa ni número · COMANDA": {
+    "documento": {
+      "version": 1,
+      "tipo": "COMANDA",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · COMANDA"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "SIN MESA"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 314,
+        "sha256": "6c3a6cc8e38a35ed9521b265fcfa2599cb6aa6236702ac01e839d8e74429a5d0"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 378,
+        "sha256": "1c47497bd6c371628e7f3910464ecf44ddee785f8bebfb64102a35d0defb533b"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 378,
+        "sha256": "8aeb2425855a3e3779ebf164f2c7013fbb82bde020d99a661937dee83fddf971"
+      }
+    ]
+  },
+  "sin mesa ni número · ADICION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ADICION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ADICIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "SIN MESA"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 314,
+        "sha256": "b34091f3ba4cbd04eb664e2314c959f8101b05e1cce8d62230d3c903308fb0aa"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 378,
+        "sha256": "b97bb2f1bb2167be07a23720b45373429609dad62356533ce99c5b4588ba2ea2"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 378,
+        "sha256": "f2c9b1d9a9aa42b65da96e8d3c866b6476aecbb4e246a72598d79d72b9ce26ee"
+      }
+    ]
+  },
+  "sin mesa ni número · MARCHAR": {
+    "documento": {
+      "version": 1,
+      "tipo": "MARCHAR",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · MARCHAR"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "SIN MESA"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 281,
+        "sha256": "61a06ce2df6b305b0678f380858db5ad176bb167d1988bebcb7590756e05bb1e"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 329,
+        "sha256": "9aff37f6b8bd7d147771304817090d9e8083e4f81261e13dd06353a61260b22b"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 329,
+        "sha256": "598f0f079a4f7551f9ed90ca60648e2c3532934320a02f3e90081ac59dc5f4f8"
+      }
+    ]
+  },
+  "sin mesa ni número · ANULACION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ANULACION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ANULACIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "SIN MESA"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "Mozo: Luis Ríos",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Motivo: Se cayó el plato",
+          "negrita": true
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 330,
+        "sha256": "402d25836cb7824d3df767ee066d9efed8d65990ea5474a855b9f849e0f8f2b3"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 378,
+        "sha256": "fce78b70a49132b0c824db4be2bb99aa5197f4742ee76c4306bc46624eaf686b"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 378,
+        "sha256": "b065013a9483aef35792d1ebcaa4d22585dc60edad3041e7c4ff3378716d00b4"
+      }
+    ]
+  },
+  "mostrador 23 · COMANDA": {
+    "documento": {
+      "version": 1,
+      "tipo": "COMANDA",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · COMANDA"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 23"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 328,
+        "sha256": "bf769938120affb7b972973c0834355df8783cb415fec8b1f4f364e7df74a670"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 392,
+        "sha256": "a03ce920d128eb6d8841858e56e879055d1fe786a53838c5ed54fcf4d7bfd490"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 392,
+        "sha256": "0ecb56f2c814fde93c47deb21a201eabbe2d8c8077ca244a8a5c593c0b29a639"
+      }
+    ]
+  },
+  "mostrador 23 · ADICION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ADICION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ADICIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 23"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 328,
+        "sha256": "cd3f4e7ce0e84348eb3d0b122e24e6fa9a30f3d0f0b1f0cbeb1e789c5f29667e"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 392,
+        "sha256": "09ddc34499186e4195b5b6f236f33603244a80d358a6e5292a40aead4fa52f8a"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 392,
+        "sha256": "d5d21b4bab61c2c94af72511aca681c287649f64d4ad1ae84144baead9645436"
+      }
+    ]
+  },
+  "mostrador 23 · MARCHAR": {
+    "documento": {
+      "version": 1,
+      "tipo": "MARCHAR",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · MARCHAR"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 23"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 295,
+        "sha256": "f5c7e99560443ed9da75a292560ddf307dd6cbd054f38f6e34fa896159ac96d1"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 343,
+        "sha256": "545daf988903e934bd80ad539ee620dfc17c9fba9382ff0b68ac049d997fbe86"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 343,
+        "sha256": "a151edcd61131bfa0c5dff05f10946870c957723d8f2483543902ab20f3f10ff"
+      }
+    ]
+  },
+  "mostrador 23 · ANULACION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ANULACION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ANULACIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 23"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "20:15"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Envío N.º 1"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Motivo: Se cayó el plato",
+          "negrita": true
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 344,
+        "sha256": "50d50fa0db9c070792111f3c354e60a5cd4b6f1726f8b1809f4ba06ff06498ee"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 392,
+        "sha256": "a6dacf5c6482ad02016a017b14c531456a9e134567490a262d37d3d02acf2e36"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 392,
+        "sha256": "3673fe79bba05cb0b054454c405daa319c42fcc445e76ef18e941622ee6c0f97"
+      }
+    ]
+  },
+  "mostrador sin envío · COMANDA": {
+    "documento": {
+      "version": 1,
+      "tipo": "COMANDA",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · COMANDA"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 7"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "21:02"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 315,
+        "sha256": "328631eb9b5a205b62f4e61ea9a941a3ca94b0116c0a87f446cba04e43c014ae"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 379,
+        "sha256": "b01f09d02636d36819ec1ffe7d1571f463e4bfacaac853c8179dbafa5ab3cdc3"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 379,
+        "sha256": "6f636debea9eb7c0358a2c5efa7e4aebf79e42bd8cdfc864d8253c292de2132c"
+      }
+    ]
+  },
+  "mostrador sin envío · ADICION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ADICION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ADICIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 7"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "21:02"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        },
+        {
+          "tipo": "marca",
+          "texto": "ESPERAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 315,
+        "sha256": "c56c2b5ad38677d4183942eb519b360251f19098dbfcde48aa0f5b23bff2944f"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 379,
+        "sha256": "068765902bbf298f17a66d82e1824946e98a7ee21adf707997b170a9f6f3de17"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 379,
+        "sha256": "ab9911a30fe17fe23373e37a839d376021eb056cd7dc99695490571068f82dd0"
+      }
+    ]
+  },
+  "mostrador sin envío · MARCHAR": {
+    "documento": {
+      "version": 1,
+      "tipo": "MARCHAR",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · MARCHAR"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 7"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "21:02"
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 282,
+        "sha256": "a3a27cd43e28368f440dc807b056b4ccecc7683637c643230fadf00fcd87765e"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 330,
+        "sha256": "2e41f91017fb1183861785f2846b2913ed065c311cab81502ad9be49041cb348"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 330,
+        "sha256": "6401af2ea4b1a418797e450a69ff449465c15c77ad159f5040507727b6bedc03"
+      }
+    ]
+  },
+  "mostrador sin envío · ANULACION": {
+    "documento": {
+      "version": 1,
+      "tipo": "ANULACION",
+      "bloques": [
+        {
+          "tipo": "titulo",
+          "texto": "COCINA · ANULACIÓN"
+        },
+        {
+          "tipo": "titulo",
+          "texto": "LLAMADO 7"
+        },
+        {
+          "tipo": "columnas",
+          "izquierda": "",
+          "derecha": "21:02"
+        },
+        {
+          "tipo": "linea",
+          "texto": "Motivo: Se cayó el plato",
+          "negrita": true
+        },
+        {
+          "tipo": "regla",
+          "caracter": "-"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 2 × Combo hamburguesa",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "Inca Kola",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Papas",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "Obs: sin cebolla",
+          "negrita": true,
+          "sangria": 2
+        },
+        {
+          "tipo": "espacio"
+        },
+        {
+          "tipo": "linea",
+          "texto": "ANULADO 1 × Lomo saltado",
+          "negrita": true
+        },
+        {
+          "tipo": "linea",
+          "texto": "(Menú del día)",
+          "sangria": 2
+        },
+        {
+          "tipo": "linea",
+          "texto": "3/4",
+          "sangria": 2
+        },
+        {
+          "tipo": "marca",
+          "texto": "PARA LLEVAR"
+        }
+      ]
+    },
+    "bytes": [
+      {
+        "ancho": 58,
+        "juego": "PC858",
+        "largo": 331,
+        "sha256": "c63812e12c033562da5c5422d765b6925a526680bef9862687fae13d4ded24bc"
+      },
+      {
+        "ancho": 80,
+        "juego": "PC858",
+        "largo": 379,
+        "sha256": "01e3ee10c6f390d0215da8e379d955a51014e01b3a0cd664b15ea959e0d9124f"
+      },
+      {
+        "ancho": 80,
+        "juego": "SIN_TILDES",
+        "largo": 379,
+        "sha256": "771304e3b1d6f68893572003e7ee9b512adb054ee27dcf01b0305a9cf9daea47"
+      }
+    ]
+  }
+}

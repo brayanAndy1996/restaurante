@@ -1,13 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CartaSucursalRespuesta, LineaPreparada } from '@restaurante/contratos';
-import { calcularLinea, diaOperativo, type ProductoParaLinea } from '@restaurante/dominio';
+import {
+  calcularLinea,
+  diaOperativo,
+  sumarMontos,
+  type AfectacionIgv,
+  type ProductoParaLinea,
+} from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../nucleo/archivos';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { SucursalesConsultaService } from '../plataforma';
 import { armarProductoDeVenta, armarVista } from './armador-carta';
 import { cargarCarta, type CartaCargada } from './cargador-carta';
-import { ErrorProductoNoVendible, ErrorSeleccionInvalida, noEncontrado } from './errores-carta';
+import {
+  ErrorProductoNoVendible,
+  ErrorSeleccionInvalida,
+  noEncontrado,
+  productoEnvioNoConfigurado,
+} from './errores-carta';
 import { esUuid } from './util-carta';
 
 /** Entrada de `CartaVentaService.prepararLinea` (criterio 52). */
@@ -183,8 +194,11 @@ export class CartaVentaService {
   /**
    * La línea del cargo de envío (historia 008, criterios 39 y 60): un producto simple sin modificadores, con `precio`
    * como precio unitario y cantidad 1, para que el costo de envío entre a la cuenta como un ítem más. 409
-   * `PRODUCTO_ENVIO_NO_CONFIGURADO` si el producto ya no es válido (desactivado, con estación o con control de stock).
-   * `prepararLinea` no admite un precio libre. **Firma** de la fase A: la lógica se implementa en el grupo C3 (T12).
+   * `PRODUCTO_ENVIO_NO_CONFIGURADO` si el producto ya no es válido (desactivado, con estación o con control de stock, o
+   * de otra empresa). `prepararLinea` no admite un precio libre: por eso el cargo tiene su propia puerta, que solo sirve
+   * a un producto que cumple las condiciones de `CartaConsultaService.productoDeEnvio`. Toma `FOR KEY SHARE` del producto
+   * (un `PATCH` que lo desactiva espera a esta transacción; plan, "Orden de los cerrojos"). El producto de envío no se
+   * vende solo ni depende del menú del día o de los agotados: se cobra con el precio dado.
    */
   async prepararCargo(entrada: {
     sucursalId: string;
@@ -192,8 +206,39 @@ export class CartaVentaService {
     precio: string;
     instante: Date;
   }): Promise<LineaPreparada> {
-    void entrada;
-    throw new Error('No implementado');
+    // La sucursal tiene que ser de la empresa (404 como en `prepararLinea`); el instante solo la acompaña.
+    await this.diaDe(entrada.sucursalId, entrada.instante);
+    const productoId = entrada.productoId.toLowerCase();
+    if (!esUuid(productoId)) throw productoEnvioNoConfigurado();
+    const filas = await this.conexion.query<{
+      id: string;
+      nombre: string;
+      afectacion_igv: AfectacionIgv;
+      aplica_icbper: boolean;
+    }>(
+      `SELECT id, nombre, afectacion_igv, aplica_icbper FROM producto
+        WHERE id = $1 AND activo AND tipo = 'SIMPLE' AND estacion_id IS NULL
+          AND tipo_control_stock = 'SIN_CONTROL'
+          FOR KEY SHARE`,
+      { bind: [productoId], type: QueryTypes.SELECT },
+    );
+    const producto = filas[0];
+    if (producto === undefined) throw productoEnvioNoConfigurado();
+    const precio = sumarMontos([entrada.precio]);
+    return {
+      productoId: producto.id,
+      nombre: producto.nombre,
+      tipo: 'SIMPLE',
+      cantidad: 1,
+      precioUnitario: precio,
+      total: precio,
+      afectacionIgv: producto.afectacion_igv,
+      aplicaIcbper: producto.aplica_icbper,
+      estacionId: null,
+      tipoControlStock: 'SIN_CONTROL',
+      modificadores: [],
+      componentes: [],
+    };
   }
 
   /** La parte pura de `prepararLinea`: arma la línea con la carta ya cargada (compartida con `prepararLineas`). */

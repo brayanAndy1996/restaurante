@@ -9,6 +9,18 @@ import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 export const noEncontrado = (que: string): ErrorAplicacion =>
   new ErrorAplicacion(404, 'NO_ENCONTRADO', `${que} no existe`);
 
+/**
+ * 409 `PRODUCTO_ENVIO_NO_CONFIGURADO` (historia 008, criterios 39 y 60): el producto con el que se cobra el envío ya no sirve
+ * (lo desactivaron, le pusieron estación o control de stock) o la sucursal no tiene uno. El cuerpo es el mismo en todos los
+ * casos.
+ */
+export const productoEnvioNoConfigurado = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'PRODUCTO_ENVIO_NO_CONFIGURADO',
+    'Elige en Ajustes › Delivery el producto con el que se cobra el envío',
+  );
+
 /** 422 por una referencia (id) que no existe en la empresa, de otra empresa o inactiva (criterio 9). */
 export const referenciaInvalida = (campos: CampoError[]): ErrorAplicacion =>
   new ErrorAplicacion(

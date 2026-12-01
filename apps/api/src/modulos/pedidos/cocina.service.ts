@@ -5,6 +5,7 @@ import {
   type EstadoLineaElegible,
   type EstadoLineaKds,
   type TipoComanda,
+  type TipoOrden,
 } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
@@ -60,6 +61,9 @@ interface FilaOrdenDeComanda {
   mozo_id: string | null;
   comensales: number;
   numero_llamado: number | null;
+  tipo: TipoOrden;
+  numero_pedido: number | null;
+  cliente_nombre: string | null;
   mesa_ids: string[];
 }
 
@@ -239,7 +243,8 @@ export class CocinaService {
          SELECT c.origen_id, o.id, o.empresa_id, o.unida_a_orden_id
            FROM cadena c JOIN orden o ON o.id = c.unida_a_orden_id AND o.empresa_id = c.empresa_id
        )
-       SELECT c.origen_id, o.id, o.mozo_id, o.comensales, o.numero_llamado,
+       SELECT c.origen_id, o.id, o.mozo_id, o.comensales, o.numero_llamado, o.tipo, o.numero_pedido,
+              o.cliente_nombre,
               coalesce((SELECT array_agg(om.mesa_id ORDER BY om.desde, om.id) FROM orden_mesa om
                          WHERE om.orden_id = o.id AND om.empresa_id = o.empresa_id AND om.hasta IS NULL),
                        '{}') AS mesa_ids
@@ -280,6 +285,17 @@ export class CocinaService {
           ...(orden?.numero_llamado === null || orden === undefined
             ? {}
             : { numeroLlamado: orden.numero_llamado }),
+          // Historia 008 (criterio 64): un pedido para llevar o delivery muestra "Delivery 1 · Rosa Quispe" en lugar de la
+          // mesa y el mozo. Las comandas de mesa y de mostrador no traen estos campos.
+          ...(orden === undefined ||
+          (orden.tipo !== 'DELIVERY' && orden.tipo !== 'PARA_LLEVAR') ||
+          orden.numero_pedido === null
+            ? {}
+            : {
+                tipo: orden.tipo,
+                numeroPedido: orden.numero_pedido,
+                cliente: orden.cliente_nombre,
+              }),
         },
         lineas: lineasDe.get(f.id) ?? [],
       };

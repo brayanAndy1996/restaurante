@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { TipoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { horaLocal } from '../../nucleo/reloj';
@@ -48,12 +49,20 @@ export class TicketsDePedidos {
     const [orden] = await this.conexion.query<{
       mozo_id: string | null;
       numero_llamado: number | null;
-    }>('SELECT mozo_id, numero_llamado FROM orden WHERE id = $1', {
-      bind: [entrada.ordenId],
-      type: QueryTypes.SELECT,
-    });
+      tipo: TipoOrden;
+      numero_pedido: number | null;
+      cliente_nombre: string | null;
+    }>(
+      'SELECT mozo_id, numero_llamado, tipo, numero_pedido, cliente_nombre FROM orden WHERE id = $1',
+      { bind: [entrada.ordenId], type: QueryTypes.SELECT },
+    );
     const mozoId = orden?.mozo_id ?? null;
     const numeroLlamado = orden?.numero_llamado ?? null;
+    // Historia 008 (criterio 64): un pedido para llevar o delivery lleva su número y su cliente en lugar de la mesa y el mozo.
+    const pedido =
+      (orden?.tipo === 'DELIVERY' || orden?.tipo === 'PARA_LLEVAR') && orden.numero_pedido !== null
+        ? { tipo: orden.tipo, numero: orden.numero_pedido, cliente: orden.cliente_nombre ?? '' }
+        : null;
     const mozos = await this.usuarios.nombres(mozoId === null ? [] : [mozoId]);
     const mozo = mozoId === null ? '' : (mozos.get(mozoId) ?? '');
     const estaciones = await this.carta.nombres(aImprimir.map((c) => c.estacionId));
@@ -84,7 +93,12 @@ export class TicketsDePedidos {
         tipo: c.tipo,
         comandaId: c.id,
         precuentaId: null,
-        mesa: numeroLlamado === null ? mesas.join(', ') : `Llamado ${numeroLlamado}`,
+        mesa:
+          pedido !== null
+            ? `${pedido.tipo === 'DELIVERY' ? 'Delivery' : 'Para llevar'} ${pedido.numero}`
+            : numeroLlamado === null
+              ? mesas.join(', ')
+              : `Llamado ${numeroLlamado}`,
         ordenId: entrada.ordenId,
         envioNumero:
           c.tipo === 'COMANDA' || c.tipo === 'ADICION' ? (entrada.envioNumero ?? null) : null,
@@ -94,6 +108,14 @@ export class TicketsDePedidos {
           hora,
           envioNumero: entrada.envioNumero ?? null,
           numeroLlamado,
+          // Las tres juntas y solo en un pedido: las comandas de mesa y de mostrador no cambian ni un byte.
+          ...(pedido === null
+            ? {}
+            : {
+                tipoOrden: pedido.tipo,
+                numeroPedido: pedido.numero,
+                cliente: pedido.cliente,
+              }),
         }),
       };
     });
