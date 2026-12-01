@@ -172,7 +172,7 @@ Sin tareas programadas: toda lectura aplica `estadoVigentePedido` con el reloj d
 
 | Operación | Orden |
 | --- | --- |
-| Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
+| Crear pedido web | consultivo `pedido-id` → consultivo `pedido-telefono` → orden pendiente vencida del mismo teléfono (`FOR UPDATE`, solo para guardarla) → consultivo `pedido-ip` → **consultivo `pedido-tope:<sucursalId>` (ronda 4)** → cuenta de pendientes vigentes → `contador_pedido` (upsert) → inserciones. No toca productos ni stock (`prepararLineas` lee sin bloquear, como el llamado de 005) |
 | Confirmar | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → orden (`FOR UPDATE`) → `pedido_web` y `entrega` (`FOR UPDATE`) → el envío de 004 (orden ya tomada → productos de las líneas **y el producto de envío** `FOR KEY SHARE`, en una sola pasada ascendente con el punto fijo de 007 → `envio`, ítems, comandas → `stock_sucursal` en orden → `producto` para agotar) → `prepararCargo` (vuelve a pedir el producto de envío, que ya es suyo) → `envio` e ítem del cargo → consultivo `cliente` → `cliente`, `cliente_direccion` |
 | Rechazar | orden (`FOR UPDATE`) → `pedido_web` (`FOR UPDATE`) |
 | Pedido por teléfono | **turno abierto de la sucursal (`FOR SHARE`, ronda 2)** → consultivo `pedido-id` → `contador_pedido` → orden nueva → el envío de 004 como arriba → cargo → entrega → consultivo `cliente` → `cliente`, `cliente_direccion` |
@@ -258,6 +258,23 @@ Encontró 1 falla:
 | `claveDeDireccion` deja de unir la dirección y el distrito normalizados con un separador literal (`` `${a}\|${b}` ``, que una dirección o un distrito con un `\|` de verdad puede falsificar) y pasa a `JSON.stringify([normalizarDireccion(direccion), normalizarDistrito(distrito ?? '')])` (o el nombre que tenga la función de dirección), recortado al límite de la columna como ya hace hoy. | Escapar el `\|` a mano, o prohibir ese carácter en la entrada | `JSON.stringify` de un arreglo ya escapa cualquier carácter que sus elementos contengan, sin inventar una regla de escape propia ni restringir qué puede escribir el cliente en su dirección; es la misma idea que ya usan otras claves compuestas del proyecto (una lista, no una concatenación con separador). |
 
 Dos observaciones del ataque que no son fallas, por si otra ronda las repite: tras el 409 `TURNO_CERRADO`, un reintento sin turno abierto confirma igual (el plan ya lo permite, es un 409 pasajero); el teléfono revisa la réplica por `id` antes de tomar el turno, así que nunca ve ese 409 en una réplica.
+
+## Decisiones tras la ronda 4 de ataque adversarial (2026-12-01)
+
+La ronda 4 revisó los arreglos de las rondas 2 y 3 sin hallazgos nuevos, y corrió el camino feliz completo de principio a fin (crear, confirmar, adición, cobro dividido, comprobante, y por teléfono) sin fallas. Encontró 1 falla:
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| Crear un pedido web toma un candado consultivo por sucursal (`pedido-tope:<sucursalId>`) **antes** de contar los pendientes vigentes y antes de `contador_pedido`. El candado que turnaba las creaciones (la fila de `contador_pedido`) es de un solo día operativo, así que dos creaciones a los dos lados exactos de la hora de corte tomaban filas distintas, no se turnaban entre sí, y cada una contaba los pendientes sin ver la otra: el tope de 30 (criterio 28) podía quedar en 31 durante la ventana de milisegundos del cruce de día. El candado nuevo no depende del día operativo, así que turna cualquier par de creaciones de la misma sucursal, cruce de día o no. | Ampliar la clave de `contador_pedido` para que cubra los dos días vecinos, o contar de nuevo después del `upsert` | Es la misma idea que ya usan los demás topes de esta historia (consultivos que no dependen de una fila con alcance más angosto que lo que de verdad hay que turnar); no toca el contador del día, que sigue sirviendo solo para el número visible del pedido. |
+
+Cuatro observaciones del ataque que se revisan y se aceptan tal cual, sin cambio de código:
+
+- **ICBPER en el producto de envío:** si el Administrador configura el producto de envío con `aplicaIcbper`, el cargo lo cobra, igual que cualquier otra línea de la carta. El criterio 2 no lo prohíbe y es la misma regla general de 006 (la afectación tributaria de cada producto la decide el Administrador con el contador); no es un caso especial del envío.
+- **`TURNO_CERRADO` entre dos turnos de la misma sucursal:** si el Z cierra el turno A mientras otra caja tiene el B abierto, una confirmación que esperaba en A puede responder `TURNO_CERRADO` aunque B siga abierto. Es el mismo 409 pasajero ya aceptado en la ronda 3; un reintento lo resuelve contra el turno vigente.
+- **Olvidar un cliente y confirmar después un pedido suyo que ya estaba pendiente:** la ficha se vuelve a crear con el consentimiento que ese pedido ya tenía desde que se creó (antes del olvido), no con datos resucitados de la ficha borrada. Es coherente con que "los pedidos pasados conservan sus datos de entrega" (criterio 73): el olvido borra la ficha agregada, no el consentimiento que cada pedido propio ya registró por su cuenta.
+- **Tabla de endpoints y lista de códigos de `spec.md` desactualizadas:** `TURNO_CERRADO` (ronda 2) y `MODALIDAD_NO_DISPONIBLE` (ronda 1) faltaban en las filas de `POST /pedidos` y `POST /pedidos/:id/confirmacion`, y `TURNO_CERRADO` faltaba en la lista de códigos reutilizados. Ya corregido en `spec.md` directamente (no es una decisión de negocio, solo faltaba escribirlo).
+
+Además, se encontró una prueba (no protegida) inestable: `apps/api/test/delivery/cierre-z-primero.spec.ts` puede fallar cuando corre junto a otros archivos, porque su ayudante `esperandoCandado()` cuenta cualquier espera de candado de toda la base, no solo la de su propia prueba. Se delega a quien corrija F1 que también ajuste ese ayudante (no es una prueba protegida; backend puede tocarla).
 
 ## Orden de implementación
 
