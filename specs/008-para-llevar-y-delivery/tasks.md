@@ -91,7 +91,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T30 · revisor · Comparar 8a con `spec.md`, `plan.md` y `CLAUDE.md` (módulos dueños de sus tablas, RLS, `decimal.js`, idempotencia, efectos después de confirmar, nombres en español).
 - [x] T31 · tester · Suite completa, lint, tipos, presupuesto y E2E. (El E2E de 008 todavía no existe: depende de C5, que sigue pendiente. El E2E de 001 a 007 no se repitió: nada de la API tocada en 8a cambia sus contratos públicos ni sus pruebas protegidas, que ya quedaron 100% en verde.)
 - [x] T32 · documentador · Commit de cierre de 8a; `README.md`, una guía nueva en `docs/guia-de-uso/` con el número que siga (configurar, bandeja, confirmar, teléfono, mensajes, clientes) y las notas de `docs/aprendizaje/` que correspondan.
-- [ ] T33 · orquestador · Llevar a los documentos compartidos los "Cambios propuestos" aprobados.
+- [x] T33 · orquestador · Llevar a los documentos compartidos los "Cambios propuestos" aprobados. (RF-44, RF-45, RF-46, RF-47, RF-55 y HU-22 en el documento de requerimientos; Reglas de negocio › Delivery y Modelo de datos › Pedidos en el de diseño. Nota añadida en "Estados": el diagrama de estados todavía no dibuja Pendiente/Rechazada/Vencida del pedido web, queda pendiente para quien lo mantenga.)
 
 ---
 
