@@ -117,6 +117,6 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ## Solo ruta crítica
 
-- [ ] Pruebas escritas por test-writer y confirmadas en rojo (P1 a P6, R1)
-- [ ] Pruebas en verde tras la implementación (T21)
-- [ ] Ataque adversarial sin fallas abiertas (T28)
+- [x] Pruebas escritas por test-writer y confirmadas en rojo (P1 a P6, R1)
+- [x] Pruebas en verde tras la implementación (T21)
+- [x] Ataque adversarial sin fallas abiertas (T28)

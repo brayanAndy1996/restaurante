@@ -122,7 +122,10 @@ describe('F1 · dos direcciones distintas no se funden en la ficha del cliente p
       await registrar(w, telefono, segunda, 'registrar por teléfono la segunda entrega');
 
       const direcciones = await direccionesDe(w, telefono);
-      expect(direcciones, 'la segunda entrega es una dirección nueva, no sobrescribe a la primera').toHaveLength(2);
+      expect(
+        direcciones,
+        'la segunda entrega es una dirección nueva, no sobrescribe a la primera',
+      ).toHaveLength(2);
       expect(direcciones).toEqual(
         expect.arrayContaining([
           expect.objectContaining(primera),
@@ -182,8 +185,16 @@ describe('F1 · dos direcciones distintas no se funden en la ficha del cliente p
     const w = await mundo();
     await conEnvioFijo(w, async () => {
       const telefono = celularNuevo();
-      const primera: Entrega = { direccion: 'Jr. Puno 120', referencia: 'Casa A', distrito: 'Lima' };
-      const segunda: Entrega = { direccion: 'Jr. Puno 120', referencia: 'Casa B', distrito: 'Lince' };
+      const primera: Entrega = {
+        direccion: 'Jr. Puno 120',
+        referencia: 'Casa A',
+        distrito: 'Lima',
+      };
+      const segunda: Entrega = {
+        direccion: 'Jr. Puno 120',
+        referencia: 'Casa B',
+        distrito: 'Lince',
+      };
       await registrar(w, telefono, primera, 'registrar por teléfono la primera entrega');
       await registrar(w, telefono, segunda, 'registrar por teléfono la segunda entrega');
 

@@ -7,7 +7,7 @@
   - Fuente de negocio: `fuentes.md` de esta carpeta. El especificador no pudo abrir los documentos compartidos y armó un borrador de `fuentes.md` con el texto ya copiado en las secciones 002 a 007; el orquestador leyó después los dos documentos completos y pegó en la parte D de `fuentes.md` el texto que faltaba (HU-21 y HU-24 completas, RF-48 y RF-49 literales, el paso 2 del flujo de delivery y las reglas de delivery completas) — ninguno contradice lo que ya estaba escrito aquí. Donde las fuentes no alcanzan (una decisión de negocio, no un texto faltante), los criterios están escritos con la recomendación de cada pregunta de "Preguntas abiertas" y la citan como "pregunta N".
   - Las especificaciones anteriores llaman a esta sección "sección 5" o "sección de delivery"; su carpeta es `008-para-llevar-y-delivery`.
 - **Ruta crítica:** sí, en parte. Confirmado por el orquestador (paso 3, 2026-12-01): P1 a P6 en 8a (aislamiento, pedido web, pedido por teléfono, montos, bloqueo del cierre, permisos y trazabilidad); 8b no es crítica. Ver "Clasificación de ruta crítica".
-- **Estado:** aprobada por el usuario (2026-12-01), con las 18 preguntas de "Preguntas abiertas" resueltas según la recomendación de cada una. Lista para TDD de la ruta crítica.
+- **Estado:** aprobada por el usuario (2026-12-01), con las 18 preguntas de "Preguntas abiertas" resueltas según la recomendación de cada una. La ruta crítica de 8a (la API) está implementada, pasó 5 rondas de ataque adversarial sin fallas abiertas y está en revisión; falta C5 (la PWA, no crítica) para cerrar 8a completa. 8b no ha comenzado.
 
 ## Objetivo
 
