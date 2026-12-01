@@ -16,6 +16,7 @@ import {
   MODOS_COSTO_ENVIO,
   MOTIVOS_NO_ACEPTA_PEDIDOS,
   TIPOS_PLANTILLA,
+  normalizarDistrito,
 } from '@restaurante/dominio';
 import { z } from 'zod';
 import {
@@ -123,18 +124,14 @@ function sinRepetir(ids: readonly string[], ctx: z.RefinementCtx): void {
 }
 
 /**
- * El nombre de un distrito sin mayúsculas, tildes ni espacios de más. Es el mismo algoritmo de `normalizarDistrito`
- * (`packages/dominio`, criterio 9), repetido aquí solo para que el esquema detecte distritos repetidos sin depender de
- * una regla que se implementa en otra fase. Se recorta a los 60 caracteres que admite la columna de la clave
- * (`tarifa_envio.distrito_normalizado`), como la API: dos distritos que coinciden hasta ahí se tratan como repetidos (400)
- * en vez de chocar con el índice único.
+ * La clave de un distrito para decidir si dos son el mismo: exactamente `normalizarDistrito` de `packages/dominio`
+ * (criterio 9), la misma función que usa la API para la clave que guarda, y no una copia (historia 008, ronda 2 de
+ * ataque, falla F5: dos normalizaciones parecidas divergen). Se recorta a los 60 caracteres que admite la columna
+ * (`tarifa_envio.distrito_normalizado`), como la API: dos distritos que coinciden hasta ahí se tratan como repetidos
+ * (400) en vez de chocar con el índice único.
  */
-const distritoNormalizado = (texto: string): string =>
-  Array.from(
-    texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/\s+/g, ' '),
-  )
-    .slice(0, 60)
-    .join('');
+const claveDeDistrito = (texto: string): string =>
+  Array.from(normalizarDistrito(texto)).slice(0, 60).join('');
 
 // ---------------------------------------------------------------------------------------------------
 // Configuración de delivery de una sucursal (criterios 1, 2, 4 y 5)
@@ -195,7 +192,16 @@ export const costoEnvioConfigEntradaSchema = z
     }
     const vistos = new Set<string>();
     costo.distritos.forEach((distrito, indice) => {
-      const clave = distritoNormalizado(distrito.nombre);
+      const clave = claveDeDistrito(distrito.nombre);
+      if (clave === '') {
+        // Un nombre hecho solo de marcas combinantes no deja clave: la base lo rechazaría con su `CHECK`.
+        ctx.addIssue({
+          code: 'custom',
+          message: 'El nombre del distrito debe tener letras o números',
+          path: ['distritos', indice, 'nombre'],
+        });
+        return;
+      }
       if (vistos.has(clave)) {
         ctx.addIssue({
           code: 'custom',
