@@ -48,10 +48,10 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C1 · Reglas puras, modelo y configuración (RF-45, RF-49)
 
-- [ ] T5 · backend · Implementar `packages/dominio/src/delivery/` hasta que pasen las pruebas de dominio de P2 y P4; pruebas del desarrollador de `telefono.ts` y `mensajes.ts` (12, 13, 69). (criterios 6 a 14, 69)
-- [ ] T6 · backend · Migraciones 1 a 3 de `plan.md` (orden con estados, columnas, `CHECK`, índices y trigger; `contador_pedido`; las siete tablas de delivery con RLS, trazabilidad, llaves compuestas, `CHECK`, índices y privilegios; el tipo `PEDIDO` de los trabajos). Comprobar que las pruebas de catálogo de 001 y 002 las recorren y el ciclo subir, revertir y subir. (criterios 21, 50, 81 a 83)
-- [ ] T7 · backend · Configuración: `/sucursales/:sucursalId/delivery` con `faltantes`, `/delivery/mensajes`, `/delivery/condiciones`, auditoría y 404 de B; `SucursalesConsultaService.contactoPublico`; `CartaConsultaService.esProductoDeEnvioValido`. (criterios 1 a 5)
-- [ ] T8 · tester · Suite, lint y tipos; las pruebas de dominio de P2 y P4 en verde; las demás de P1 a P6 pueden seguir en rojo.
+- [x] T5 · backend · Implementar `packages/dominio/src/delivery/` hasta que pasen las pruebas de dominio de P2 y P4; pruebas del desarrollador de `telefono.ts` y `mensajes.ts` (12, 13, 69). (criterios 6 a 14, 69)
+- [x] T6 · backend · Migraciones 1 a 3 de `plan.md` (orden con estados, columnas, `CHECK`, índices y trigger; `contador_pedido`; las siete tablas de delivery con RLS, trazabilidad, llaves compuestas, `CHECK`, índices y privilegios; el tipo `PEDIDO` de los trabajos). Comprobar que las pruebas de catálogo de 001 y 002 las recorren y el ciclo subir, revertir y subir. (criterios 21, 50, 81 a 83)
+- [x] T7 · backend · Configuración: `/sucursales/:sucursalId/delivery` con `faltantes`, `/delivery/mensajes`, `/delivery/condiciones`, auditoría y 404 de B; `SucursalesConsultaService.contactoPublico`; `CartaConsultaService.esProductoDeEnvioValido`. (criterios 1 a 5)
+- [x] T8 · tester · Suite, lint y tipos; las pruebas de dominio de P2 y P4 en verde; las demás de P1 a P6 pueden seguir en rojo.
 
 #### C2 · Pedido web público (HU-21, RF-42 a RF-45)
 

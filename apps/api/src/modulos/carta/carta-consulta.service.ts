@@ -95,14 +95,26 @@ export class CartaConsultaService {
   }
 
   /**
-   * `true` si el producto puede ser el producto de envío de una sucursal (historia 008, criterio 2): de la empresa del
-   * contexto, activo, `SIMPLE`, sin estación y `SIN_CONTROL`. Uno de otra empresa o inexistente es `false`. **Firma** de la
-   * fase A: la lógica se implementa en el grupo C1 (T7).
+   * El producto de envío de una sucursal (historia 008, criterio 2): `{ id, nombre }` si el producto es de la empresa del
+   * contexto, está activo, es `SIMPLE`, no tiene estación y es `SIN_CONTROL`; si no (uno de otra empresa, inexistente, o
+   * que dejó de servir porque lo desactivaron o le pusieron estación o control), `null`.
    */
-  esProductoDeEnvioValido(productoId: string, transaccion?: Transaction): Promise<boolean> {
-    void productoId;
-    void transaccion;
-    throw new Error('No implementado');
+  async productoDeEnvio(
+    productoId: string,
+    transaccion?: Transaction,
+  ): Promise<{ id: string; nombre: string } | null> {
+    const filas = await this.conexion.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM producto
+        WHERE id = $1 AND activo AND tipo = 'SIMPLE' AND estacion_id IS NULL
+          AND tipo_control_stock = 'SIN_CONTROL'`,
+      { bind: [productoId], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    return filas[0] ?? null;
+  }
+
+  /** `true` si el producto puede ser el producto de envío de una sucursal (ver `productoDeEnvio`). */
+  async esProductoDeEnvioValido(productoId: string, transaccion?: Transaction): Promise<boolean> {
+    return (await this.productoDeEnvio(productoId, transaccion)) !== null;
   }
 
   /**

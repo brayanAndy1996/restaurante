@@ -122,14 +122,27 @@ export class SucursalesConsultaService {
   /**
    * Nombre, WhatsApp y horario de una sucursal de la empresa del contexto, o `null` si no existe (una de otra empresa es
    * indistinguible de una inexistente). Lo usa el pedido web (historia 008): `aceptaPedidosWeb` necesita el horario y el
-   * WhatsApp, y el enlace de WhatsApp el número. **Firma** de la fase A: la lógica se implementa en el grupo C1 (T7).
+   * WhatsApp, y el enlace de WhatsApp el número. Una sola consulta fija; sin horario cargado, la lista va vacía.
    */
   async contactoPublico(
     sucursalId: string,
     transaccion?: Transaction,
   ): Promise<ContactoPublicoSucursal | null> {
-    void sucursalId;
-    void transaccion;
-    throw new Error('No implementado');
+    const filas = await this.conexion.query<{
+      nombre: string;
+      whatsapp: string | null;
+      horario: TramoHorario[] | null;
+    }>('SELECT nombre, whatsapp, horario FROM sucursal WHERE id = $1', {
+      bind: [sucursalId],
+      type: QueryTypes.SELECT,
+      transaction: transaccion,
+    });
+    const fila = filas[0];
+    if (fila === undefined) return null;
+    return {
+      nombre: fila.nombre,
+      whatsapp: fila.whatsapp,
+      horario: Array.isArray(fila.horario) ? fila.horario : [],
+    };
   }
 }
