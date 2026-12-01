@@ -20,6 +20,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizar } from '../inventario-critica/fabrica-inventario';
 import { anularOrdenOk, abrirOrden } from '../salon-critica/fabrica-p2';
 import { abrirCliente } from '../utilidades';
 import {
@@ -81,7 +82,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await ventanaNueva(await mundo());
+  const w = await mundo();
+  await ventanaNueva(w);
+  await normalizar(w.A.base, admin);
 });
 
 const L = async (): Promise<Lugar> => s1((await mundo()).A);

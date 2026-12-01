@@ -741,9 +741,9 @@ describe('criterio 43 · lo que no se confirma', () => {
     const w = await mundo();
     const { p } = await pendienteW2();
     const deB = await crearOk(ctx, s1(w.B), cuerpoW2(w.B));
+    const otraSucursal = await personaConRol(w, w.A, 'CAJERO', { sucursalId: w.A.base.S2 });
     const antes = await huellaDePedidos(admin, w.A.empresaId);
     const antesB = await huellaDePedidos(admin, w.B.empresaId);
-    const otraSucursal = await personaConRol(w, w.A, 'CAJERO', { sucursalId: w.A.base.S2 });
     for (const id of [deB.id, randomUUID()]) {
       const res = await confirmar(ctx, await cajero(), id, {
         lineas: [{ posicion: 0, cantidad: 1 }],

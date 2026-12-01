@@ -767,6 +767,7 @@ describe('criterio 60 · POST /pedidos/:id/costo-envio', () => {
       {
         turnoId,
         total: '28.00',
+        formato: 'CONSUMO',
         parte: { tipo: 'IGUALES', partesRestantes: 2 },
         pagos: [efectivo('28.00')],
       },
@@ -782,10 +783,10 @@ describe('criterio 60 · POST /pedidos/:id/costo-envio', () => {
     const { w, d, token } = await sinCargo();
     const { turnoId } = await cajaDeS2();
     // Cerrada: cobrada por completo.
-    const pc = await crearOk(ctx, d.lugar, envioLomo(w, 1));
+    const pc = await crearOk(ctx, d.lugar, envioLomo(w, 2));
     exigirEstado(
       await confirmar(ctx, token, pc.id, {
-        lineas: [{ posicion: 0, cantidad: 1 }],
+        lineas: [{ posicion: 0, cantidad: 2 }],
         costoEnvio: '0.00',
       }),
       200,
@@ -795,7 +796,7 @@ describe('criterio 60 · POST /pedidos/:id/costo-envio', () => {
       comoCaja(ctx),
       token,
       { ordenId: pc.id },
-      { turnoId, total: '28.00', pagos: [efectivo('28.00')] },
+      { turnoId, total: '56.00', pagos: [efectivo('56.00')] },
     );
     expect((await filaOrden(admin, pc.id))!.estado).toBe('CERRADA');
     esperarError(
@@ -804,10 +805,10 @@ describe('criterio 60 · POST /pedidos/:id/costo-envio', () => {
       'ORDEN_NO_ABIERTA',
     );
     // Anulada con la ruta de 004 (el Administrador no pide clave).
-    const pa = await crearOk(ctx, d.lugar, envioLomo(w, 1));
+    const pa = await crearOk(ctx, d.lugar, envioLomo(w, 2));
     exigirEstado(
       await confirmar(ctx, token, pa.id, {
-        lineas: [{ posicion: 0, cantidad: 1 }],
+        lineas: [{ posicion: 0, cantidad: 2 }],
         costoEnvio: '0.00',
       }),
       200,
@@ -929,6 +930,7 @@ describe('criterio 61 · W1 confirmado y cobrado en efectivo', () => {
         turnoId,
         version: await versionDe(p.id),
         total: '30.50',
+        formato: 'CONSUMO',
         parte: { tipo: 'IGUALES', partesRestantes: 2 },
         pagos: [efectivo('30.50')],
       }),
