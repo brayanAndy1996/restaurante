@@ -1008,7 +1008,7 @@ describe('criterio 24 · el enlace de WhatsApp del pedido', () => {
   it('con recojo dice "Para recoger" y no lleva envío ni dirección; con una observación, su propia línea', async () => {
     const w = await mundo();
     const l = await L();
-    const base = cuerpoW2(w.A, { ruc: '20123456789', nota: 'Sin ají' });
+    const base = cuerpoW2(w.A, { ruc: '20100070970', nota: 'Sin ají' });
     base.lineas = [{ ...base.lineas[0]!, observacion: 'sin cebolla' }];
     const p = await crearOk(ctx, l, base);
     const { texto } = leerEnlaceWhatsapp(p.whatsapp.url);
@@ -1016,7 +1016,7 @@ describe('criterio 24 · el enlace de WhatsApp del pedido', () => {
     expect(texto).toContain('1 × Lomo saltado (3/4) · S/ 28.00');
     expect(texto).toContain('\n  Obs: sin cebolla');
     expect(texto).toContain('Pago: Yape');
-    expect(texto).toContain('Factura con RUC 20123456789');
+    expect(texto).toContain('Factura con RUC 20100070970');
     expect(texto).toContain('Nota: Sin ají');
     expect(texto).not.toContain('Envío');
     expect(texto).not.toContain('Dirección');

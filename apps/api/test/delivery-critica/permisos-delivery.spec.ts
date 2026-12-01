@@ -777,7 +777,9 @@ describe('criterio 79 · auditoría exacta', () => {
     );
     const filas = await auditoriaDe(admin, w.A.empresaId, 'configurar_delivery_sucursal');
     expect(filas).toHaveLength(antes + 1);
-    const fila = filas.at(-1)!;
+    // Se ubica por contenido: con el reloj manual dos filas pueden compartir la misma marca de tiempo.
+    const fila = filas.find((f) => JSON.stringify(f.detalle).includes('45.00'))!;
+    expect(fila).toBeDefined();
     expect(fila).toMatchObject({
       actor_usuario_id: w.m.e.A.base.admin.id,
       entidad: 'delivery_sucursal',
@@ -827,11 +829,13 @@ describe('criterio 79 · auditoría exacta', () => {
     );
     const filas = await auditoriaDe(admin, w.A.empresaId, 'configurar_mensajes_delivery');
     expect(filas).toHaveLength(antes + 1);
-    expect(filas.at(-1)).toMatchObject({
+    // Se ubica por contenido: con el reloj manual dos filas pueden compartir la misma marca de tiempo.
+    const fila = filas.find((f) => JSON.stringify(f.detalle).includes('ya va'))!;
+    expect(fila).toBeDefined();
+    expect(fila).toMatchObject({
       actor_usuario_id: w.m.e.A.base.admin.id,
       entidad: 'plantilla_mensaje',
     });
-    expect(JSON.stringify(filas.at(-1)!.detalle)).toContain('ya va');
     exigirEstado(
       await llamar(ctx, token, { metodo: 'put', ruta: '/delivery/mensajes', cuerpo }),
       200,
