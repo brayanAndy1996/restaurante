@@ -1,11 +1,15 @@
+import type { EstadoOrden, TipoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { ordenNoAbierta, ordenNoEncontrada } from './errores-pedidos';
+import { ordenNoAbierta, ordenNoEncontrada, ordenSinMesa } from './errores-pedidos';
 
 /** La orden bloqueada para una escritura, con lo que hace falta para decidir si se puede seguir. */
 export interface OrdenBloqueada {
   id: string;
   sucursalId: string;
-  estado: 'ABIERTA' | 'EN_PRECUENTA' | 'ANULADA' | 'UNIDA' | 'CERRADA';
+  /** Historia 008: también `PENDIENTE`, `RECHAZADA` y `VENCIDA` (un pedido web que no es una orden abierta: 409 `ORDEN_NO_ABIERTA`). */
+  estado: EstadoOrden;
+  /** Historia 008: `PARA_LLEVAR` y `DELIVERY` no tienen mesa (mover, unir y la pre-cuenta las rechazan, `exigirOrdenDeMesa`). */
+  tipo: TipoOrden;
   comensales: number;
   /** La orden a la que se unió, si quedó `UNIDA`. */
   unidaA: string | null;
@@ -17,6 +21,7 @@ interface FilaOrdenBloqueada {
   id: string;
   sucursal_id: string;
   estado: OrdenBloqueada['estado'];
+  tipo: TipoOrden;
   comensales: number;
   unida_a_orden_id: string | null;
   cobros: number;
@@ -33,7 +38,7 @@ export async function bloquearOrden(
   sucursalId: string,
 ): Promise<OrdenBloqueada> {
   const filas = await conexion.query<FilaOrdenBloqueada>(
-    `SELECT id, sucursal_id, estado, comensales, unida_a_orden_id, cobros FROM orden
+    `SELECT id, sucursal_id, estado, tipo, comensales, unida_a_orden_id, cobros FROM orden
       WHERE id = $1 AND sucursal_id = $2 FOR UPDATE`,
     { bind: [ordenId, sucursalId], type: QueryTypes.SELECT },
   );
@@ -43,6 +48,7 @@ export async function bloquearOrden(
     id: fila.id,
     sucursalId: fila.sucursal_id,
     estado: fila.estado,
+    tipo: fila.tipo,
     comensales: fila.comensales,
     unidaA: fila.unida_a_orden_id,
     cobros: fila.cobros,
@@ -62,7 +68,7 @@ export async function bloquearOrdenes(
 ): Promise<Map<string, OrdenBloqueada>> {
   const ids = [...new Set(ordenIds)].sort();
   const filas = await conexion.query<FilaOrdenBloqueada>(
-    `SELECT id, sucursal_id, estado, comensales, unida_a_orden_id, cobros FROM orden
+    `SELECT id, sucursal_id, estado, tipo, comensales, unida_a_orden_id, cobros FROM orden
       WHERE id = ANY($1::uuid[]) AND sucursal_id = $2 ORDER BY id FOR UPDATE`,
     { bind: [ids, sucursalId], type: QueryTypes.SELECT },
   );
@@ -73,12 +79,22 @@ export async function bloquearOrdenes(
         id: fila.id,
         sucursalId: fila.sucursal_id,
         estado: fila.estado,
+        tipo: fila.tipo,
         comensales: fila.comensales,
         unidaA: fila.unida_a_orden_id,
         cobros: fila.cobros,
       },
     ]),
   );
+}
+
+/**
+ * Historia 008 (criterio 62): solo las órdenes de una mesa se mueven, se unen y tienen pre-cuenta. Una `PARA_LLEVAR` o
+ * `DELIVERY` ya abierta responde 409 `ORDEN_SIN_MESA` sin cambios; las que no están abiertas (un pedido web pendiente,
+ * rechazado o vencido) ya respondieron `ORDEN_NO_ABIERTA` antes, porque `exigirOrdenAbierta` va primero.
+ */
+export function exigirOrdenDeMesa(orden: OrdenBloqueada): void {
+  if (orden.tipo === 'PARA_LLEVAR' || orden.tipo === 'DELIVERY') throw ordenSinMesa();
 }
 
 /**

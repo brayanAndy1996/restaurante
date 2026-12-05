@@ -6,6 +6,7 @@ export {
   documentoDeComanda,
   documentoDeComprobante,
   documentoDeGaveta,
+  documentoDePedido,
   documentoDePrecuenta,
   documentoDeReporteCaja,
   documentoDePrueba,
@@ -19,9 +20,12 @@ export type {
   ContextoDeComprobante,
   ContextoDeReporteCaja,
   ReporteParaTicket,
+  ContextoDePedido,
   ContextoDePrecuenta,
   ImpresoraParaRenderizar,
   LineaDeComanda,
+  LineaDePedidoParaTicket,
+  PedidoParaTicket,
   PrecuentaParaTicket,
 } from './escpos';
 export { OrdenesVigentes } from './ordenes-vigentes';

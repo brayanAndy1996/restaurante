@@ -38,6 +38,7 @@ import {
   type FormatoDeCobro,
   type PagoEscrito,
   type Seleccion,
+  type SugerenciaDeCobro,
 } from './cobro';
 import { ComprobantePanel } from './ComprobantePanel';
 import { motivoDelCliente, useClienteFactura } from './padron';
@@ -57,13 +58,15 @@ export function CobroPagina() {
   const { id = '' } = useParams();
   const sesion = useSesionActiva();
   const ubicacion = useLocation();
-  const atras = {
-    a:
-      (ubicacion.state as { desde?: string } | null)?.desde === 'caja'
-        ? '/caja?ver=por-cobrar'
-        : `/caja/cuentas/${id}`,
-    etiqueta: (ubicacion.state as { desde?: string } | null)?.desde === 'caja' ? 'Caja' : 'Cuenta',
-  };
+  // Desde el pedido (008, criterio 90) se vuelve al pedido, con los datos que sugirió (RUC, "paga con"…).
+  const estado = ubicacion.state as { desde?: string; sugerido?: SugerenciaDeCobro } | null;
+  const atras =
+    estado?.desde === 'pedido'
+      ? { a: `/caja/pedidos/${id}`, etiqueta: 'Pedido' }
+      : {
+          a: estado?.desde === 'caja' ? '/caja?ver=por-cobrar' : `/caja/cuentas/${id}`,
+          etiqueta: estado?.desde === 'caja' ? 'Caja' : 'Cuenta',
+        };
   const puedeCobrar = usePermiso('COBRAR') !== 'prohibido';
   if (!sesion.sucursal) {
     return (
@@ -91,6 +94,7 @@ export function CobroPagina() {
       usuarioId={sesion.usuario?.id ?? null}
       sucursalId={sesion.sucursal.id}
       atras={atras}
+      sugerido={estado?.sugerido}
     />
   );
 }
@@ -101,6 +105,7 @@ interface PropsCobro {
   usuarioId: string | null;
   sucursalId: string;
   atras: { a: string; etiqueta: string };
+  sugerido?: SugerenciaDeCobro;
 }
 
 /** Lo que muestra el resultado de un cobro hecho. */
@@ -112,7 +117,7 @@ interface Hecho {
 
 type FalloMostrado = FalloDeCobro & { totalAlFallar: string | null };
 
-function Cobro({ ordenId, empresaId, usuarioId, sucursalId, atras }: PropsCobro) {
+function Cobro({ ordenId, empresaId, usuarioId, sucursalId, atras, sugerido }: PropsCobro) {
   const clientes = useQueryClient();
   const sondeo = useIntervaloDeSondeo();
   const envio = useEnvioPendiente();
@@ -157,10 +162,14 @@ function Cobro({ ordenId, empresaId, usuarioId, sucursalId, atras }: PropsCobro)
   };
   // El total que se propone al confirmar cuando este equipo no lo sabe (no es el saldo completo: eso sería adivinar).
   const [totalPorConfirmar, setTotalPorConfirmar] = useState<number | null>(null);
-  const [tipo, setTipo] = useState<'BOLETA' | 'FACTURA'>('BOLETA');
+  const [tipo, setTipo] = useState<'BOLETA' | 'FACTURA'>(sugerido?.tipoComprobante ?? 'BOLETA');
   const [formato, setFormato] = useState<FormatoDeCobro>('DETALLADO');
-  const [cliente, setCliente] = useState<ClienteEscrito>(CLIENTE_VACIO);
-  const [filas, setFilas] = useState<PagoEscrito[]>(() => [pagoNuevo('EFECTIVO')]);
+  const [cliente, setCliente] = useState<ClienteEscrito>(() =>
+    sugerido?.ruc ? { ...CLIENTE_VACIO, tipoDocumento: 'RUC', numero: sugerido.ruc } : CLIENTE_VACIO,
+  );
+  const [filas, setFilas] = useState<PagoEscrito[]>(() => [
+    { ...pagoNuevo('EFECTIVO'), recibido: sugerido?.pagaConEfectivo ?? '' },
+  ]);
   const [intentado, setIntentado] = useState(false);
   const [fallo, setFallo] = useState<FalloMostrado | null>(null);
   const [hecho, setHecho] = useState<Hecho | null>(null);

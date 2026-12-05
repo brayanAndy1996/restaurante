@@ -2,34 +2,20 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import type { EstadoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
+import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { OrdenesVigentes } from '../impresion';
 import { UsoDeMesas } from '../salon';
 
-/** Una orden abierta de una sucursal, para otros módulos. */
-export interface OrdenAbiertaResumen {
-  id: string;
-  estado: Extract<EstadoOrden, 'ABIERTA' | 'EN_PRECUENTA'>;
-  mozoId: string | null;
-  /** Las mesas vigentes de la orden. */
-  mesaIds: string[];
-  abiertaEn: Date;
-}
+/** Los estados de una orden abierta: la que tiene cuenta viva en una mesa. */
+type EstadoDeOrdenAbierta = Extract<EstadoOrden, 'ABIERTA' | 'EN_PRECUENTA'>;
 
 /** La orden abierta vigente de una mesa, con su mozo responsable (historia 005, criterios 35, 36 y 48). */
 export interface OrdenVigenteDeMesa {
   mesaId: string;
   /** La orden en la que está la mesa: la principal si la mesa se unió a otra. */
   ordenId: string;
-  estado: OrdenAbiertaResumen['estado'];
+  estado: EstadoDeOrdenAbierta;
   mozoId: string | null;
-}
-
-interface FilaOrdenAbierta {
-  id: string;
-  estado: OrdenAbiertaResumen['estado'];
-  mozo_id: string | null;
-  abierta_en: Date;
-  mesa_ids: string[];
 }
 
 /**
@@ -46,6 +32,7 @@ export class PedidosConsultaService implements OnModuleInit {
     @Inject(CONEXION_API) private readonly conexion: Sequelize,
     @Inject(UsoDeMesas) private readonly usos: UsoDeMesas,
     @Inject(OrdenesVigentes) private readonly vigentes: OrdenesVigentes,
+    @Inject(RELOJ) private readonly reloj: Reloj,
   ) {}
 
   onModuleInit(): void {
@@ -107,7 +94,7 @@ export class PedidosConsultaService implements OnModuleInit {
     const filas = await this.conexion.query<{
       mesa_id: string;
       orden_id: string;
-      estado: OrdenAbiertaResumen['estado'];
+      estado: EstadoDeOrdenAbierta;
       mozo_id: string | null;
     }>(
       `SELECT om.mesa_id, o.id AS orden_id, o.estado, o.mozo_id
@@ -129,40 +116,51 @@ export class PedidosConsultaService implements OnModuleInit {
     return resultado;
   }
 
-  /** `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA`. */
-  async hayOrdenesAbiertas(sucursalId: string, transaccion?: Transaction): Promise<boolean> {
+  /**
+   * `true` si la sucursal tiene alguna orden `ABIERTA` o `EN_PRECUENTA` o, desde la historia 008 (criterio 65), un pedido web
+   * `PENDIENTE` vigente: con `vence_en` posterior a `ahora`. Los vencidos (guardados o no) no cuentan. `ahora` es el instante
+   * del reloj de la API (sin él, el reloj inyectado, no el `now()` de PostgreSQL, así `RelojManual` gobierna las pruebas).
+   */
+  async hayOrdenesAbiertas(
+    sucursalId: string,
+    transaccion?: Transaction,
+    ahora?: Date,
+  ): Promise<boolean> {
     const filas = await this.conexion.query<{ hay: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM orden
-                       WHERE sucursal_id = $1 AND estado IN ('ABIERTA', 'EN_PRECUENTA')) AS hay`,
-      { bind: [sucursalId], type: QueryTypes.SELECT, transaction: transaccion },
+                       WHERE sucursal_id = $1
+                         AND (estado IN ('ABIERTA', 'EN_PRECUENTA')
+                              OR (estado = 'PENDIENTE' AND vence_en > $2))) AS hay`,
+      {
+        bind: [sucursalId, ahora ?? this.reloj.ahora()],
+        type: QueryTypes.SELECT,
+        transaction: transaccion,
+      },
     );
     return filas[0]?.hay === true;
   }
 
-  /** Las órdenes abiertas de la sucursal, de la más antigua a la más nueva. */
-  async ordenesAbiertas(
+  /**
+   * Cuántas órdenes bloquean el cierre de caja (el `ordenes` del 409 `CIERRE_BLOQUEADO`, historia 006 criterio 33 y 008
+   * criterio 65): las `ABIERTA` y `EN_PRECUENTA` más los pedidos web `PENDIENTE` vigentes. La misma condición que
+   * `hayOrdenesAbiertas`.
+   */
+  async contarOrdenesAbiertas(
     sucursalId: string,
     transaccion?: Transaction,
-  ): Promise<OrdenAbiertaResumen[]> {
-    const filas = await this.conexion.query<FilaOrdenAbierta>(
-      `SELECT o.id, o.estado, o.mozo_id, o.abierta_en,
-              coalesce(array_agg(om.mesa_id ORDER BY om.desde, om.id)
-                         FILTER (WHERE om.mesa_id IS NOT NULL), '{}') AS mesa_ids
-         FROM orden o
-         LEFT JOIN orden_mesa om
-                ON om.orden_id = o.id AND om.empresa_id = o.empresa_id AND om.hasta IS NULL
-        WHERE o.sucursal_id = $1 AND o.estado IN ('ABIERTA', 'EN_PRECUENTA')
-        GROUP BY o.empresa_id, o.id
-        ORDER BY o.abierta_en, o.id`,
-      { bind: [sucursalId], type: QueryTypes.SELECT, transaction: transaccion },
+    ahora?: Date,
+  ): Promise<number> {
+    const filas = await this.conexion.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM orden
+        WHERE sucursal_id = $1
+          AND (estado IN ('ABIERTA', 'EN_PRECUENTA') OR (estado = 'PENDIENTE' AND vence_en > $2))`,
+      {
+        bind: [sucursalId, ahora ?? this.reloj.ahora()],
+        type: QueryTypes.SELECT,
+        transaction: transaccion,
+      },
     );
-    return filas.map((f) => ({
-      id: f.id,
-      estado: f.estado,
-      mozoId: f.mozo_id,
-      mesaIds: f.mesa_ids,
-      abiertaEn: f.abierta_en,
-    }));
+    return filas[0]?.n ?? 0;
   }
 
   /** De las mesas pedidas, las que están en una orden abierta (relación vigente en `orden_mesa`). */

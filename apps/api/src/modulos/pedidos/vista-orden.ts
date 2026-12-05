@@ -315,8 +315,8 @@ export class VistaOrdenService {
   /** 404 si la orden no existe, es de otra sucursal o de otra empresa. */
   async armar(ordenId: string, sucursalId: string): Promise<OrdenRespuesta> {
     const ordenes = await this.conexion.query<FilaOrden>(
-      `SELECT id, sucursal_id, tipo, canal, estado, mozo_id, comensales, abierta_en, anulada_en,
-              sin_consumo, unida_a_orden_id
+      `SELECT id, sucursal_id, tipo, canal, estado, mozo_id, comensales,
+              coalesce(abierta_en, creado_en) AS abierta_en, anulada_en, sin_consumo, unida_a_orden_id
          FROM orden WHERE id = $1 AND sucursal_id = $2`,
       { bind: [ordenId, sucursalId], type: QueryTypes.SELECT },
     );

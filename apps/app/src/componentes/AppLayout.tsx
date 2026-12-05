@@ -15,7 +15,12 @@ import {
 import { lazy, Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { VigilanteDeInactividad } from '../modulos/acceso/inactividad';
-import { destinosDeNavegacion, veElSalon, type IdDeDestino } from '../modulos/acceso/navegacion';
+import {
+  destinosDeNavegacion,
+  veElSalon,
+  veLosPedidos,
+  type IdDeDestino,
+} from '../modulos/acceso/navegacion';
 import { useSesion } from '../modulos/acceso/sesion';
 import { AvisosDeListoDeSesion, BannerDeAvisosDeListo } from './AvisosDeListo';
 import { AvisosDeFacturacionDeSesion } from './AvisosDeFacturacionDeSesion';
@@ -32,6 +37,10 @@ import { TiempoRealDeSesion } from './TiempoRealDeSesion';
 // el paquete inicial (005, criterio 69).
 const AvisosDeLlamados = lazy(() =>
   import('./AvisosDeLlamados').then((m) => ({ default: m.AvisosDeLlamados })),
+);
+// El aviso global de pedidos web (008, criterio 87) se baja aparte, igual que el de los llamados.
+const AvisosDePedidos = lazy(() =>
+  import('./AvisosDePedidos').then((m) => ({ default: m.AvisosDePedidos })),
 );
 
 const ICONO_DE_DESTINO: Record<IdDeDestino, LucideIcon> = {
@@ -75,6 +84,11 @@ export function AppLayout() {
         {veElSalon(sesion) ? (
           <Suspense fallback={null}>
             <AvisosDeLlamados />
+          </Suspense>
+        ) : null}
+        {veLosPedidos(sesion) ? (
+          <Suspense fallback={null}>
+            <AvisosDePedidos />
           </Suspense>
         ) : null}
         <VigilanteDeInactividad />

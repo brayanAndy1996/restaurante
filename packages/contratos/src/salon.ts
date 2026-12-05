@@ -531,6 +531,13 @@ export const comandaKdsSchema = z.object({
     comensales: z.number().int(),
     /** Historia 006 (criterio 82): el número de llamado de una venta de mostrador, en lugar de la mesa. */
     numeroLlamado: z.number().int().nullable().optional(),
+    /**
+     * Historia 008 (criterio 64): en una orden `DELIVERY` o `PARA_LLEVAR` el KDS muestra "Delivery 1 · Rosa Quispe" en
+     * lugar de la mesa y el mozo. Ausentes (o `null`) en las comandas de mesa y de mostrador.
+     */
+    tipo: tipoOrdenSchema.nullable().optional(),
+    numeroPedido: z.number().int().nullable().optional(),
+    cliente: z.string().nullable().optional(),
   }),
   lineas: z.array(lineaKdsSchema),
 });

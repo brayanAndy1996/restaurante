@@ -14,7 +14,9 @@ export type SeccionDeAjustes =
   | 'cajas'
   | 'emisores'
   | 'comprobantes'
-  | 'inventario';
+  | 'inventario'
+  | 'delivery'
+  | 'mensajes-delivery';
 
 const SECCIONES: readonly OpcionDeSegmento<SeccionDeAjustes>[] = [
   { valor: 'usuarios', etiqueta: 'Usuarios' },
@@ -26,6 +28,8 @@ const SECCIONES: readonly OpcionDeSegmento<SeccionDeAjustes>[] = [
   { valor: 'emisores', etiqueta: 'Emisores' },
   { valor: 'comprobantes', etiqueta: 'Comprobantes' },
   { valor: 'inventario', etiqueta: 'Inventario' },
+  { valor: 'delivery', etiqueta: 'Delivery' },
+  { valor: 'mensajes-delivery', etiqueta: 'Mensajes al cliente' },
 ];
 
 export const RUTA_DE_SECCION: Record<SeccionDeAjustes, string> = {
@@ -38,6 +42,8 @@ export const RUTA_DE_SECCION: Record<SeccionDeAjustes, string> = {
   emisores: '/administracion/emisores',
   comprobantes: '/administracion/comprobantes',
   inventario: '/administracion/inventario',
+  delivery: '/administracion/delivery',
+  'mensajes-delivery': '/administracion/mensajes-delivery',
 };
 
 interface PropsMarco {
@@ -58,10 +64,13 @@ export function MarcoDeAjustes({ actual, pie, ancho = 'estrecho', children }: Pr
   // «Comprobantes» (006, 6b) solo está si el plan de la sucursal incluye Facturación.
   const { sesion } = useSesion();
   // «Inventario» (007) también solo está si el plan incluye ese módulo.
+  const tienePedidosWeb = sesion?.modulos.includes('PEDIDOS_WEB') ?? false;
   const secciones = SECCIONES.filter(
     (s) =>
       (s.valor !== 'comprobantes' || tieneFacturacion(sesion)) &&
-      (s.valor !== 'inventario' || (sesion?.modulos.includes('INVENTARIO') ?? false)),
+      (s.valor !== 'inventario' || (sesion?.modulos.includes('INVENTARIO') ?? false)) &&
+      (s.valor !== 'delivery' || tienePedidosWeb) &&
+      (s.valor !== 'mensajes-delivery' || tienePedidosWeb),
   );
   return (
     <Pagina titulo="Ajustes" ancho={ancho} {...(pie ? { pie } : {})}>

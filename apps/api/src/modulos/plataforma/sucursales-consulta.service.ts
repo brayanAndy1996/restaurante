@@ -18,6 +18,15 @@ export interface DatosPublicosSucursal {
   horario: TramoHorario[];
 }
 
+/** El contacto público de una sucursal para el pedido web (historia 008, criterios 8, 24 y 32). */
+export interface ContactoPublicoSucursal {
+  nombre: string;
+  /** Celular en formato E.164 (`+519XXXXXXXX`), o `null` si la sucursal no lo tiene. */
+  whatsapp: string | null;
+  /** Vacío si la sucursal no tiene horario cargado. */
+  horario: TramoHorario[];
+}
+
 /**
  * Lecturas de `sucursal` para los demás módulos (el de seguridad las usa para validar accesos y para armar
  * las sucursales elegibles): `plataforma` es dueño de la tabla y nadie más la consulta. Sin dependencias de
@@ -108,5 +117,32 @@ export class SucursalesConsultaService {
       });
     }
     return datos;
+  }
+
+  /**
+   * Nombre, WhatsApp y horario de una sucursal de la empresa del contexto, o `null` si no existe (una de otra empresa es
+   * indistinguible de una inexistente). Lo usa el pedido web (historia 008): `aceptaPedidosWeb` necesita el horario y el
+   * WhatsApp, y el enlace de WhatsApp el número. Una sola consulta fija; sin horario cargado, la lista va vacía.
+   */
+  async contactoPublico(
+    sucursalId: string,
+    transaccion?: Transaction,
+  ): Promise<ContactoPublicoSucursal | null> {
+    const filas = await this.conexion.query<{
+      nombre: string;
+      whatsapp: string | null;
+      horario: TramoHorario[] | null;
+    }>('SELECT nombre, whatsapp, horario FROM sucursal WHERE id = $1', {
+      bind: [sucursalId],
+      type: QueryTypes.SELECT,
+      transaction: transaccion,
+    });
+    const fila = filas[0];
+    if (fila === undefined) return null;
+    return {
+      nombre: fila.nombre,
+      whatsapp: fila.whatsapp,
+      horario: Array.isArray(fila.horario) ? fila.horario : [],
+    };
   }
 }

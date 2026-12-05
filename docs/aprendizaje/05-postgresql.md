@@ -111,6 +111,80 @@ error si no hay ninguna.
 Por esto el aislamiento está en la "ruta crítica" del proyecto: tiene pruebas escritas antes del
 código y fue atacado por el agente adversarial. Puedes verlas en `apps/api/test/aislamiento/`.
 
+## Candados entre filas: `FOR UPDATE` y `FOR SHARE`
+
+### Qué es
+
+Cuando dos peticiones tocan la misma fila **a la vez**, PostgreSQL necesita decidir un orden: `SELECT …
+FOR UPDATE` dice "voy a cambiar esta fila; que nadie más la lea con esta misma intención hasta que yo
+termine", y la segunda petición espera. `SELECT … FOR SHARE` es más suave: varias peticiones pueden
+tomarla "en modo lectura" a la vez (ninguna se estorba entre sí), pero todas bloquean a quien pida
+`FOR UPDATE` sobre esa misma fila.
+
+### Para qué sirve
+
+Sin esto, dos peticiones que leen un dato, deciden algo con lo que leyeron y después escriben, pueden
+"pisarse": las dos leen el mismo valor viejo, las dos creen que su decisión es válida, y la segunda
+escritura deja el dato mal sin que nadie se dé cuenta. La regla de este proyecto es **candado primero,
+lectura después**: tomar el candado de la fila que importa antes de decidir nada, para que la segunda
+petición espere en vez de decidir con un dato que ya quedó viejo.
+
+### Cómo se usa en este proyecto
+
+El ejemplo más claro es el turno de caja. Cerrar la caja (el cierre Z) y confirmar un pedido web pueden
+llegar casi al mismo instante: si el cierre decidiera con una simple lectura ("¿hay pedidos
+pendientes?") y la confirmación escribiera justo después, el pedido podría terminar `ABIERTA` con la
+caja ya cerrada, un estado imposible. La solución, en
+[`specs/008-para-llevar-y-delivery/plan.md`](../../specs/008-para-llevar-y-delivery/plan.md) ("Orden de
+los cerrojos"): confirmar un pedido web (y registrar uno por teléfono) toma el turno abierto de la
+sucursal con `FOR SHARE` **antes de tocar la orden**, igual que ya hacía la venta de mostrador de la
+sección 006. Así:
+
+- Si el cierre Z ya tomó el turno (con `FOR UPDATE`, porque va a cerrarlo), la confirmación espera; al
+  reanudar, ve que el turno ya no está abierto y falla con un mensaje claro, en vez de completarse como
+  si la caja siguiera abierta.
+- Si la confirmación ya tomó el turno (con `FOR SHARE`), el cierre espera a que termine antes de poder
+  cerrarlo.
+
+Dos operaciones que solo toman `FOR SHARE` (por ejemplo, confirmar y cobrar) nunca se bloquean entre sí:
+solo chocan con quien pide `FOR UPDATE`. Esta misma disciplina (candado de la fila que decide todo,
+antes de leer o decidir nada) aparece también en `OrdenesSinMesaService.bloquear` (la orden, antes de
+mirar su estado) y en `ClientesService.olvidar` (el cliente, antes de contar sus entregas).
+
+**Para no crear un abrazo mortal** (dos operaciones esperándose la una a la otra para siempre), este
+proyecto sigue siempre el mismo orden al tomar varios candados en una misma operación: por ejemplo, el
+envío a cocina (sección 007) siempre toma los productos en el mismo orden ascendente por `id`,
+nunca al revés en una ruta y al derecho en otra. El "Orden de los cerrojos" de cada `plan.md` existe
+justo para dejar ese orden escrito y que nadie lo rompa sin darse cuenta.
+
+## Cuando una clave normalizada crece más que su columna
+
+### Qué es
+
+Antes de guardar un texto que sirve para **comparar** (una clave de búsqueda), este proyecto lo
+normaliza: pasa a minúsculas, quita tildes y diéresis, recorta espacios. Eso evita que "Miraflores" y
+"MIRAFLÓRES " se traten como cosas distintas. El problema: quitar un acento en Unicode a veces no
+**acorta** el texto, sino que lo **alarga**. Una forma de escribirlo (NFD, "forma de descomposición
+canónica") separa una letra con tilde en dos caracteres (la letra y el acento suelto); con alfabetos
+como el coreano, una sola sílaba puede descomponerse en hasta tres caracteres. Un texto que entra corto
+puede, después de normalizarlo, pasar el límite de la columna donde se guarda esa clave.
+
+### Para qué sirve saberlo
+
+Si no se piensa en esto, la base rechaza la inserción con un error `500` genérico cuando alguien escribe
+(sin mala intención) un texto con muchos caracteres de ese tipo: el pedido queda sin poder guardarse, y
+quien programa ve un error que no dice nada del problema real.
+
+### Cómo se resuelve en este proyecto
+
+La clave normalizada se **recorta a un límite fijo, en el código, antes de guardarla** (no se agranda la
+columna ni se mide la longitud del texto original, que no es la que crece). Es la misma idea en dos
+sitios: `claveDeDireccion` y `normalizarDistrito` de la sección 008 recortan la clave a
+`LIMITE_CLAVE_NORMALIZADA` caracteres antes de escribirla. El efecto, documentado a propósito: dos
+direcciones que solo se diferencian después del recorte se tratan como la misma clave de búsqueda, un
+caso extremo aceptado porque es mejor que un error 500 que deja al cliente sin poder pedir. La dirección
+que se le muestra al cajero no se toca, solo la clave interna que se usa para compararla con otras.
+
 ## Práctica (15 minutos)
 
 Abre una consola de SQL dentro del contenedor de Docker, con el usuario administrador:

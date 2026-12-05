@@ -55,6 +55,11 @@ export const CLAVES_TIEMPO_REAL = {
    * del día, la de stock y el kardex abierto. `inventario.stock` los vuelve a pedir; el aviso no trae cantidades.
    */
   inventario: ['inventario'] as const,
+  /**
+   * La bandeja de pedidos web y por teléfono (008): la lista (`['pedidos', 'bandeja', sucursalId]`), el
+   * detalle abierto y la configuración de delivery. El aviso global (`AvisosDePedidos`) también cuelga de aquí.
+   */
+  pedidos: ['pedidos'] as const,
 } as const;
 
 /** Cada cuánto se refrescan las pantallas en vivo cuando no hay conexión de Socket.IO (criterio 97). */
@@ -150,7 +155,9 @@ export type NombreDeEvento =
   | 'turno.cambio'
   | 'comprobante.estado'
   | 'facturacion.alerta'
-  | 'inventario.stock';
+  | 'inventario.stock'
+  | 'pedido.nuevo'
+  | 'pedido.cambio';
 
 const EVENTOS: readonly NombreDeEvento[] = [
   'salon.cambio',
@@ -168,6 +175,8 @@ const EVENTOS: readonly NombreDeEvento[] = [
   'comprobante.estado',
   'facturacion.alerta',
   'inventario.stock',
+  'pedido.nuevo',
+  'pedido.cambio',
 ];
 
 type OyenteDeEvento = (nombre: NombreDeEvento, datos: unknown) => void;
@@ -301,6 +310,16 @@ function alLlegarEvento(cliente: QueryClient, nombre: NombreDeEvento, datos: unk
       invalidar(cliente, CLAVES_TIEMPO_REAL.facturacionAlertas);
       invalidar(cliente, CLAVES_TIEMPO_REAL.facturacionPanel);
       break;
+    case 'pedido.nuevo':
+      // Llegó un pedido web (008, criterio 30): la bandeja y el aviso global lo vuelven a pedir.
+      invalidar(cliente, CLAVES_TIEMPO_REAL.pedidos);
+      break;
+    case 'pedido.cambio':
+      // Se confirmó, rechazó o se le agregó el costo de envío (criterios 45, 48 y 57): la bandeja, el
+      // detalle abierto y «Mi turno» (el bloqueo del cierre) lo vuelven a pedir.
+      invalidar(cliente, CLAVES_TIEMPO_REAL.pedidos);
+      invalidar(cliente, CLAVES_TIEMPO_REAL.turno);
+      break;
   }
   oyentesDeEvento.forEach((oyente) => oyente(nombre, datos));
 }
@@ -317,6 +336,7 @@ function invalidarTodo(cliente: QueryClient): void {
   invalidar(cliente, CLAVES_TIEMPO_REAL.turno, opciones);
   invalidar(cliente, CLAVES_TIEMPO_REAL.facturacion, opciones);
   invalidar(cliente, CLAVES_TIEMPO_REAL.inventario, opciones);
+  invalidar(cliente, CLAVES_TIEMPO_REAL.pedidos, opciones);
 }
 
 // --- La conexión de la sesión ----------------------------------------------------------------

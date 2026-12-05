@@ -37,6 +37,26 @@
         "default": "./dist/inventario.js"
       }
     },
+    "./delivery": {
+      "import": {
+        "types": "./dist/delivery.d.mts",
+        "default": "./dist/delivery.mjs"
+      },
+      "require": {
+        "types": "./dist/delivery.d.ts",
+        "default": "./dist/delivery.js"
+      }
+    },
+    "./delivery/montos": {
+      "import": {
+        "types": "./dist/delivery-montos.d.mts",
+        "default": "./dist/delivery-montos.mjs"
+      },
+      "require": {
+        "types": "./dist/delivery-montos.d.ts",
+        "default": "./dist/delivery-montos.js"
+      }
+    },
     "./llamados": {
       "import": {
         "types": "./dist/llamados.d.mts",

@@ -80,6 +80,7 @@ export const TEXTO_DE_TIPO: Record<TipoTrabajo, string> = {
   REPORTE_X: 'Reporte X',
   REPORTE_Z: 'Reporte Z',
   GAVETA: 'Apertura de gaveta',
+  PEDIDO: 'Ticket del pedido',
 };
 
 export const ESTADO_DE_TRABAJO: Record<

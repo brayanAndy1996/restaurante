@@ -54,6 +54,11 @@ interface Props {
   stock?: StockDelComandero | null;
   /** Lo que ya consume el resto del borrador (sin la línea que se edita). */
   consumido?: ReadonlyMap<string, number>;
+  /**
+   * "Para llevar" marcado por defecto en una línea nueva (008, criterio 90: el comandero en modo pedido).
+   * Una línea que se edita conserva su propio valor; esto solo afecta a las que se agregan.
+   */
+  paraLlevarPorDefecto?: boolean;
 }
 
 /**
@@ -73,6 +78,7 @@ export function HojaDeProducto({
   onCerrar,
   stock = null,
   consumido = SIN_CONSUMO,
+  paraLlevarPorDefecto = false,
 }: Props) {
   return (
     <Hoja
@@ -89,6 +95,7 @@ export function HojaDeProducto({
           onGuardar={onGuardar}
           stock={stock}
           consumido={consumido}
+          paraLlevarPorDefecto={paraLlevarPorDefecto}
         />
       ) : null}
     </Hoja>
@@ -118,12 +125,14 @@ function FormularioDeProducto({
   onGuardar,
   stock,
   consumido,
+  paraLlevarPorDefecto,
 }: {
   producto: ProductoDeVenta;
   linea: LineaBorrador | null;
   onGuardar: (linea: LineaBorrador) => void;
   stock: StockDelComandero | null;
   consumido: ReadonlyMap<string, number>;
+  paraLlevarPorDefecto: boolean;
 }) {
   const idBase = useId();
   const [seleccion, setSeleccion] = useState<SeleccionPorGrupo>(() =>
@@ -132,7 +141,7 @@ function FormularioDeProducto({
   const [cantidad, setCantidad] = useState(linea?.cantidad ?? 1);
   const [observacion, setObservacion] = useState(linea?.observacion ?? '');
   const [tiempo, setTiempo] = useState<1 | 2>(linea?.tiempo ?? 1);
-  const [paraLlevar, setParaLlevar] = useState(linea?.paraLlevar ?? false);
+  const [paraLlevar, setParaLlevar] = useState(linea?.paraLlevar ?? paraLlevarPorDefecto);
   const [intentado, setIntentado] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
 

@@ -47,6 +47,10 @@ export class ErrorApi extends Error {
   readonly padronAl: string | undefined;
   /** Solo en `STOCK_INSUFICIENTE` (007): lo que no alcanza, con cuánto queda de cada producto. */
   readonly faltantes: FaltanteDeStock[] | undefined;
+  /** Solo en `PEDIDO_MINIMO` (008): "Te faltan S/ 12.00", en palabras. */
+  readonly faltante: string | undefined;
+  /** Solo en `PEDIDO_CERRADO` (008): quién ya confirmó o rechazó el pedido. */
+  readonly confirmadoPor: { id: string; nombre: string } | undefined;
 
   constructor(datos: {
     estado: number;
@@ -66,6 +70,8 @@ export class ErrorApi extends Error {
     comprobanteId?: string;
     padronAl?: string;
     faltantes?: FaltanteDeStock[];
+    faltante?: string;
+    confirmadoPor?: { id: string; nombre: string };
   }) {
     super(datos.mensaje);
     this.name = 'ErrorApi';
@@ -85,6 +91,8 @@ export class ErrorApi extends Error {
     this.comprobanteId = datos.comprobanteId;
     this.padronAl = datos.padronAl;
     this.faltantes = datos.faltantes;
+    this.faltante = datos.faltante;
+    this.confirmadoPor = datos.confirmadoPor;
   }
 
   /** `true` si el servidor no llegó a contestar (red caída, tiempo agotado). */
@@ -117,6 +125,8 @@ export function errorDeRespuesta(estado: number, cuerpo: unknown, reintentada = 
       ...(e.comprobanteId === undefined ? {} : { comprobanteId: e.comprobanteId }),
       ...(e.padronAl === undefined ? {} : { padronAl: e.padronAl }),
       ...(e.faltantes === undefined ? {} : { faltantes: e.faltantes }),
+      ...(e.faltante === undefined ? {} : { faltante: e.faltante }),
+      ...(e.confirmadoPor === undefined ? {} : { confirmadoPor: e.confirmadoPor }),
       reintentada,
     });
   }
@@ -203,6 +213,38 @@ export function mensajeDeError(error: unknown, porCodigo: Record<string, string>
       return 'Lo que enviaste pesa demasiado. Elige un archivo más liviano.';
     case 'TIPO_NO_SOPORTADO':
       return 'Ese tipo de archivo no se admite.';
+    case 'PEDIDO_PENDIENTE':
+      return 'Ya recibimos un pedido con este celular. Escríbele por WhatsApp si quiere cambiarlo.';
+    case 'PEDIDO_VENCIDO':
+      return 'Pasaron los 30 minutos: el pedido ya venció. No se puede confirmar ni rechazar.';
+    case 'PEDIDO_CERRADO':
+      return 'Este pedido ya no está pendiente. Actualizamos la pantalla.';
+    case 'DISTRITO_SIN_COBERTURA':
+      return 'No hacemos delivery a ese distrito.';
+    case 'PEDIDO_MINIMO':
+      return error.faltante ?? 'No llega al pedido mínimo para delivery.';
+    case 'PAGA_CON_INSUFICIENTE':
+      return 'Lo que paga no alcanza para el total.';
+    case 'CONSENTIMIENTO_REQUERIDO':
+      return 'Hace falta el consentimiento del cliente para guardar sus datos.';
+    case 'MODALIDAD_NO_DISPONIBLE':
+      return 'Esta sucursal no tiene activada esa modalidad.';
+    case 'COSTO_ENVIO_REQUERIDO':
+      return 'Escribe el costo del envío.';
+    case 'PRODUCTO_ENVIO_NO_CONFIGURADO':
+      return 'No hay un producto de envío configurado. Pide al administrador que lo elija en Ajustes › Delivery.';
+    case 'CUENTA_EN_COBRO':
+      return 'Esta cuenta ya está en cobro. No se puede cambiar el envío.';
+    case 'ORDEN_SIN_MESA':
+      return 'Este pedido no es de una mesa.';
+    case 'CIERRE_BLOQUEADO':
+      return 'Hay pedidos o mesas abiertas. Atiéndelos antes de cerrar la caja.';
+    case 'DEMASIADOS_PEDIDOS':
+      return error.reintentarEnSegundos === undefined
+        ? 'Estamos recibiendo muchos pedidos. Inténtalo de nuevo en un momento.'
+        : `Estamos recibiendo muchos pedidos. Vuelve a intentarlo en ${textoDeEspera(error.reintentarEnSegundos)}.`;
+    case 'PEDIDOS_NO_DISPONIBLES':
+      return 'Este local no está recibiendo pedidos por ahora.';
     default:
       return error.estado >= 500
         ? 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.'

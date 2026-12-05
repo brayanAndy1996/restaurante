@@ -99,7 +99,16 @@ export class EnviosService {
   // Enviar (criterios 15 a 31)
   // -------------------------------------------------------------------------------------------------
 
-  async enviar(ordenId: string, entrada: EnvioEntradaValidada): Promise<EnvioRespuesta> {
+  /**
+   * `productosExtra` son productos que la misma transacción tocará después de este envío y que deben entrar en la misma
+   * pasada ascendente de candados que las líneas (historia 008, ronda 1 de ataque, falla F2): hoy, el producto con el que
+   * se cobra el envío de un delivery (`prepararCargo`). No son líneas del envío: solo se bloquean.
+   */
+  async enviar(
+    ordenId: string,
+    entrada: EnvioEntradaValidada,
+    productosExtra: readonly string[] = [],
+  ): Promise<EnvioRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
     const empresaId = this.contexto.empresaActual();
     const envioId = entrada.id.toLowerCase();
@@ -123,9 +132,10 @@ export class EnviosService {
     // estructura cambia mientras espera); solo entonces se lee la carta, que fija el `tipoControlStock` de cada parte. Ya no
     // hay un segundo candado después de insertar el envío: pedir un id menor que uno ya tomado cerraba un ciclo con el
     // `PATCH` de un combo.
-    const bloqueados = await this.carta.bloquearProductosDeLineas(
-      entrada.lineas.map((l) => l.productoId),
-    );
+    const bloqueados = await this.carta.bloquearProductosDeLineas([
+      ...entrada.lineas.map((l) => l.productoId),
+      ...productosExtra,
+    ]);
     if (bloqueados === null) throw operacionConcurrente();
 
     const ahora = this.reloj.ahora();

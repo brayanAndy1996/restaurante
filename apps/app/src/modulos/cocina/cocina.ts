@@ -117,16 +117,32 @@ export function etiquetaDeMesas(mesas: readonly { nombre: string }[]): string {
   return `Mesas ${numeros.slice(0, -1).join(', ')} y ${numeros[numeros.length - 1]}`;
 }
 
+/** "Delivery" o "Para llevar" (criterio 64 de 008); las demás comandas no llevan este encabezado. */
+const ETIQUETA_DE_TIPO_PEDIDO: Partial<Record<string, string>> = {
+  DELIVERY: 'Delivery',
+  PARA_LLEVAR: 'Para llevar',
+};
+
 /**
- * Lo que encabeza la tarjeta: «Llamado 23» en una venta de mostrador, que no tiene mesa (historia 006, criterio 82), y
- * las mesas en las demás órdenes.
+ * Lo que encabeza la tarjeta: «Delivery 1» o «Para llevar 1» en un pedido (historia 008, criterio 64), «Llamado 23»
+ * en una venta de mostrador, que no tiene mesa (historia 006, criterio 82), y las mesas en las demás órdenes.
  */
 export function etiquetaDeOrden(
-  orden: Pick<ComandaKds['orden'], 'mesas' | 'numeroLlamado'>,
+  orden: Pick<ComandaKds['orden'], 'mesas' | 'numeroLlamado' | 'tipo' | 'numeroPedido'>,
 ): string {
+  const tipoDePedido = orden.tipo ? ETIQUETA_DE_TIPO_PEDIDO[orden.tipo] : undefined;
+  if (tipoDePedido && orden.numeroPedido != null) return `${tipoDePedido} ${orden.numeroPedido}`;
   return orden.numeroLlamado != null
     ? `Llamado ${orden.numeroLlamado}`
     : etiquetaDeMesas(orden.mesas);
+}
+
+/** "Cliente: Rosa Quispe" en lugar del mozo, en una orden de pedido (criterio 64); `null` en las demás. */
+export function etiquetaDeClienteDePedido(
+  orden: Pick<ComandaKds['orden'], 'tipo' | 'cliente'>,
+): string | null {
+  if (!orden.tipo || !(orden.tipo in ETIQUETA_DE_TIPO_PEDIDO)) return null;
+  return orden.cliente ? `Cliente: ${orden.cliente}` : null;
 }
 
 // --- Cambios provisionales (la pantalla responde al toque, la API confirma después) --------------

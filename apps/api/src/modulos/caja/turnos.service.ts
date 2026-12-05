@@ -327,8 +327,15 @@ export class TurnosService {
     );
     const propio = abiertos.find((t) => t.id === previo.id);
     if (propio === undefined) throw turnoCerrado();
-    if (abiertos.length === 1 && (await this.pedidos.hayOrdenesAbiertas(sucursalId))) {
-      throw cierreBloqueado((await this.pedidos.ordenesAbiertas(sucursalId)).length);
+    // Bloquean las órdenes abiertas y, desde 008, los pedidos web pendientes vigentes (con el reloj de la API).
+    const instante = this.reloj.ahora();
+    if (
+      abiertos.length === 1 &&
+      (await this.pedidos.hayOrdenesAbiertas(sucursalId, undefined, instante))
+    ) {
+      throw cierreBloqueado(
+        await this.pedidos.contarOrdenesAbiertas(sucursalId, undefined, instante),
+      );
     }
 
     const x = await this.reportes.armar(previo.id);

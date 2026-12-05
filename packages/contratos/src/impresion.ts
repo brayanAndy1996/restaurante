@@ -55,6 +55,8 @@ export const TIPOS_TRABAJO = [
   'REPORTE_X',
   'REPORTE_Z',
   'GAVETA',
+  // Historia 008: el ticket del pedido para llevar o delivery, que sale en la impresora de caja al confirmar.
+  'PEDIDO',
 ] as const;
 export type TipoTrabajo = (typeof TIPOS_TRABAJO)[number];
 export const tipoTrabajoSchema = z.enum(TIPOS_TRABAJO);

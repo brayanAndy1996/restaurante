@@ -53,6 +53,14 @@ export interface ContextoDeComanda {
   envioNumero?: number | null;
   /** Historia 006 (criterio 82): el número de llamado de una venta de mostrador; sale en lugar de la mesa y del mozo. */
   numeroLlamado?: number | null;
+  /**
+   * Historia 008 (criterio 64): en una orden `DELIVERY` o `PARA_LLEVAR`, el título sale "DELIVERY 1" o "PARA LLEVAR 1" en
+   * doble alto en lugar de la mesa y, en lugar del mozo, "Cliente: Rosa Quispe". Las tres van juntas; sin ellas la comanda
+   * es la de siempre (mesa o mostrador).
+   */
+  tipoOrden?: 'DELIVERY' | 'PARA_LLEVAR' | null;
+  numeroPedido?: number | null;
+  cliente?: string | null;
 }
 
 const ETIQUETA_TIPO: Readonly<Record<TipoComanda, string>> = {
@@ -113,23 +121,40 @@ function textoDeLinea(linea: LineaDeComanda, tipo: TipoComanda): string {
   return partes.join(' · ');
 }
 
+/** Los pedidos para llevar y delivery de la historia 008: "DELIVERY 1" o "PARA LLEVAR 1" y "Cliente: …". */
+function pedidoDe(contexto: ContextoDeComanda): { titulo: string; cliente: string } | null {
+  if (contexto.tipoOrden !== 'DELIVERY' && contexto.tipoOrden !== 'PARA_LLEVAR') return null;
+  if (contexto.numeroPedido === undefined || contexto.numeroPedido === null) return null;
+  const etiqueta = contexto.tipoOrden === 'DELIVERY' ? 'DELIVERY' : 'PARA LLEVAR';
+  return { titulo: `${etiqueta} ${contexto.numeroPedido}`, cliente: contexto.cliente ?? '' };
+}
+
 function encabezadoDe(comanda: ComandaParaTicket, contexto: ContextoDeComanda): BloqueTicket[] {
   const esMostrador = contexto.numeroLlamado !== undefined && contexto.numeroLlamado !== null;
+  const pedido = pedidoDe(contexto);
   const encabezado: BloqueTicket[] = [
     {
       tipo: 'titulo',
       texto: limpiarTexto(`${comanda.estacion.toUpperCase()} · ${ETIQUETA_TIPO[comanda.tipo]}`),
     },
-    // La venta de mostrador no tiene mesa ni mozo: sale "LLAMADO 23" en doble alto (historia 006, criterio 82).
-    ...(esMostrador
-      ? [{ tipo: 'titulo', texto: `LLAMADO ${contexto.numeroLlamado}` } satisfies BloqueTicket]
-      : lineasDeMesas(contexto.mesas, true).map((texto): BloqueTicket => ({
-          tipo: 'titulo',
-          texto,
-        }))),
+    // La venta de mostrador no tiene mesa ni mozo: sale "LLAMADO 23" en doble alto (historia 006, criterio 82). Un pedido
+    // para llevar o delivery tampoco: sale "DELIVERY 1" o "PARA LLEVAR 1" (historia 008, criterio 64).
+    ...(pedido !== null
+      ? [{ tipo: 'titulo', texto: limpiarTexto(pedido.titulo) } satisfies BloqueTicket]
+      : esMostrador
+        ? [{ tipo: 'titulo', texto: `LLAMADO ${contexto.numeroLlamado}` } satisfies BloqueTicket]
+        : lineasDeMesas(contexto.mesas, true).map((texto): BloqueTicket => ({
+            tipo: 'titulo',
+            texto,
+          }))),
     {
       tipo: 'columnas',
-      izquierda: esMostrador ? '' : limpiarTexto(`Mozo: ${contexto.mozo}`),
+      izquierda:
+        pedido !== null
+          ? limpiarTexto(`Cliente: ${pedido.cliente}`)
+          : esMostrador
+            ? ''
+            : limpiarTexto(`Mozo: ${contexto.mozo}`),
       derecha: limpiarTexto(contexto.hora),
     },
   ];

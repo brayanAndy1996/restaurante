@@ -95,6 +95,29 @@ export class CartaConsultaService {
   }
 
   /**
+   * El producto de envío de una sucursal (historia 008, criterio 2): `{ id, nombre }` si el producto es de la empresa del
+   * contexto, está activo, es `SIMPLE`, no tiene estación y es `SIN_CONTROL`; si no (uno de otra empresa, inexistente, o
+   * que dejó de servir porque lo desactivaron o le pusieron estación o control), `null`.
+   */
+  async productoDeEnvio(
+    productoId: string,
+    transaccion?: Transaction,
+  ): Promise<{ id: string; nombre: string } | null> {
+    const filas = await this.conexion.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM producto
+        WHERE id = $1 AND activo AND tipo = 'SIMPLE' AND estacion_id IS NULL
+          AND tipo_control_stock = 'SIN_CONTROL'`,
+      { bind: [productoId], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    return filas[0] ?? null;
+  }
+
+  /** `true` si el producto puede ser el producto de envío de una sucursal (ver `productoDeEnvio`). */
+  async esProductoDeEnvioValido(productoId: string, transaccion?: Transaction): Promise<boolean> {
+    return (await this.productoDeEnvio(productoId, transaccion)) !== null;
+  }
+
+  /**
    * El nombre de cada estación pedida, activa o no (una comanda enviada sigue mostrando su estación aunque
    * se desactive después), en una sola consulta. Un id de otra empresa o inexistente no aparece.
    */

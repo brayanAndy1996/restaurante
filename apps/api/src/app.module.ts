@@ -24,6 +24,7 @@ import {
   type OpcionesWorker,
 } from './modulos/facturacion';
 import { ConectorPseModule, type ConectorPse } from './modulos/facturacion/pse';
+import { DeliveryModule } from './modulos/delivery';
 import { ImpresionModule } from './modulos/impresion';
 import { LlamadosModule } from './modulos/llamados';
 import { InventarioModule } from './modulos/inventario';
@@ -83,6 +84,7 @@ export interface OpcionesAppModule {
     CajaModule,
     CartaWebModule,
     LlamadosModule,
+    DeliveryModule,
     InventarioModule,
     SaludModule,
   ],

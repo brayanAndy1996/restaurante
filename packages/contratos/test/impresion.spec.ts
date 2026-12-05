@@ -328,7 +328,7 @@ describe('estadoImpresionRespuestaSchema, trabajoResumenSchema y trabajosConsult
     ).toBe(true);
   });
 
-  it('el trabajo cubre los diez tipos (los seis de 004 y los cuatro de caja de 006) y los tres estados', () => {
+  it('el trabajo cubre los once tipos (los seis de 004, los cuatro de caja de 006 y el ticket del pedido de 008) y los tres estados', () => {
     expect([...TIPOS_TRABAJO]).toEqual([
       'COMANDA',
       'ADICION',
@@ -340,6 +340,7 @@ describe('estadoImpresionRespuestaSchema, trabajoResumenSchema y trabajosConsult
       'REPORTE_X',
       'REPORTE_Z',
       'GAVETA',
+      'PEDIDO',
     ]);
     const base = {
       id: ID_1,

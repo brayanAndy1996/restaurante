@@ -17,6 +17,7 @@ import {
   veLaCocina,
   veLaCuenta,
   veLosComprobantes,
+  veLosPedidos,
 } from './modulos/acceso/navegacion';
 import { usePermiso } from './modulos/acceso/permisos';
 import { useSesion } from './modulos/acceso/sesion';
@@ -180,6 +181,28 @@ const ComprobanteDetalleEnAjustesPagina = lazy(() =>
 const CocinaPagina = lazy(() =>
   import('./modulos/cocina/CocinaPagina').then((m) => ({ default: m.CocinaPagina })),
 );
+// La bandeja de pedidos web y por teléfono (008): todo el módulo se baja al abrir la primera de sus pantallas.
+const BandejaPagina = lazy(() =>
+  import('./modulos/delivery/BandejaPagina').then((m) => ({ default: m.BandejaPagina })),
+);
+const PedidoDetallePagina = lazy(() =>
+  import('./modulos/delivery/PedidoDetallePagina').then((m) => ({ default: m.PedidoDetallePagina })),
+);
+const PedidoTelefonicoPagina = lazy(() =>
+  import('./modulos/delivery/PedidoTelefonicoPagina').then((m) => ({
+    default: m.PedidoTelefonicoPagina,
+  })),
+);
+const DeliveryAjustesPagina = lazy(() =>
+  import('./modulos/administracion/delivery/DeliveryAjustesPagina').then((m) => ({
+    default: m.DeliveryAjustesPagina,
+  })),
+);
+const MensajesAlClientePagina = lazy(() =>
+  import('./modulos/administracion/delivery/MensajesAlClientePagina').then((m) => ({
+    default: m.MensajesAlClientePagina,
+  })),
+);
 // Solo en desarrollo: la ruta y su código no llegan al paquete de producción.
 const ClaveSupervisorDemo = import.meta.env.DEV
   ? lazy(() =>
@@ -340,6 +363,16 @@ function RutaDeCaja() {
 }
 
 /**
+ * La bandeja de pedidos (008) la ve quien tiene `GESTIONAR_PEDIDOS_WEB` con su rol en la sucursal activa y
+ * el módulo `PEDIDOS_WEB` en su plan. La guarda solo ordena la pantalla: la API decide.
+ */
+function RutaDePedidos() {
+  const { sesion } = useSesion();
+  if (!veLosPedidos(sesion)) return <Navigate to="/caja" replace />;
+  return <Outlet />;
+}
+
+/**
  * La cuenta con sus descuentos y cortesías la ve quien tiene `ATENDER_MESA` con su rol en la sucursal activa y el
  * módulo de Caja en su plan (el Mozo llega desde la cuenta de la mesa). La guarda solo ordena la pantalla: la API
  * decide.
@@ -409,6 +442,11 @@ export function App() {
                 <Route path="/caja" element={<CajaPagina />} />
                 <Route path="/caja/cuentas/:id/cobrar" element={<CobroPagina />} />
                 <Route path="/caja/mostrador" element={<MostradorPagina />} />
+                <Route element={<RutaDePedidos />}>
+                  <Route path="/caja/pedidos" element={<BandejaPagina />} />
+                  <Route path="/caja/pedidos/telefono" element={<PedidoTelefonicoPagina />} />
+                  <Route path="/caja/pedidos/:id" element={<PedidoDetallePagina />} />
+                </Route>
               </Route>
               <Route element={<RutaDeComprobantes />}>
                 <Route path="/caja/comprobantes" element={<ComprobantesEnCajaPagina />} />
@@ -452,6 +490,11 @@ export function App() {
                 <Route path="/administracion/cajas" element={<CajasPagina />} />
                 <Route path="/administracion/emisores" element={<EmisoresPagina />} />
                 <Route path="/administracion/inventario" element={<ReglasInventarioPagina />} />
+                <Route path="/administracion/delivery" element={<DeliveryAjustesPagina />} />
+                <Route
+                  path="/administracion/mensajes-delivery"
+                  element={<MensajesAlClientePagina />}
+                />
                 <Route element={<RutaDeComprobantes />}>
                   <Route
                     path="/administracion/comprobantes"

@@ -13,7 +13,12 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { AuditoriaService } from '../auditoria';
 import { MesasConsultaService } from '../salon';
 import { SesionActual, UsuariosConsultaService } from '../seguridad';
-import { bloquearOrdenes, exigirOrdenAbierta, type OrdenBloqueada } from './bloqueos-orden';
+import {
+  bloquearOrdenes,
+  exigirOrdenAbierta,
+  exigirOrdenDeMesa,
+  type OrdenBloqueada,
+} from './bloqueos-orden';
 import {
   demasiadasMesas,
   descuentoNoAdmitido,
@@ -124,6 +129,7 @@ export class MovimientosService {
     const orden = bloqueadas.get(ordenId);
     if (orden === undefined) throw ordenNoEncontrada();
     exigirOrdenAbierta(orden);
+    exigirOrdenDeMesa(orden);
 
     const vigentes = await mesasVigentesDeOrden(this.conexion, orden.id);
     if (vigentes.length > 1 && origenDado === undefined && !vigentes.includes(destinoId)) {
@@ -200,6 +206,7 @@ export class MovimientosService {
       const principal = bloqueadas.get(ordenId);
       if (principal === undefined) throw ordenNoEncontrada();
       exigirOrdenAbierta(principal);
+      exigirOrdenDeMesa(principal);
 
       const mesas = await this.mesas.bloquear(pedidas, sucursalId);
       ocupacion = await this.ocupantes(pedidas, sucursalId);
@@ -223,6 +230,7 @@ export class MovimientosService {
     for (const id of ordenesAbsorbidas) {
       const orden = bloqueadas.get(id)!;
       exigirOrdenAbierta(orden);
+      exigirOrdenDeMesa(orden);
       absorbidas.push(await this.leerAbsorbida(orden));
     }
 

@@ -38,6 +38,13 @@ export const ordenNoAbierta = (unidaA: string | null = null): ErrorAplicacion =>
     unidaA === null ? undefined : { ordenId: unidaA },
   );
 
+/**
+ * 409 `ORDEN_SIN_MESA` (historia 008, criterio 62): mover, unir y la pre-cuenta son de las órdenes de una mesa; un pedido para
+ * llevar o delivery no tiene mapa ni pre-cuenta (su hoja es el ticket del pedido).
+ */
+export const ordenSinMesa = (): ErrorAplicacion =>
+  new ErrorAplicacion(409, 'ORDEN_SIN_MESA', 'Esta orden no es de una mesa');
+
 /** 409 `CONFLICTO` por una mesa que no se puede usar (inactiva). */
 export const mesaInactiva = (): ErrorAplicacion =>
   new ErrorAplicacion(409, 'CONFLICTO', 'La mesa está inactiva', [
@@ -255,4 +262,39 @@ export const ordenConCobros = (): ErrorAplicacion =>
     409,
     'CUENTA_EN_COBRO',
     'La orden ya tiene cobros: no se puede unir ni anular. Cóbrala o corrige lo cobrado con una nota de crédito',
+  );
+
+// ---------------------------------------------------------------------------------------------------
+// Pedidos para llevar y delivery (historia 008)
+// ---------------------------------------------------------------------------------------------------
+
+/**
+ * 409 `CUENTA_EN_COBRO` al agregar el cargo de envío a una orden que ya tiene cobros (criterio 60): lo cobrado ya no se
+ * cambia agregando un ítem; el cargo se agrega antes de cobrar.
+ */
+export const cuentaConCobrosSinCargo = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CUENTA_EN_COBRO',
+    'La cuenta ya tiene cobros: no se puede agregar el costo de envío',
+  );
+
+/** 409 `CONFLICTO` por una orden que dejó de ser un pedido pendiente mientras se confirmaba o rechazaba (otra operación ganó). */
+export const pedidoYaNoPendiente = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CONFLICTO',
+    'Otra operación se estaba aplicando a los mismos datos. Intenta de nuevo',
+  );
+
+/**
+ * 409 `TURNO_CERRADO` (el código de 006): el cierre Z cerró el último turno de la sucursal mientras se confirmaba un pedido
+ * web o se registraba uno por teléfono (historia 008, ronda 2 de ataque adversarial, falla F6, criterio 65). La operación
+ * se rechaza sin cambios (el pedido sigue `PENDIENTE`) en vez de dejar una orden `ABIERTA` sin ningún turno donde cobrarla.
+ */
+export const sinTurnoAbierto = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'TURNO_CERRADO',
+    'El turno de la sucursal se cerró mientras se procesaba el pedido: abre la caja e inténtalo de nuevo',
   );

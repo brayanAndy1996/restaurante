@@ -20,9 +20,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Pagina } from '../../componentes/Pagina';
 import { EnlaceAComprobantes } from '../facturacion/EnlaceAComprobantes';
 import { AvisoPendiente } from '../../componentes/PendienteDeEnvio';
+import { veLosPedidos } from '../acceso/navegacion';
 import { usePermiso } from '../acceso/permisos';
-import { useSesionActiva } from '../acceso/sesion';
+import { useSesion, useSesionActiva } from '../acceso/sesion';
 import { useIntervaloDeSondeo } from '../../lib/tiempo-real';
+import { RUTA_DE_BANDEJA } from '../delivery/delivery';
+import { useBandeja } from '../delivery/useDelivery';
 import { CerrarCaja } from './CerrarCaja';
 import { EstadoDeLaImpresion, imprimirReporteX, useImpresionDeCaja } from './impresion-caja';
 import { Movimientos } from './Movimientos';
@@ -38,6 +41,8 @@ import {
 } from './turno';
 
 type Vista = 'por-cobrar' | 'movimientos' | 'reporte-x';
+/** "Pedidos" no cambia de vista: lleva a `/caja/pedidos` (criterio 86 de 008). */
+type Segmento = Vista | 'pedidos';
 
 const VISTAS: readonly OpcionDeSegmento<Vista>[] = [
   { valor: 'movimientos', etiqueta: 'Movimientos' },
@@ -66,6 +71,11 @@ export function MiTurno({ turno, aperturaImpresa, onCerrada }: Props) {
   const cerrando = parametros.get('paso') === 'cierre';
   const puedeCobrar = usePermiso('COBRAR') !== 'prohibido';
   const sucursalId = useSesionActiva().sucursal?.id ?? '';
+  const { sesion } = useSesion();
+  const vePedidos = veLosPedidos(sesion);
+  // Comparte caché con la bandeja y el aviso global (el mismo `queryKey`): no duplica la petición.
+  const bandeja = useBandeja(vePedidos ? sucursalId : '');
+  const porConfirmar = bandeja.data?.respuesta.porConfirmar.length ?? 0;
   const pedida = parametros.get('ver');
   const impresionDelX = useImpresionDeCaja(imprimirReporteX);
   // «Por cobrar» se ofrece a quien cobra; la vista por defecto sigue siendo «Movimientos» hasta que llegue el cobro.
@@ -135,11 +145,26 @@ export function MiTurno({ turno, aperturaImpresa, onCerrada }: Props) {
 
         <EnlaceAComprobantes />
 
-        <Segmentos
+        <Segmentos<Segmento>
           etiqueta="Secciones de tu turno"
-          opciones={puedeCobrar ? VISTAS_CON_COBRO : VISTAS}
+          opciones={
+            vePedidos
+              ? [
+                  {
+                    valor: 'pedidos',
+                    etiqueta: porConfirmar > 0 ? `Pedidos (${porConfirmar})` : 'Pedidos',
+                  },
+                  ...(puedeCobrar ? VISTAS_CON_COBRO : VISTAS),
+                ]
+              : puedeCobrar
+                ? VISTAS_CON_COBRO
+                : VISTAS
+          }
           valor={vista}
-          onCambio={(valor) => ponerParametros({ ver: valor }, { replace: true })}
+          onCambio={(valor) => {
+            if (valor === 'pedidos') navegar(RUTA_DE_BANDEJA);
+            else ponerParametros({ ver: valor }, { replace: true });
+          }}
         />
 
         {vista === 'por-cobrar' ? (

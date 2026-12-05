@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { horaDeLima } from '../../lib/formato';
 import { montoEnSoles } from '../../lib/monto';
 import { useIntervaloDeSondeo } from '../../lib/tiempo-real';
+import { rutaDePedido } from '../delivery/delivery';
 import { tituloDeMesas } from '../salon/ordenes';
 import { rutaDeCobro } from './cobro';
 import { claveDePorCobrar, listarPorCobrar } from './cuenta';
@@ -61,12 +62,20 @@ export function PorCobrar({ sucursalId }: { sucursalId: string }) {
   return (
     <ul className="porcobrar__lista" aria-label="Cuentas por cobrar">
       {cuentas.map((c) => {
-        const titulo = c.mesas.length > 0 ? tituloDeMesas(c.mesas) : 'Mostrador';
+        // Una cuenta de pedido (008, criterio 86) lleva a su pedido, no a la pantalla de mesas.
+        const esPedido = c.tipo === 'DELIVERY' || c.tipo === 'PARA_LLEVAR';
+        const titulo = esPedido
+          ? c.tipo === 'DELIVERY'
+            ? 'Delivery'
+            : 'Para recoger'
+          : c.mesas.length > 0
+            ? tituloDeMesas(c.mesas)
+            : 'Mostrador';
         return (
           <li key={c.ordenId}>
             <Link
-              to={rutaDeCobro(c.ordenId)}
-              state={{ desde: 'caja' }}
+              to={esPedido ? rutaDePedido(c.ordenId) : rutaDeCobro(c.ordenId)}
+              state={esPedido ? undefined : { desde: 'caja' }}
               className={claseFila()}
               aria-label={`${titulo}, saldo ${montoEnSoles(c.saldo) ?? ''}`}
             >

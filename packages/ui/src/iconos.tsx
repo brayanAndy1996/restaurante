@@ -93,6 +93,9 @@ export {
   ClipboardCheck as IconoContar,
   PackageMinus as IconoMerma,
   PackagePlus as IconoCargar,
+  Truck as IconoDelivery,
+  MessageCircle as IconoWhatsapp,
+  PhoneCall as IconoTelefono,
 } from 'lucide-react';
 
 interface PropsIcono {

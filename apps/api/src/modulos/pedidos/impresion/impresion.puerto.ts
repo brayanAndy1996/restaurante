@@ -117,6 +117,12 @@ export interface ImpresionPuerto {
    */
   trabajosDePrecuentas(precuentaIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**
+   * El trabajo `PEDIDO` de la emisión del ticket de un pedido (historia 008, criterio 56): la réplica de un pedido por
+   * teléfono devuelve el mismo `trabajoId` de la primera vez. Las reimpresiones no cuentan. `null` si el pedido se registró
+   * sin impresora de caja.
+   */
+  trabajoDePedido(ordenId: string): Promise<string | null>;
+  /**
    * El trabajo `COMPROBANTE` de la emisión de un comprobante con su documento (criterio 90): facturación lo copia, con
    * la marca de reimpresión, para reimprimir el ticket tal como salió. `null` si el comprobante se emitió sin
    * impresora.

@@ -46,7 +46,7 @@ import { VistaOrdenService } from './vista-orden';
 /**
  * Lo que la caja necesita de las órdenes (historia 006, "Interfaces de la API"). Pedidos es dueño de las órdenes, los
  * ítems, los descuentos, las cortesías y el número de llamado; el módulo de caja las cobra por este servicio y nunca
- * consulta esas tablas. Todo corre en la transacción de la empresa del contexto activo. FIRMAS de la fase A.
+ * consulta esas tablas. Todo corre en la transacción de la empresa del contexto activo.
  */
 
 /** Una línea de la cuenta tal como la guarda pedidos: un ítem con su cantidad vigente. */
@@ -144,8 +144,8 @@ interface FilaOrdenDeCuenta {
   unida_a_orden_id: string | null;
 }
 
-const COLUMNAS_ORDEN = `id, sucursal_id, tipo, estado, mozo_id, numero_llamado, version, abierta_en,
-       monto_cobrado::text AS monto_cobrado, icbper_cobrado::text AS icbper_cobrado, cobros, modo_cobro,
+const COLUMNAS_ORDEN = `id, sucursal_id, tipo, estado, mozo_id, numero_llamado, version,
+       coalesce(abierta_en, creado_en) AS abierta_en, monto_cobrado::text AS monto_cobrado, icbper_cobrado::text AS icbper_cobrado, cobros, modo_cobro,
        unida_a_orden_id`;
 
 @Injectable()
@@ -189,6 +189,7 @@ export class CuentasDePedidos {
         id: fila.id,
         sucursalId: fila.sucursal_id,
         estado: fila.estado,
+        tipo: fila.tipo,
         comensales: 0,
         unidaA: fila.unida_a_orden_id,
         cobros: fila.cobros,

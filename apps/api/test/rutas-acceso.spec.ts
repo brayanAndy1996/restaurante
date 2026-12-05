@@ -78,6 +78,10 @@ const RUTAS_PUBLICAS = [
   'GET /publico/mesas/:codigo',
   'POST /publico/mesas/:codigo/llamados',
   'GET /publico/mesas/:codigo/llamados/:id',
+  // Ajustado por 008-para-llevar-y-delivery: rutas públicas del pedido web.
+  'GET /publico/cartas/:empresaSlug/:sucursalSlug/condiciones-pedido',
+  'POST /publico/cartas/:empresaSlug/:sucursalSlug/pedidos',
+  'GET /publico/cartas/:empresaSlug/:sucursalSlug/pedidos/:id',
 ];
 
 @Controller('sonda-fase-a')

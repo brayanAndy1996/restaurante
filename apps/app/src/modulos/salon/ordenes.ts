@@ -74,6 +74,10 @@ export const ETIQUETA_DE_ESTADO: Record<
   ANULADA: { texto: 'Anulada', tono: 'neutro' },
   UNIDA: { texto: 'Unida a otra cuenta', tono: 'neutro' },
   CERRADA: { texto: 'Cerrada', tono: 'neutro' },
+  // Historia 008: los pedidos web (la bandeja de pedidos los muestra con sus propias etiquetas).
+  PENDIENTE: { texto: 'Por confirmar', tono: 'alerta' },
+  RECHAZADA: { texto: 'Rechazado', tono: 'neutro' },
+  VENCIDA: { texto: 'Vencido', tono: 'neutro' },
 };
 
 /** Una cuenta abierta admite agregar, marchar y pedir la pre-cuenta (`esOrdenAbierta` de dominio). */

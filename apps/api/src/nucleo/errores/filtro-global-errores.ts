@@ -180,6 +180,8 @@ export class FiltroGlobalErrores implements ExceptionFilter {
       if (excepcion.detalle?.padronAl) cuerpo.padronAl = excepcion.detalle.padronAl;
       if (excepcion.detalle?.diferencias) cuerpo.diferencias = excepcion.detalle.diferencias;
       if (excepcion.detalle?.faltantes) cuerpo.faltantes = excepcion.detalle.faltantes;
+      if (excepcion.detalle?.faltante) cuerpo.faltante = excepcion.detalle.faltante;
+      if (excepcion.detalle?.confirmadoPor) cuerpo.confirmadoPor = excepcion.detalle.confirmadoPor;
       return { estado: excepcion.getStatus(), cuerpo };
     }
     const estado = estado4xxDe(excepcion);
