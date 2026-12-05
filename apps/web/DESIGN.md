@@ -160,7 +160,7 @@ components:
      modo mesa): la barra "Tu pedido" y la hoja del pedido de esa carta (criterios 95, 96), la página de datos
      `/pedido` (criterio 97), la página de estado `/pedido/<id>` (criterios 99, 100) y el aviso de "no recibimos
      pedidos" (criterio 95). No cambia nada del modo mesa ni de la carta de solo lectura; reusa sus mismos
-     componentes, tokens y tono. Pendiente de aprobación del usuario a la fecha de este comentario. -->
+     componentes, tokens y tono. Aprobada por el usuario el 2026-12-05. -->
 
 # Design System: Carta web del restaurante
 

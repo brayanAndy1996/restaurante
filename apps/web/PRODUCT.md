@@ -4,7 +4,7 @@
 
 > Estado: aprobado por el usuario el 2026-11-03 (historia 005, entrega 5b), con tres ajustes: presupuesto de 140 kB, color de la marca conservado con texto blanco o casi negro y familias en una fila fija. Hereda del `PRODUCT.md` de la raíz lo que no se repite aquí (español de Perú, soles, WCAG 2.2 AA, datos del negocio). Esta superficie es **otra** que la PWA del personal: la ve el cliente del restaurante, no quien lo atiende.
 >
-> **Ampliación (008, entrega 8b, 2026-12-05):** la carta de la sucursal (no el modo mesa) gana un tercer camino, "pedir para llevar o delivery", con su propio carrito, formulario de datos y página de estado. Pendiente de aprobación del usuario a la fecha de este comentario.
+> **Ampliación (008, entrega 8b), aprobada por el usuario el 2026-12-05:** la carta de la sucursal (no el modo mesa) gana un tercer camino, "pedir para llevar o delivery", con su propio carrito, formulario de datos y página de estado.
 
 ## Platform
 
@@ -83,5 +83,5 @@ No hay logos, fotos ni textos reales de ningún restaurante. La muestra de dise�
 ## Decisiones abiertas
 
 - Si los llamados se seguirán consultando cada 10 s o si algún día convendrá un canal en vivo (decisión de 005: consulta cada 10 s).
-- **(8b)** Los textos exactos de `DESIGN.md` para cada código de rechazo y cada estado de `/pedido/<id>` son un borrador fiel al tono de este documento, no texto literal de `spec.md` (que solo fija algunos, como los cinco estados del criterio 100 y el mensaje del pedido mínimo): el usuario puede pedir otra redacción al aprobar el brief sin que eso cambie ninguna regla de negocio.
-- **(8b)** Si "Para recoger" y "Delivery" se muestran siempre como dos botones (uno apagado si la sucursal solo ofrece el otro) o si, con una sola modalidad disponible, el paso directamente se omite y el formulario arranca ya decidido; `DESIGN.md` asume la segunda por ser menos pasos, pero no está en `spec.md` y conviene confirmarlo.
+- **(8b, resuelto el 2026-12-05).** Los textos exactos de `DESIGN.md` para cada código de rechazo y cada estado de `/pedido/<id>` quedan como borrador aprobado (eran, de todas formas, fieles al tono de este documento; `spec.md` solo fija literalmente los cinco estados del criterio 100 y el mensaje del pedido mínimo).
+- **(8b, resuelto el 2026-12-05).** Con una sola modalidad disponible, el paso "Para recoger/Delivery" se omite directo y el formulario arranca ya decidido (no se muestra un botón apagado).
