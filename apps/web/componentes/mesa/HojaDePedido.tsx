@@ -6,8 +6,8 @@ import { nombresDeOpciones, type LineaPedido, type ProductoMesa } from '@/lib/pe
 import { precioDeLinea } from '@/lib/reglas';
 import { Icono } from '../Iconos';
 import { Aviso } from './Aviso';
-import { Hoja } from './Hoja';
-import { Monto } from './Monto';
+import { Hoja } from '../comun/Hoja';
+import { Monto } from '../comun/Monto';
 
 interface Props {
   /** "Mesa 4": va en el subtítulo. */

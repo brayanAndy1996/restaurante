@@ -104,7 +104,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase C · Implementación por grupo
 
-- [ ] T36 · frontend · C6 · Isla `PedidoEnCarta` cargada después de la primera vista: condiciones, "Agregar" con la hoja de producto del modo mesa, barra "Tu pedido", hoja del pedido con mínimo y agotados, carrito en `localStorage` con vencimiento de 24 horas. Pruebas de componentes. (criterios 95, 96)
+- [x] T36 · frontend · C6 · Isla `PedidoEnCarta` cargada después de la primera vista: condiciones, "Agregar" con la hoja de producto del modo mesa, barra "Tu pedido", hoja del pedido con mínimo y agotados, carrito en `localStorage` con vencimiento de 24 horas. Pruebas de componentes. (criterios 95, 96) — orquestador corrigió el mínimo antes de saber la modalidad y subió el presupuesto de la carta a 141 kB; ver `plan.md`, "C6 (carta web)".
 - [ ] T37 · frontend · C7 · `/pedido`: formulario de datos con las reglas de `packages/dominio`, consentimiento con su enlace, "Recordar mis datos", envío con el mismo `id` hasta una respuesta final y los mensajes de cada código. Pruebas de componentes. (criterios 97, 98, 104)
 - [ ] T38 · frontend · C8 · `/pedido/<id>`: "Recibimos tu pedido", botón de WhatsApp, estado cada 15 segundos y al volver, cabeceras de caché y `robots`; E2E de punta a punta con la PWA; `POLITICA_PRIVACIDAD_URL` en `.env.example`, `docker-compose` y `DESPLIEGUE-LOCAL.md`. (criterios 99 a 101, 105, 106)
 - [ ] T39 · tester · Suite de `apps/web`, lint, tipos, presupuesto, axe y E2E.

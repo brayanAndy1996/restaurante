@@ -42,7 +42,8 @@ interface Props {
 /**
  * Hoja del producto (criterio 84): un grupo por cada grupo de modificadores con su regla en palabras y validada con
  * `validarSeleccion` (vía `calcularLinea`), la cantidad de 1 a 20, las indicaciones (hasta 140) y el precio de la
- * línea, que calcula `packages/dominio`.
+ * línea, que calcula `packages/dominio`. En `componentes/comun/` (criterio 95, 8b) para que la hoja del pedido web
+ * de la carta de la sucursal la reuse tal cual: su comportamiento en el modo mesa no cambia.
  */
 export function HojaDeProducto({
   producto,

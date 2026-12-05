@@ -45,6 +45,10 @@ interface Props {
  */
 export function CartaWeb({ carta, empresaSlug, sucursalSlug, mesa, barra }: Props) {
   let indice = 0;
+  // Carta de la sucursal, no el modo mesa (8b, criterio 95): cada producto lleva el botón "Agregar" oculto en el
+  // HTML y hay un lugar fijo para el aviso de "no recibe pedidos", listos para que `PedidoEnCarta` los use si hace
+  // falta. En el modo mesa no se tocan (siguen con su propio botón, siempre visible).
+  const modoPedido = mesa === undefined;
   return (
     <div
       className="carta"
@@ -67,6 +71,9 @@ export function CartaWeb({ carta, empresaSlug, sucursalSlug, mesa, barra }: Prop
         {carta.familias.length > 0 ? <Familias familias={carta.familias} /> : null}
         <main id="carta">
           <div className="columna">
+            {/* Ancla de `PedidoEnCarta` (8b, criterio 95): aquí se porta el aviso de "Cerrado ahora" o "Este local
+                no está recibiendo pedidos por la web" cuando corresponde. Vacía y sin efecto en el modo mesa. */}
+            {modoPedido ? <div id="pedido-aviso" /> : null}
             {mesa !== undefined && carta.familias.length > 0 ? (
               <p className="guia" data-guia>
                 <Icono nombre="info" pequeno />
@@ -92,6 +99,7 @@ export function CartaWeb({ carta, empresaSlug, sucursalSlug, mesa, barra }: Prop
                       producto={producto}
                       indice={indice++}
                       modoMesa={mesa !== undefined}
+                      modoPedido={modoPedido}
                     />
                   ))}
                 </ul>

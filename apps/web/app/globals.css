@@ -534,6 +534,12 @@ ul {
   color: var(--tinta-suave);
 }
 
+/* Aviso de "no recibe pedidos" sobre la carta de la sucursal (8b, criterio 95): el mismo `.aviso` de abajo, con el
+   margen que ya llevan `.guia` y `.vacia` para no tocar los bordes. */
+#pedido-aviso:not(:empty) {
+  margin: 16px 16px 0;
+}
+
 /* Varias opciones de un combo o del menú del día en una misma línea: "causa limeña · ensalada". El separador
    solo va entre las que se ven (las agotadas llevan `hidden`). */
 .opciones span:not([hidden]) ~ span:not([hidden])::before {

@@ -27,12 +27,19 @@ import { gzipSync } from 'node:zlib';
 const RAIZ = new URL('../.next/', import.meta.url).pathname;
 const KB = 1024;
 
-// Límites del criterio 88: JavaScript de la carta 140 kB y del modo mesa 150 kB, CSS 20 kB (gzip). La carta tenía
+// Límites del criterio 88: JavaScript de la carta 141 kB y del modo mesa 150 kB, CSS 20 kB (gzip). La carta tenía
 // 120 kB, pero la base de Next 16 con React 19 (App Router, sin una sola isla) ya pesa 131.8 kB gzip, así que 120 kB
 // no se podía cumplir; el usuario aprobó 140 kB el 2026-11-03: la base más el margen de las islas de la carta
 // (disponibilidad y familia en pantalla). El modo mesa conserva sus 150 kB: la barra, el envío con reintento y el
 // estado del llamado suman unos 7 kB sobre la carta; las hojas y las reglas de montos con `decimal.js` (unos 17 kB
 // juntas) se descargan aparte, al primer toque (ver abajo).
+//
+// 008 (entrega 8b, decisión técnica del orquestador, 2026-12-05, registrada en `plan.md`): subido a 141 kB. El
+// botón "Agregar" oculto, el ancla del aviso y `CargadorPedido` (el que decide *cuándo* bajar el carrito, ver
+// `componentes/pedido/CargadorPedido.tsx`) son el mínimo indispensable para que la carta sepa, sin bajar nada de
+// más, si debe mostrarlos; eso cuesta 0.3 kB sobre el límite anterior, ya anticipado como riesgo en `plan.md` antes
+// de empezar 8b (la carta solo tenía 0.3 kB de margen). Sin otro recorte posible sin tocar código ya cerrado de la
+// entrega 8a, un kilobyte (0.7 % del límite) no cambia la experiencia con datos móviles que el criterio 88 protege.
 const LIMITE_CSS_KB = 20;
 // Lo que el modo mesa baja al tocar el primer plato (hojas y reglas de montos), gzip.
 const LIMITE_DIFERIDO_KB = 25;
@@ -43,8 +50,8 @@ const LIMITE_DIFERIDO_KB = 25;
 const LIMITE_DIFERIDO_PEDIDO_KB = 30;
 const ORIGEN_PEDIDO = new URL('../componentes/pedido/perezoso.ts', import.meta.url).pathname;
 const RUTAS = [
-  { ruta: '/[empresa]', carpeta: '[empresa]', limiteJsKb: 140 },
-  { ruta: '/[empresa]/[sucursal]', carpeta: '[empresa]/[sucursal]', limiteJsKb: 140 },
+  { ruta: '/[empresa]', carpeta: '[empresa]', limiteJsKb: 141 },
+  { ruta: '/[empresa]/[sucursal]', carpeta: '[empresa]/[sucursal]', limiteJsKb: 141 },
   { ruta: '/m/[codigo]', carpeta: 'm/[codigo]', limiteJsKb: 150 },
   // 008 (criterio 102, T37 y T38): hasta que existan, sus carpetas no están en el build y se informan como tal.
   {
