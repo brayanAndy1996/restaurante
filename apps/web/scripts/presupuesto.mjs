@@ -14,6 +14,12 @@
 //
 // El peso del HTML (60 kB con 150 productos) y de las imágenes (25 kB cada una) se mide en el E2E con la
 // carta real (tarea T25); aquí solo lo que se puede saber del build.
+//
+// - 008 (entrega 8b, criterio 102): `/pedido` y `/pedido/<id>` (T37, T38) tienen su propio límite de primera carga,
+//   igual al del modo mesa. El carrito (`PedidoEnCarta`, T36) se carga con `import()` desde la carta, después de la
+//   primera vista, igual que el modo mesa pero con su propio límite aparte (no se suma al margen de la carta ni al
+//   del modo mesa). Mientras esas piezas no existan, el script solo deja sus límites listos y no mide nada en falso:
+//   una ruta sin construir se informa como tal, nunca como "0 kB, ok".
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -30,10 +36,27 @@ const KB = 1024;
 const LIMITE_CSS_KB = 20;
 // Lo que el modo mesa baja al tocar el primer plato (hojas y reglas de montos), gzip.
 const LIMITE_DIFERIDO_KB = 25;
+// 008 (criterio 102): el bloque de `PedidoEnCarta` (condiciones, barra, hojas y las reglas de
+// `@restaurante/dominio/delivery/montos` con `decimal.js`) se mide aparte del de mesa, con su propio límite, para
+// que uno no se esconda dentro del margen del otro. `ORIGEN_PEDIDO` es el archivo que T36 crea para esa carga
+// perezosa (ver `plan.md`, "Carta web (8b)"); mientras no exista, no hay nada que medir todavía.
+const LIMITE_DIFERIDO_PEDIDO_KB = 30;
+const ORIGEN_PEDIDO = new URL('../componentes/pedido/perezoso.ts', import.meta.url).pathname;
 const RUTAS = [
   { ruta: '/[empresa]', carpeta: '[empresa]', limiteJsKb: 140 },
   { ruta: '/[empresa]/[sucursal]', carpeta: '[empresa]/[sucursal]', limiteJsKb: 140 },
   { ruta: '/m/[codigo]', carpeta: 'm/[codigo]', limiteJsKb: 150 },
+  // 008 (criterio 102, T37 y T38): hasta que existan, sus carpetas no están en el build y se informan como tal.
+  {
+    ruta: '/[empresa]/[sucursal]/pedido',
+    carpeta: '[empresa]/[sucursal]/pedido',
+    limiteJsKb: 150,
+  },
+  {
+    ruta: '/[empresa]/[sucursal]/pedido/[id]',
+    carpeta: '[empresa]/[sucursal]/pedido/[id]',
+    limiteJsKb: 150,
+  },
 ];
 
 if (!existsSync(join(RAIZ, 'server/app/_not-found.html'))) {
@@ -95,6 +118,12 @@ function propios(carpeta) {
 let fallo = false;
 const usados = new Set([...baseJs, ...soloNavegadoresViejos]);
 for (const { ruta, carpeta, limiteJsKb } of RUTAS) {
+  // 008: una ruta todavía no implementada (T36 a T38) no tiene su manifiesto; se informa como tal, nunca como
+  // "0 kB, ok", que daría una falsa sensación de que ya cumple el presupuesto.
+  if (!existsSync(join(RAIZ, 'server/app', carpeta, 'page_client-reference-manifest.js'))) {
+    console.log(`${ruta.padEnd(24)} (no construida todavía; nada que medir)`);
+    continue;
+  }
   const { js, css } = propios(carpeta);
   const todosJs = new Set([...baseJs, ...js]);
   todosJs.forEach((a) => usados.add(a));
@@ -110,18 +139,42 @@ for (const { ruta, carpeta, limiteJsKb } of RUTAS) {
   if (!jsBien || !cssBien) fallo = true;
 }
 
-// Lo que no está en ninguna primera carga se baja bajo demanda.
+// Lo que no está en ninguna primera carga se baja bajo demanda (el modo mesa hoy; el carrito de 8b, cuando exista).
 const diferidos = readdirSync(join(RAIZ, 'static/chunks'))
   .filter((f) => f.endsWith('.js'))
   .map((f) => `static/chunks/${f}`)
   .filter((f) => !usados.has(f));
 const diferidoKb = diferidos.reduce((suma, a) => suma + gzipKb(a), 0);
-const diferidoBien = diferidoKb <= LIMITE_DIFERIDO_KB;
-console.log(
-  `${'bajo demanda (mesa)'.padEnd(24)} JS ${diferidoKb.toFixed(1).padStart(6)} kB (límite ${LIMITE_DIFERIDO_KB}) ${diferidoBien ? 'ok' : 'EXCEDIDO'}` +
-    `   en ${diferidos.length} archivo${diferidos.length === 1 ? '' : 's'}`,
-);
-if (!diferidoBien) fallo = true;
+
+if (!existsSync(ORIGEN_PEDIDO)) {
+  // Todavía no hay nada que cargue `componentes/pedido/perezoso.ts`: todo lo diferido es del modo mesa, como antes
+  // de 008. Se deja además una línea informativa con el límite nuevo, para que no haga falta volver a este script
+  // cuando T36 cree ese archivo.
+  const diferidoBien = diferidoKb <= LIMITE_DIFERIDO_KB;
+  console.log(
+    `${'bajo demanda (mesa)'.padEnd(24)} JS ${diferidoKb.toFixed(1).padStart(6)} kB (límite ${LIMITE_DIFERIDO_KB}) ${diferidoBien ? 'ok' : 'EXCEDIDO'}` +
+      `   en ${diferidos.length} archivo${diferidos.length === 1 ? '' : 's'}`,
+  );
+  console.log(
+    `${'bajo demanda (pedido)'.padEnd(24)} (límite ${LIMITE_DIFERIDO_PEDIDO_KB}) — no implementado todavía (T36)`,
+  );
+  if (!diferidoBien) fallo = true;
+} else {
+  // 008: con `componentes/pedido/perezoso.ts` ya implementado, estos mismos archivos mezclan los chunks del modo
+  // mesa con los del carrito: Turbopack no deja ver, desde afuera, qué chunk viene de cuál `import()` (no hay un
+  // manifiesto que relacione un chunk anónimo con su módulo de origen, a diferencia de `next/dynamic`, que sí queda
+  // en `react-loadable-manifest.json`). Mientras no se separen de verdad, se mide el total contra la suma de los
+  // dos límites; si eso no basta para que el revisor pueda juzgar cada uno por su cuenta (criterio 102), hace falta
+  // otra forma de medirlo (por ejemplo, que el carrito use `next/dynamic` con un nombre propio) y se le avisa.
+  const limiteJuntoKb = LIMITE_DIFERIDO_KB + LIMITE_DIFERIDO_PEDIDO_KB;
+  const diferidoBien = diferidoKb <= limiteJuntoKb;
+  console.log(
+    `${'bajo demanda (mesa + pedido)'.padEnd(24)} JS ${diferidoKb.toFixed(1).padStart(6)} kB ` +
+      `(límite junto ${limiteJuntoKb}: ${LIMITE_DIFERIDO_KB} mesa + ${LIMITE_DIFERIDO_PEDIDO_KB} pedido, sin poder separarlos todavía) ` +
+      `${diferidoBien ? 'ok' : 'EXCEDIDO'}   en ${diferidos.length} archivo${diferidos.length === 1 ? '' : 's'}`,
+  );
+  if (!diferidoBien) fallo = true;
+}
 
 if (fallo) {
   console.error(
