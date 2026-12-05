@@ -99,8 +99,8 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase A · Diseño y línea de base
 
-- [ ] T34 · frontend · Con `impeccable`, ampliar `apps/web/PRODUCT.md` y `apps/web/DESIGN.md` con el carrito, el formulario de datos, la página del pedido y el aviso de "no recibimos pedidos"; el orquestador lo muestra al usuario para su aprobación. (criterio 103)
-- [ ] T35 · frontend · Línea de base del presupuesto de `apps/web` (`pnpm --filter web presupuesto`) y límites nuevos del criterio 102 en el script. (criterio 102)
+- [x] T34 · frontend · Con `impeccable`, ampliar `apps/web/PRODUCT.md` y `apps/web/DESIGN.md` con el carrito, el formulario de datos, la página del pedido y el aviso de "no recibimos pedidos"; el orquestador lo muestra al usuario para su aprobación. (criterio 103) — pendiente de aprobación.
+- [x] T35 · frontend · Línea de base del presupuesto de `apps/web` (`pnpm --filter web presupuesto`) y límites nuevos del criterio 102 en el script. (criterio 102)
 
 ### Fase C · Implementación por grupo
 
