@@ -1,6 +1,6 @@
 # 009 · Tareas
 
-Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica **propuesta** (la confirma el orquestador en el paso 3): P1 a P4, repartidas entre 9a y 9b.
+Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (2026-12-06): P1 a P4, repartidas entre 9a y 9b.
 
 **Orden de ejecución.** Primero **9a · Ventas y control** completa (fases A, B, C y D, y su commit de cierre); después **9b · Stock, comprobantes y Excel** (fases A, B, C y D). Cada grupo de la fase C termina con un commit propio (lo hace el documentador) y la suite en verde, salvo las pruebas protegidas de 009 que se ponen en verde en un grupo posterior (cada tarea del tester dice cuáles pueden seguir en rojo). Las pruebas protegidas de 001 a 008 nunca quedan en rojo en un commit; en particular las del X y la Z de 006, que pasan por `resumenDeTurnos`.
 

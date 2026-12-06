@@ -5,8 +5,8 @@
   - **Entrega 9b (stock, comprobantes y Excel):** HU-37 completa; RF-81 (stock, kardex y mermas), RF-82 (estado de los comprobantes y consumo de la cuota del plan) y RF-83 (Excel de los comprobantes del mes para el contador); "Aun suspendido, el cliente puede […] exportar sus datos" en lo que toca a ese Excel (pregunta 20).
   - **Quedan fuera (según los documentos):** la "Exportación contable" (fuera del MVP; HU-37 es solo el Excel de comprobantes del mes), los reportes de pedidos web (embudo, tiempos de confirmación), cambios de precio y de permisos en el reporte de control (pregunta 7) y la exportación de "todos los datos" de una sucursal (pregunta 20).
   - Fuente de negocio: `fuentes.md` de esta carpeta (parte A, texto literal entregado por el orquestador). Lo que dejaron dicho las secciones anteriores sale de sus `spec.md` ("Notas para otras secciones" de 006, 007 y 008, criterio 43 y la nota del reporte de control de 002). Donde las fuentes no alcanzan, los criterios están escritos con la recomendación de cada pregunta de "Preguntas abiertas" y la citan como "pregunta N".
-- **Ruta crítica:** sí, en parte (propuesta; la confirma el orquestador en el paso 3): P1 a P4 (aislamiento, alcance por rol, cuadre de montos con lo guardado por caja y facturación, y fidelidad del reporte de control a la auditoría). Las pantallas, el stock, las mermas, el estado de los comprobantes y el formato del Excel no lo son. Ver "Clasificación de ruta crítica".
-- **Estado:** borrador (2026-12-06), pendiente de la aprobación del usuario.
+- **Ruta crítica:** sí, en parte. Confirmado por el orquestador (paso 3, 2026-12-06): P1 a P4 (aislamiento, alcance por rol, cuadre de montos con lo guardado por caja y facturación, y fidelidad del reporte de control a la auditoría). Las pantallas, el stock, las mermas, el estado de los comprobantes y el formato del Excel no lo son. Ver "Clasificación de ruta crítica".
+- **Estado:** aprobada por el usuario (2026-12-06), con las 21 preguntas de "Preguntas abiertas" resueltas según la recomendación de cada una. Lista para TDD de la ruta crítica de 9a.
 
 ## Objetivo
 
