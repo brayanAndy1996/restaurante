@@ -102,7 +102,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 - [x] P5 · test-writer · Aislamiento de 7b, en `rls-compras.spec.ts` y `aislamiento-compras.spec.ts`: cada tabla del criterio 96, las referencias del 97 y los ids, nombres, RUC y documentos repetidos entre empresas del 98; el promedio de A sin cambios por un ingreso de B. (criterios 96 a 98)
 - [x] P6 · test-writer · Permisos y auditoría de 7b (si el orquestador la confirma), en `permisos-compras.spec.ts`: clasificación y rechazos por rol (93); filas de auditoría exactas (94); trazabilidad de ingresos, anulaciones y sus movimientos (95). (criterios 93 a 95)
-- [ ] R2 · tester · Confirmar que P5 y P6 fallan por la razón esperada y que todo lo de 7a sigue en verde.
+- [x] R2 · tester · Confirmar que P5 y P6 fallan por la razón esperada y que todo lo de 7a sigue en verde.
 
 ### Fase C · Implementación
 
