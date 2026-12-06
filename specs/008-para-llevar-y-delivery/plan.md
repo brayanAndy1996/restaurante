@@ -336,6 +336,17 @@ Dos puntos que `frontend` reportó como pendientes de una decisión del orquesta
 
 Verificación propia del orquestador tras aplicar las correcciones: `pnpm --filter web lint` limpio; `pnpm --filter web typecheck` limpio; `pnpm --filter web test` 155/155 (154 + la prueba nueva); `pnpm --filter web build` ok (en el primer intento salió el aviso intermitente de seguridad de Next — se reintentó sin ejecutar la actualización, por instrucción del usuario de dejar esa decisión para después de cerrar 008b); `pnpm --filter web presupuesto` en verde con el límite de 141 kB.
 
+## C7 (carta web): página `/pedido`, verificación (T37, 2026-12-06)
+
+`frontend` entregó `/<empresa>/<sucursal>/pedido` (criterios 97, 98, 104): elegir modalidad (omitido con una sola, igual que el carrito), los campos con las reglas de `packages/dominio` (`normalizarTelefono`, `validarRuc`, `faltaParaMinimo` ya evaluado con la modalidad elegida — aquí sí se sabe, a diferencia del carrito de T36), el resumen con `totalesDePedido`/`vueltoEstimado`, el consentimiento con `TEXTO_CONSENTIMIENTO` y el enlace a `POLITICA_PRIVACIDAD_URL`, "Recordar mis datos" y el envío idempotente (mismo `id` mientras la firma del cuerpo no cambie, reintentos de red y de servidor con las esperas de 005). El orquestador verificó todo de forma independiente (lint, tipos, 244/244 pruebas, build —con el mismo aviso intermitente de seguridad de Next, reintentado sin ejecutar la actualización— y presupuesto) y leyó el código de la idempotencia, el mínimo y la validación antes de aceptarlo: todo correcto, sin necesidad de corregir nada (a diferencia de T36).
+
+Puntos que `frontend` reportó y el orquestador acepta tal cual:
+
+1. **Presupuesto: 149,1 kB de 150 en la primera carga.** Para lograrlo, `decimal.js` y las reglas de montos (unos 21 kB) se bajan con `import()` apenas monta la página (mismo patrón que la carta y el carrito): los campos se pueden llenar de una vez; los montos aparecen un instante después ("Calculando tu pedido…"). Aceptado: en el recorrido real (carta → carrito → "Continuar" → `/pedido`), ese bloque casi siempre ya está en la caché del navegador porque el carrito (T36) lo descargó antes.
+2. **El bloque diferido combinado (mesa + carrito + ahora también los cálculos de `/pedido`) subió a 34,7 de 55 kB.** Sigue en verde con margen (20,3 kB). La limitación de Turbopack para medir cada bloque por separado (ya documentada en `scripts/presupuesto.mjs`) ahora mezcla tres orígenes en vez de dos; se deja igual mientras quepa, y se vuelve a mirar si algún día no cabe.
+3. **Cabeceras de `/pedido` (`Referrer-Policy: no-referrer`) y `robots.txt` quedan para T38** (criterio 101 cubre `/pedido` y `/pedido/<id>` juntas): un primer intento en `next.config.ts` rompió `test/proxy.spec.ts` y se revirtió; hoy la página ya es `force-dynamic` con `robots: noindex` en sus metadatos. Aceptado: T38 lo resuelve junto con `robots.ts`, con más cuidado.
+4. **`POLITICA_PRIVACIDAD_URL` ya está en `apps/web/.env.example`**; falta `docker-compose` y `DESPLIEGUE-LOCAL.md` (criterio 106), que es parte de T38.
+
 ## Orden de implementación
 
 Primero **8a** completa (fases A, B, C y D, y su commit de cierre); después **8b** (fases A, C y D). El detalle está en `tasks.md`.

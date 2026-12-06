@@ -1203,3 +1203,322 @@ ul {
   line-height: 1.3125rem;
   text-align: center;
 }
+
+/* ---------- Página de datos del pedido web (8b, criterios 97 y 104) ---------- */
+.formulario {
+  display: grid;
+  gap: 24px;
+  padding: 16px 16px 0;
+}
+
+.formulario__estado {
+  padding: 24px 16px;
+  color: var(--tinta-suave);
+}
+
+.formulario__vacio {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+
+.volver,
+.bloque > .boton-texto {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--tinta);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bloque {
+  display: grid;
+  gap: 16px;
+}
+
+.bloque h2 {
+  font-size: 1.1875rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+}
+
+/* "Para recoger" / "Delivery": dos botones de 48 px lado a lado, con un radio nativo debajo (teclado y lector). */
+.segmentos {
+  clear: both;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.segmento {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.segmento input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmento span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 1px solid var(--borde-control);
+  border-radius: var(--radio-control);
+  background: var(--fondo);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.segmento input:checked + span {
+  background: var(--marca);
+  border-color: var(--tinta);
+  color: var(--sobre-marca);
+}
+
+.segmento input:focus-visible + span {
+  outline: 3px solid var(--tinta);
+  outline-offset: 2px;
+}
+
+/* Campos de una línea: la caja lleva el borde y el foco; lo de adentro, el texto. */
+.campo__entrada {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  border: 1px solid var(--borde-control);
+  border-radius: var(--radio-control);
+  background: var(--fondo);
+}
+
+.campo__entrada:focus-within {
+  outline: 3px solid var(--tinta);
+  outline-offset: 2px;
+}
+
+.campo__entrada--error {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+
+.campo__entrada input,
+.campo__entrada select {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radio-control);
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 1rem;
+  caret-color: var(--indicador);
+}
+
+.campo__entrada input:focus-visible,
+.campo__entrada select:focus-visible {
+  outline: none;
+}
+
+.campo__entrada input::placeholder {
+  color: var(--tinta-tenue);
+}
+
+.campo__prefijo {
+  padding-left: 12px;
+  color: var(--tinta-suave);
+  font-weight: 600;
+}
+
+.campo__prefijo + input {
+  padding-left: 8px;
+}
+
+.campo__ayuda {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--tinta-suave);
+}
+
+.campo__opcional {
+  font-weight: 400;
+  color: var(--tinta-suave);
+}
+
+.campo__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+  font-weight: 600;
+  color: var(--error);
+}
+
+.campo__error:empty {
+  margin: 0;
+}
+
+.campo__error .icono {
+  margin-top: 2px;
+}
+
+.lista-opciones--error {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+
+.grupo .campo__error {
+  margin-top: 8px;
+}
+
+/* Casillas: el texto completo es la zona táctil (48 px o más), con el enlace a la política dentro. */
+.campo .casilla {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid var(--junta-fuerte);
+  border-radius: var(--radio-control);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+
+.casilla input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.casilla:has(input:checked) {
+  background: var(--marca-suave);
+}
+
+.casilla:has(input:focus-visible) {
+  outline: 3px solid var(--tinta);
+  outline-offset: 2px;
+}
+
+.casilla a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.campo .casilla--error {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .revelar {
+    animation: revelar 150ms ease-out;
+  }
+}
+
+@keyframes revelar {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Resumen: subtotal, envío, total y vuelto. */
+.montos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.montos > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.montos dt {
+  color: var(--tinta-suave);
+}
+
+.montos dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.montos__total {
+  padding-top: 8px;
+  border-top: 1px solid var(--junta);
+}
+
+.montos__total dt {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.montos__total dd {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+}
+
+.aviso-lineal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+  font-weight: 600;
+  color: var(--aviso-oscuro);
+}
+
+.aviso-lineal .icono {
+  margin-top: 2px;
+}
+
+.barra__motivo {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .formulario {
+    padding: 24px 24px 0;
+  }
+}

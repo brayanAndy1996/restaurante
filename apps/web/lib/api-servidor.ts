@@ -3,9 +3,11 @@ import {
   CODIGO_MESA_REGEX,
   SLUG_DE_RUTA_REGEX,
   cartaPublicaSchema,
+  condicionesPedidoSchema,
   empresaPublicaSchema,
   mesaPublicaSchema,
   type CartaPublica,
+  type CondicionesPedido,
   type EmpresaPublica,
   type MesaPublica,
 } from '@restaurante/contratos';
@@ -64,4 +66,21 @@ export function obtenerCarta(empresa: string, sucursal: string): Promise<CartaPu
 export function obtenerMesa(codigo: string): Promise<MesaPublica | null> {
   if (!CODIGO_MESA_REGEX.test(codigo)) return Promise.resolve(null);
   return leer(rutaMesa(codigo), mesaPublicaSchema, { cache: 'no-store' });
+}
+
+/**
+ * `GET /publico/cartas/:empresa/:sucursal/condiciones-pedido` (008, criterio 15), completa: modalidades, costo de
+ * envío con sus distritos, pedido mínimo y formas de pago. `/pedido` se arma con esto en el servidor y nunca se
+ * guarda: el CDN la guarda 30 s, pero esta página decide si recibe pedidos y no debe heredar una respuesta vieja.
+ */
+export function obtenerCondiciones(
+  empresa: string,
+  sucursal: string,
+): Promise<CondicionesPedido | null> {
+  if (!SLUG_DE_RUTA_REGEX.test(empresa) || !SLUG_DE_RUTA_REGEX.test(sucursal)) {
+    return Promise.resolve(null);
+  }
+  return leer(`${rutaCarta(empresa, sucursal)}/condiciones-pedido`, condicionesPedidoSchema, {
+    cache: 'no-store',
+  });
 }

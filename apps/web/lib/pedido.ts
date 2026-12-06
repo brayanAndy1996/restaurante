@@ -175,7 +175,10 @@ export function indiceDeDisponibilidad(
 }
 
 /** Los nombres de las opciones elegidas, en el orden de los grupos. */
-export function nombresDeOpciones(producto: ProductoMesa, elegidos: readonly string[]): string[] {
+export function nombresDeOpciones(
+  producto: Pick<ProductoMesa, 'grupos'>,
+  elegidos: readonly string[],
+): string[] {
   const nombres: string[] = [];
   for (const grupo of producto.grupos) {
     for (const modificador of grupo.modificadores) {

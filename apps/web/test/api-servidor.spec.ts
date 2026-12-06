@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { obtenerCarta, obtenerEmpresa, obtenerMesa } from '@/lib/api-servidor';
+import { obtenerCarta, obtenerCondiciones, obtenerEmpresa, obtenerMesa } from '@/lib/api-servidor';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -74,5 +74,33 @@ describe('lib/api-servidor', () => {
     await expect(obtenerCarta('sabor-norteno', 'miraflores')).rejects.toMatchObject({
       estado: 500,
     });
+  });
+
+  it('las condiciones del pedido (008) se leen completas y nunca se guardan', async () => {
+    const condiciones = {
+      recibePedidos: true,
+      motivo: null,
+      recojo: true,
+      envio: true,
+      costoEnvio: { modo: 'POR_DISTRITO', fijo: null, distritos: [{ nombre: 'Miraflores', costo: '5.00' }] },
+      pedidoMinimo: '30.00',
+      formasPago: ['EFECTIVO', 'YAPE'],
+      tiempoEstimadoMinutos: 40,
+    };
+    const fetchFalso = vi.fn().mockResolvedValue(json(condiciones));
+    vi.stubGlobal('fetch', fetchFalso);
+    await expect(obtenerCondiciones('sabor-norteno', 'miraflores')).resolves.toEqual(condiciones);
+    const [url, init] = fetchFalso.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://api.interna/publico/cartas/sabor-norteno/miraflores/condiciones-pedido');
+    expect(init.cache).toBe('no-store');
+  });
+
+  it('las condiciones de un local que no existe son null', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(json({ codigo: 'NO_ENCONTRADO', mensaje: 'No existe' }, 404)),
+    );
+    await expect(obtenerCondiciones('sabor-norteno', 'no-existe')).resolves.toBeNull();
+    await expect(obtenerCondiciones('../etc', 'x')).resolves.toBeNull();
   });
 });

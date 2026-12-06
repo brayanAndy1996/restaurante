@@ -1,23 +1,15 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { CartaPublica } from '@restaurante/contratos';
-import { colorDeMarcaAccesible, colorDeMarcaSobreBlanco } from '@restaurante/dominio';
 import { Cabecera } from './Cabecera';
 import { Disponibilidad } from './Disponibilidad';
 import { FamiliaActual } from './FamiliaActual';
 import { Familias } from './Familias';
 import { Icono } from './Iconos';
 import { Producto } from './Producto';
+import { variablesDeMarca } from './marca';
 import { tablaDeHorario } from '@/lib/horario';
 
-/** El color de la marca como variables de CSS: el fondo, el texto encima y el indicador sobre blanco. */
-export function variablesDeMarca(colorPrincipal: string): CSSProperties {
-  const { fondo, texto } = colorDeMarcaAccesible(colorPrincipal);
-  return {
-    '--marca': fondo,
-    '--sobre-marca': texto,
-    '--indicador': colorDeMarcaSobreBlanco(colorPrincipal),
-  } as CSSProperties;
-}
+export { variablesDeMarca };
 
 /** "4" es la mesa 4; "Terraza 2" ya se dice sola. */
 export function etiquetaDeMesa(nombre: string): string {
