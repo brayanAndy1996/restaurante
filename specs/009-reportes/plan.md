@@ -1,0 +1,179 @@
+# 009 · Plan técnico
+
+Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 9a completa y después 9b. **Estado (2026-12-06):** borrador, pendiente de aprobación.
+
+## Módulos afectados
+
+### Entrega 9a
+
+- `packages/dominio`:
+  - `src/reportes/rango.ts`: `MAXIMO_DIAS_REPORTE = 93`, `validarRango(desde, hasta)` (fechas válidas, orden, máximo), `diasDelRango(desde, hasta)` (para `porDia` con ceros, criterio 15), `periodosRapidos(hoy)` (Hoy, Ayer, Esta semana de lunes a hoy, Este mes, Mes anterior; criterio 47).
+  - `src/reportes/instantes.ts`: `intervaloDeDiasOperativos(desde, hasta, horaCorte)` → `[inicioDeDiaOperativo(desde), inicioDeDiaOperativo(hasta + 1))` (criterio 37).
+  - `src/reportes/cuadre.ts`: `sumarMontosPorClave`, `combinarVentas` (suma campo a campo de dos resúmenes con `decimal.js`, para el consolidado y los desgloses; criterios 14, 15, 17).
+  - `src/reportes/control.ts`: `TIPOS_EVENTO_CONTROL`, la correspondencia acción de auditoría → tipo, y `montoDeDetalle(accion, detalle)`, `cantidadDeDetalle`, `descripcionDeDetalle` (criterio 36), puras y tolerantes a filas viejas (`null` si falta el campo).
+  - Entrada `@restaurante/dominio/reportes` (sin `decimal.js` en lo que usa la PWA: `rango` y `control` salvo `montoDeDetalle`).
+  - Pruebas unitarias en `test/reportes/` (las de `cuadre.ts` y `control.ts` son protegidas: P3 y P4).
+- `packages/contratos`:
+  - `src/reportes.ts` (nuevo): `rangoReporteEntrada` (estricto; `desde`, `hasta`, `sucursalId?`; refina con `validarRango`), `turnosReporteEntrada`, `productosReporteEntrada`, `controlReporteEntrada` (`tipo` como arreglo), `reporteVentas`, `reporteTurnos`, `turnoDeReporte`, `reporteProductos`, `reporteMozos`, `reporteControl`, `eventoDeControl`.
+- `apps/api`:
+  - `src/modulos/reportes/` (nuevo, sin tablas): ver "Estructura".
+  - `src/modulos/seguridad/`: `decoradores.ts` gana `@AlcanceDeReportes(minimo)`; `alcance-reportes.interceptor.ts` (nuevo); `alcance-de-reportes.ts` (nuevo: el resolutor del alcance, a partir del patrón de `facturacion/alcance-del-panel.ts`, con `sesiones.sucursalesElegibles` y los módulos de cada sucursal); `equipos-consulta.service.ts` (nuevo: `nombres(ids)`), exportado.
+  - `src/modulos/facturacion/`: `comprobantes-consulta.service.ts` (nuevo; ver "Servicios de consulta"); `ComprobantesService.resumenDeTurno` delega en `resumenDeTurnos([id])` (decisión 6).
+  - `src/modulos/caja/`: `cobros-consulta.service.ts` (nuevo).
+  - `src/modulos/pedidos/`: `PedidosConsultaService.datosDeOrdenes`, `productosDeItems`.
+  - `src/modulos/carta/`: `CartaConsultaService.productosParaReporte`.
+  - `src/modulos/auditoria/`: `AuditoriaService.eventosDeControl`, `totalesDeControl`, `usuariosDeControl`.
+  - `src/modulos/plataforma/`: `SucursalesConsultaService.horasDeCorte(ids)` (por lote), si no alcanza con `horaCorte`.
+  - `src/migraciones/`: ver "Migraciones".
+  - Pruebas protegidas en `test/reportes-critica/`; no protegidas en `test/reportes/`.
+- `apps/app`:
+  - `src/modulos/reportes/` (nuevo, bajo demanda): `ReportesPagina` (segmentos Ventas y Control), `FiltrosDeReporte`, `VentasResumen`, `VentasTurnos`, `VentasProductos`, `VentasMozos`, `ControlPagina`, `BarrasCss`, `reportes.ts` (consultas con TanStack Query, sin persistencia).
+  - `src/modulos/acceso/navegacion.ts`: `veLosReportes(sesion)` (`alcanceReportes(rol)` en `SUCURSAL` o `EMPRESA` y el módulo `REPORTES`), destino `reportes`, "Disponibilidad" del Supervisor a Cocina y "Carta" del Administrador a Ajustes (pregunta 12).
+  - `src/modulos/cocina/` y `src/modulos/administracion/`: los accesos movidos.
+  - E2E en `apps/app/e2e/reportes.spec.ts` (53).
+
+### Entrega 9b
+
+- `packages/contratos/src/reportes.ts`: `reporteStock`, `reporteMermas`, `mermasReporteEntrada`, `reporteComprobantes`, `exportacionEntrada`; `src/errores.ts` con `EXPORTACION_DEMASIADO_GRANDE`.
+- `apps/api`:
+  - `package.json`: dependencia `exceljs`.
+  - `src/modulos/reportes/`: `inventario.controller.ts`, `comprobantes.controller.ts`, `excel/` (ver "Excel").
+  - `src/modulos/inventario/`: `InventarioConsultaService.stockDeSucursal(sucursalId, consulta)`, `kardexDeSucursal(productoId, sucursalId, consulta)` (los métodos actuales delegan en ellos con la sucursal activa), `mermas(filtro)`.
+  - `src/modulos/facturacion/`: `ComprobantesConsultaService.estadoDelMes`, `contarParaExportar`, `filasDeExportacion`.
+  - `src/modulos/plataforma/`: `SuscripcionService.consumoDeSucursales(sucursalIds, periodo)`.
+  - Migración del índice 5.
+- `apps/app/src/modulos/reportes/`: `InventarioReporte`, `KardexReporte` (reusa los componentes del kardex de `modulos/inventario/`), `ComprobantesReporte`, `BotonExportar` (descarga con `fetch` y `Blob`).
+
+## Diseño
+
+### Estructura
+
+```
+apps/api/src/modulos/reportes/
+  reportes.module.ts            importa Facturación, Caja, Pedidos, Carta, Auditoría, Inventario, Plataforma, Seguridad
+  alcance.ts                    AlcanceDeReporte { sucursales[{id,nombre,horaCorte}], sinModulo[], consolidado } a partir
+                                de la sesión y `sucursalId` (usa el resolutor de seguridad); valida la entrada
+  ventas.controller.ts          /reportes/ventas/(resumen|turnos|productos|mozos)
+  ventas.service.ts             resumen y desgloses (compone facturación + caja + pedidos)
+  turnos.service.ts             lista de turnos (caja + facturación)
+  productos.service.ts          ventas por producto y familia (facturación + pedidos + carta)
+  mozos.service.ts              ventas por mozo (facturación + pedidos + seguridad)
+  control.controller.ts         /reportes/control
+  control.service.ts            auditoría + nombres de personas, equipos y sucursales
+  cursor.ts                     cursor opaco firmado con HMAC (empresa, filtro, último (instante, id)); 400 si no verifica
+  lotes.ts                      partir arreglos de ids en lotes de 5 000
+  (9b)
+  inventario.controller.ts      /reportes/inventario/(stock|kardex/:productoId|mermas)
+  comprobantes.controller.ts    /reportes/comprobantes, /reportes/comprobantes/exportacion
+  comprobantes.service.ts       estado del mes + cuota
+  excel/exportacion.service.ts  arma el libro (exceljs) por páginas; auditoría
+  excel/columnas.ts             columnas, encabezados y formatos (criterio 66)
+```
+
+Ningún archivo de `reportes/` importa `CONEXION_API` ni escribe SQL (criterio 45; la prueba de P1 busca `conexion`, `query(`, `SELECT`, `QueryTypes` en esa carpeta).
+
+### Alcance (criterios 1 a 7)
+
+- `@AlcanceDeReportes('SUCURSAL' | 'EMPRESA')` deja metadatos; su interceptor corre después de `@RequiereModulo` (respeta el orden de rechazos del criterio 3: 401, 409, 403 de rol, 403 de módulo). Con `alcanceReportes(rol)` `null` o `TURNO`, 403 `PROHIBIDO`; con mínimo `EMPRESA` y alcance `SUCURSAL`, 403.
+- `ResolutorDeAlcanceDeReportes.resolver(sucursalId?)` (seguridad): Supervisor → la activa (con `sucursalId`, 400); Administrador → sin `sucursalId`, `sucursalesElegibles(usuario, true)` más la activa, separadas por si tienen `REPORTES` (`modulosDeSucursales`, una consulta); con `sucursalId`, 404 si no está entre las elegibles, 403 `MODULO_NO_INCLUIDO` si no tiene el módulo. Devuelve también nombre y hora de corte (`SucursalesConsultaService.listar`).
+- Para stock, kardex y mermas, se filtra además por `INVENTARIO` (pregunta 10).
+
+### Servicios de consulta
+
+Todos corren en la transacción de la petición (RLS con la empresa fijada), no bloquean, suman en `NUMERIC` y devuelven texto. Reciben ids por lotes (`unnest($1::uuid[])`).
+
+**Facturación, `ComprobantesConsultaService`:**
+
+- `ventasDelRango(sucursalIds, desde, hasta)` → filas por comprobante con cobro: `{ id, cobroId, sucursalId, diaOperativo, turnoId, ordenId, tipo, simulado, total, descuentos, cortesias, igv, icbper }`. Para volumen, la versión agregada `ventasAgrupadas(sucursalIds, desde, hasta)` devuelve en una consulta las sumas por (`sucursal_id`, `dia_operativo`, `tipo`, `simulado`) y, aparte, la lista de `(cobro_id, sucursal_id, dia_operativo, orden_id)` que hace falta para caja y pedidos. Las dos consultas leen el mismo conjunto si se hacen en una sola sentencia (CTE con `MATERIALIZED` que devuelve las dos formas); así facturación no puede contar un comprobante que no esté en la lista de cobros.
+- `notasDelRango(sucursalIds, desde, hasta)` → `{ id, sucursalId, total }` de las notas sin reemplazo (misma condición que `resumenDeTurno`).
+- `resumenDeTurnos(turnoIds)` → `Map<turnoId, ResumenTributarioDeTurno>` con la consulta actual de `resumenDeTurno` agrupada también por `turno_id`, más la lista de `cobro_id` por turno.
+- `lineasPorItem(sucursalIds, desde, hasta)` → `{ itemId | null, cantidad, cantidadGratuita, neto }` agrupado por `item_id` (las líneas sin ítem en una sola fila `null` con la cantidad de comprobantes que las tienen), e `icbper` total. Une `comprobante_linea` con `comprobante` (ambas de facturación).
+- (9b) `estadoDelMes(sucursalIds, mes)`, `contarParaExportar(sucursalIds, mes)`, `filasDeExportacion(sucursalIds, mes, despuesDe, limite)` (orden por RUC del emisor, serie, número; incluye la serie y número del documento afectado o reemplazado).
+
+**Caja, `CobrosConsultaService`:**
+
+- `pagosPorGrupo(grupos: { clave, cobroIds }[])` → por clave: `porMedio` (cinco medios), `redondeos`, `vueltos`. Una consulta: `unnest($claves, $cobroIds)` unido a `pago` y `cobro`. Reportes arma las claves (por sucursal y día, o una sola) a partir de la lista de facturación (decisión 4).
+- `turnosDelRango(sucursalIds, desde, hasta, cursor, limite)` → turnos con caja, responsable, estado, instantes y `diferencias` de `turno_conteo`.
+- `devueltoDeNotas(notaIds)` → Σ de los egresos de `movimiento_caja` con esos `comprobante_id`, por nota.
+- Para el turno: `porMedio`, `redondeos` y `vueltos` de cada turno con `pagosPorGrupo` usando los cobros que devuelve `resumenDeTurnos` (mismo conjunto, decisión 4).
+
+**Pedidos:** `datosDeOrdenes(ordenIds)` → `{ ordenId, tipo, canal, mozoId }`; `productosDeItems(itemIds)` → `{ itemId, productoId, nombre }`.
+
+**Carta:** `productosParaReporte(productoIds)` → `{ id, nombre, familia: { id, nombre } | null }`, también inactivos.
+
+**Auditoría:**
+
+- `eventosDeControl({ intervalos: [{ sucursalId, desde, hasta }], acciones, usuarioId?, despuesDe?, limite })` → filas `{ id, accion, ocurridoEn, sucursalId, actorUsuarioId, actorSuperadministradorId, actorSistema, equipoId, autorizadoPorId, autorizacionId, motivo, detalle }` ordenadas por (`ocurrido_en` DESC, `id` DESC). `usuarioId` filtra `actor_usuario_id = $u OR autorizado_por_id = $u`.
+- `totalesDeControl(mismo filtro sin cursor)` → por acción, `count` y Σ del monto del `detalle` en SQL (`(detalle->>'totalAnulado')::numeric` y equivalentes según la acción; la correspondencia es la de `control.ts` y una prueba compara la de SQL con la pura).
+- `usuariosDeControl(filtro sin usuario)` → ids distintos de actor y autorizador.
+
+**Inventario (9b):** `stockDeSucursal`, `kardexDeSucursal` y `mermas({ sucursalIds, desde, hasta, origen?, cursor, limite })` (movimientos `MERMA` guardados más los cierres pendientes calculados como en el kardex, con el mismo `cierreDe`).
+
+**Plataforma (9b):** `consumoDeSucursales(sucursalIds, periodo)` → por sucursal `{ plan: { id, nombre }, periodo, emitidos, cuota, excedente }` con `consumoDe`.
+
+**Seguridad:** `UsuariosConsultaService.nombres` (existe) y `EquiposConsultaService.nombres` (nuevo).
+
+### Resumen de ventas (criterios 11 a 20)
+
+1. Resolver el alcance.
+2. Facturación: `ventasAgrupadas` (sumas por sucursal, día, tipo y simulado + lista de cobros con sucursal, día y orden) y `notasDelRango`.
+3. Caja: `pagosPorGrupo` con una clave por (sucursal, día) — así salen `porMedio` total y por sucursal — y `devueltoDeNotas`.
+4. Pedidos: `datosDeOrdenes` de las órdenes de la lista (por lotes) para `porTipoOrden` y `porCanal`; los montos por tipo de orden se suman en memoria con `decimal.js` a partir de los totales por comprobante (la lista trae `total`).
+5. Componer con `combinarVentas`; `porDia` con `diasDelRango`.
+
+Número de consultas: 2 de facturación, 2 de caja, ⌈órdenes / 5 000⌉ de pedidos, 1 de plataforma. Sin bloqueo.
+
+### Productos y mozos (criterios 25 a 32)
+
+- Productos: `lineasPorItem` → `productosDeItems` (por lotes) → `productosParaReporte` → agrupar por producto o familia con `decimal.js`. El cuadre del criterio 29 se cumple porque `comprobante.total` = Σ `neto` + Σ `icbper` de sus líneas (`totalesDeLineas` de `packages/dominio/src/caja/partes.ts`); la prueba de propiedad lo confirma con cobros reales.
+- Mozos: la lista de comprobantes (id, orden, total) → `datosDeOrdenes` → agrupar por `mozoId` → `nombres`.
+
+### Control (criterios 33 a 41)
+
+1. Alcance → por sucursal, `intervaloDeDiasOperativos` con su hora de corte.
+2. Auditoría: `eventosDeControl` (página de 50 + 1 para saber si hay siguiente), `totalesDeControl`, `usuariosDeControl`.
+3. Nombres de personas (también inactivas) y equipos; sucursales del alcance.
+4. Armar `eventoDeControl` con las funciones puras de `control.ts`.
+
+El cursor lleva (`ocurrido_en`, `id`) del último y la huella del filtro, firmado con HMAC (clave de la configuración de la API): uno alterado o de otro filtro no verifica (400). La empresa va dentro de la huella (criterio 43).
+
+### Excel (9b, criterios 65 a 73; decisión 8)
+
+- Librería: **`exceljs`** (MIT, mantenida, escribe `.xlsx` con tipos, formatos y paneles fijos, y tiene un escritor por streaming). Se agrega solo a `apps/api`.
+- Flujo en la petición: resolver el alcance (Administrador) → `contarParaExportar`; si pasa de 50 000, 422 sin generar → `ExcelJS.stream.xlsx.WorkbookWriter` con `stream` = un `PassThrough` que se junta en un `Buffer` → por páginas de 2 000 (`filasDeExportacion` con cursor por (RUC, serie, número)), `addRow(...).commit()` → hoja "Resumen" con totales acumulados en `decimal.js` → `workbook.commit()` → auditoría `exportar_comprobantes` → responder el `Buffer` con los encabezados. Todo dentro de la transacción de la petición (la RLS sigue vigente mientras se lee); el archivo nunca se escribe a disco.
+- Por qué no pg-boss: habría que guardar el archivo (almacenamiento y enlaces que caduquen), avisar cuando está listo y limpiar; para un mes de un restaurante pequeño (miles de filas) no hace falta, y un archivo con datos personales no debe quedar guardado.
+- Montos: el texto `NUMERIC` se convierte a número (`Number(texto)`) solo al escribir la celda, con `numFmt: '#,##0.00'`; en notas de crédito se escribe `-valor` (pregunta 16). Una prueba lee el archivo con `exceljs` y compara `valor.toFixed(2)` con el texto guardado (criterio 67).
+
+### PWA
+
+- Destino nuevo bajo demanda (`React.lazy`), sin librerías nuevas. Barras con `div` y ancho en porcentaje.
+- Filtros en la dirección; `generadoEn` visible; "Actualizar" invalida la consulta.
+- La navegación cambia según la pregunta 12; `veLosReportes` sale de `alcanceReportes(sesion.rol)` y `sesion.modulos`.
+- **Presupuesto:** T1 mide la línea de base (`pnpm build --force` y `pnpm --filter @restaurante/app presupuesto`) y la anota aquí; el pedazo inicial no debe crecer más que el código de la barra.
+
+## Migraciones
+
+Todas solo índices, con `up` y `down`, sin escribir datos:
+
+1. (9a) `202612070001-indices-reportes.ts`: `comprobante (sucursal_id, dia_operativo)`; `turno (sucursal_id, dia_operativo)`; `auditoria (empresa_id, accion, ocurrido_en DESC, id DESC)`; `movimiento_caja (comprobante_id) WHERE comprobante_id IS NOT NULL` si no existe ya uno equivalente (revisar 6b).
+2. (9b) `202612xx0001-indices-reportes-comprobantes.ts`: `comprobante (sucursal_id, fecha_emision)`.
+
+Comprobar que las pruebas de catálogo de 001 y 002 (si enumeran índices) siguen en verde y el ciclo subir, revertir y subir.
+
+## Decisiones técnicas y riesgos
+
+| Decisión | Por qué | Riesgo |
+| --- | --- | --- |
+| Cuadre por conjunto de cobros (decisión 4) | Sin `REPEATABLE READ` ni bloqueos, cada respuesta cuadra | Listas largas de ids entre módulos; se mide (T-medición) |
+| Sumas en SQL, combinaciones con `decimal.js` | Nunca coma flotante (convención) | — |
+| Turnos con `resumenDeTurnos` compartido con el X | Igualdad con el X por construcción | Cambiar `resumenDeTurno` toca la ruta crítica de 006: sus pruebas protegidas deben seguir en verde sin tocarlas |
+| Control desde auditoría | Inmutable, con solicitante, autorizador y equipo | Filas viejas sin algún campo del `detalle`: `monto: null` |
+| Cursor firmado | No filtra datos ni permite saltar filtros | Cambiar la clave invalida cursores en uso (solo pide recargar) |
+| Excel en la petición con `exceljs` | Simple, sin almacenamiento | Petición larga con 50 000 filas; se mide |
+| Navegación cambiada | Lugar para Reportes | Costumbre de los usuarios actuales; lo decide el usuario (pregunta 12) |
+
+## Mediciones (T-medición)
+
+- Resumen consolidado de 2 sucursales con 20 000 comprobantes en 93 días: menos de 3 s (criterio 10).
+- Control con 10 000 eventos: primera página en menos de 1 s.
+- Excel de 20 000 comprobantes: menos de 10 s y menos de 150 MB de memoria adicional. Si no se cumple, se baja el tope del criterio 70 o se pasa a pg-boss (consultar al orquestador).

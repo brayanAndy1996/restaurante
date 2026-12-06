@@ -1,0 +1,390 @@
+# 009 · Reportes
+
+- **Historias y requerimientos:**
+  - **Entrega 9a (ventas y control, API y PWA):** HU-35 y HU-36 completas; RF-79 (ventas por día, turno, producto, familia, mozo, medio de pago y sucursal, con el consolidado) y RF-80 (anulaciones, descuentos y cortesías con quién autorizó); la fila **Reportes** de la matriz de permisos (Cajero "Su turno (X)", Supervisor "Su sucursal", Administrador "Todas las sucursales", Mozo y Cocina/Barra nada); "el resumen de ventas queda en el panel de reportes" (diseño, Cierre); "Aun suspendido, el cliente puede consultar […] sus datos" (diseño, Suspensión). RNF que aplican: los de seguridad y aislamiento (RLS), montos y rendimiento ya citados en `specs/006-caja-cobro/fuentes.md` y `specs/007-inventario/fuentes.md` (esta carpeta no los repite).
+  - **Entrega 9b (stock, comprobantes y Excel):** HU-37 completa; RF-81 (stock, kardex y mermas), RF-82 (estado de los comprobantes y consumo de la cuota del plan) y RF-83 (Excel de los comprobantes del mes para el contador); "Aun suspendido, el cliente puede […] exportar sus datos" en lo que toca a ese Excel (pregunta 20).
+  - **Quedan fuera (según los documentos):** la "Exportación contable" (fuera del MVP; HU-37 es solo el Excel de comprobantes del mes), los reportes de pedidos web (embudo, tiempos de confirmación), cambios de precio y de permisos en el reporte de control (pregunta 7) y la exportación de "todos los datos" de una sucursal (pregunta 20).
+  - Fuente de negocio: `fuentes.md` de esta carpeta (parte A, texto literal entregado por el orquestador). Lo que dejaron dicho las secciones anteriores sale de sus `spec.md` ("Notas para otras secciones" de 006, 007 y 008, criterio 43 y la nota del reporte de control de 002). Donde las fuentes no alcanzan, los criterios están escritos con la recomendación de cada pregunta de "Preguntas abiertas" y la citan como "pregunta N".
+- **Ruta crítica:** sí, en parte (propuesta; la confirma el orquestador en el paso 3): P1 a P4 (aislamiento, alcance por rol, cuadre de montos con lo guardado por caja y facturación, y fidelidad del reporte de control a la auditoría). Las pantallas, el stock, las mermas, el estado de los comprobantes y el formato del Excel no lo son. Ver "Clasificación de ruta crítica".
+- **Estado:** borrador (2026-12-06), pendiente de la aprobación del usuario.
+
+## Objetivo
+
+Que el dueño (Administrador) y el Supervisor vean, sin cambiar nada, cuánto se vendió y cómo: por día operativo, turno, producto, familia, mozo, medio de pago y sucursal, con el consolidado de la empresa para el Administrador; que vean cada anulación, descuento y cortesía con quién la pidió y quién la autorizó, para detectar pérdidas; que consulten el stock valorizado, el kardex y las mermas de cualquiera de sus sucursales; que sepan en qué estado están sus comprobantes ante SUNAT y cuánto de la cuota del plan llevan; y que el Administrador baje en Excel los comprobantes del mes para su contador. Todo sale de lo que caja, facturación, pedidos, inventario, auditoría y plataforma ya guardaron: los reportes **no recalculan** IGV, ICBPER, descuentos ni redondeos, solo suman montos guardados, y sus totales cuadran con el reporte X y la Z de cada turno. Nada de esto escribe datos de negocio, y una empresa nunca ve datos de otra.
+
+## Entregas: 9a y 9b
+
+La sección tiene 77 criterios: 53 en 9a (1 a 53) y 24 en 9b (54 a 77).
+
+| Entrega | Qué entrega | Criterios | Por qué así |
+| --- | --- | --- | --- |
+| **9a · Ventas y control** | El módulo `reportes` de la API (sin tablas), el alcance por rol, los servicios de consulta nuevos en caja, facturación, pedidos, carta, auditoría y seguridad, los reportes de ventas (resumen con desgloses, turnos, productos y familias, mozos) y el reporte de control, los índices que hacen falta, y el destino "Reportes" de la PWA con esas pantallas | 1 a 53 | Cubre HU-35 y HU-36 (lo que pide el dueño para decidir y para detectar pérdidas) y concentra casi toda la ruta crítica propuesta (P1 a P4). Se prueba entera por HTTP con los cobros, anulaciones, descuentos y cortesías que ya existen. |
+| **9b · Stock, comprobantes y Excel** | Stock valorizado, kardex y mermas por sucursal y consolidados; estado de los comprobantes del mes con la cuota del plan; la exportación a Excel para el contador; las pestañas de la PWA | 54 a 77 | Depende de 9a (alcance, filtros, pantallas) y suma una dependencia nueva (la librería de Excel). Su parte crítica es chica (el aislamiento del Excel, quién exporta y que los montos sean los guardados). |
+
+Se ejecutan en ese orden: 9a completa (fases A a D y su commit de cierre) y después 9b (pregunta 1).
+
+## Límites con otras secciones
+
+| Tema | Entra aquí | Queda para | Lo que esta sección deja listo |
+| --- | --- | --- | --- |
+| Reporte X y Z (006) | Nada nuevo: el Cajero sigue viendo solo el X de sus turnos en Caja (pregunta 2). El reporte de turnos de esta sección repite, por turno, las cifras del X o de la Z | — | `ComprobantesService.resumenDeTurnos` (por lotes), que el X usa también para un turno |
+| Panel de comprobantes (006, 6b) | El resumen del mes por estado y tipo, y la cuota; el detalle de cada comprobante sigue en el panel de 006 (la PWA enlaza ahí) | — | — |
+| Kardex y stock (007) | Leer el stock, el kardex y las mermas de cualquier sucursal del alcance, delegando en Inventario; las pantallas de Inventario no cambian | — | Lecturas de `InventarioConsultaService` con la sucursal como parámetro |
+| Auditoría (002) | La lectura de las filas de anulaciones, descuentos, cortesías y notas de crédito | Pantalla general de auditoría | `AuditoriaService.eventosDeControl` |
+| Plataforma, plan y cuota (002) | Leer el consumo de comprobantes de un mes por sucursal | — | `SuscripcionService.consumoDeSucursales` |
+| Pedidos web (008) | Las ventas por tipo de orden y canal (pregunta 6) | Embudo de pedidos web (recibidos, rechazados, vencidos, tiempos) | — |
+| Exportación contable | No (fuera del MVP) | Después del MVP | Las columnas del Excel de HU-37 |
+
+## Clasificación de ruta crítica
+
+Propuesta del especificador; la confirma el orquestador en el paso 3. `CLAUDE.md` pone en la ruta crítica el aislamiento entre empresas, el cálculo de montos, "cobro y caja: … reportes X y Z", y los permisos con su trazabilidad de autor y auditoría; deja fuera "pantallas de reportes".
+
+| Parte | Entrega | Crítica | Motivo |
+| --- | --- | --- | --- |
+| P1 · Aislamiento: ningún dato de B en ningún reporte ni en el Excel, ids de B en parámetros, peticiones concurrentes de A y B, el módulo `reportes` sin SQL propio (criterios 42 a 45 y 72) | 9a y 9b | sí | Los reportes leen de casi todas las tablas con datos de clientes; el Excel lleva datos personales. |
+| P2 · Alcance por rol: rechazos por rol, sucursal y módulo, el Supervisor solo su sucursal, el Administrador todas y el consolidado, solo lectura, la sucursal suspendida, quién exporta (criterios 1 a 8, 63, 65 y 73) | 9a y 9b | sí | "Permisos" y la fila Reportes de la matriz: un Cajero o un Supervisor que ve otra sucursal es una fuga dentro de la empresa. |
+| P3 · Cuadre de montos: lo que cuenta como venta, el cuadre por medio de pago y por desgloses, el consolidado igual a la suma de sucursales, cada turno igual a su X o su Z, productos y mozos que cuadran con el total, día operativo, cuadre bajo concurrencia, montos exactos del Excel (criterios 11 a 20, 22, 26, 27, 29, 31, 32, 66, 67 y 69) | 9a y 9b | sí | "Cálculo de montos" y "reportes X y Z": el dueño decide con estas cifras y deben ser las mismas que la caja. |
+| P4 · Fidelidad del reporte de control: cada evento de la auditoría aparece una vez, con su solicitante, su autorizador, su motivo y su monto exactos, con los filtros y el paginado sin perder filas; la exportación queda auditada (criterios 33 a 41 y 71) | 9a y 9b | sí | "Trazabilidad de autor y auditoría": un reporte de control que omite o atribuye mal una anulación esconde justo la pérdida que busca el dueño. |
+| Rango y respuestas (9, 10), turnos salvo su cuadre (21, 23, 24), productos y mozos en su forma (25, 28, 30), PWA (46 a 53), stock, kardex y mermas (54 a 59), estado de comprobantes y cuota (60 a 62, 64), formato del Excel (68, 70), PWA de 9b (74 a 77) | 9a y 9b | no | Pantallas y lecturas. Lo que tienen de crítico (quién ve qué, qué empresa, que cuadren) lo cubren P1 a P4. |
+
+## Glosario
+
+- **Día operativo:** el día de trabajo de la sucursal según su hora de corte (002, `diaOperativo`): un cobro a las 02:00 del 5 con corte a las 05:00 es del día 4. Los reportes de ventas agrupan por el día operativo **guardado** en el comprobante (006, criterio 74), no lo recalculan.
+- **Fecha de emisión:** la fecha de Lima del cobro, la que ve SUNAT (006, criterio 74). La usan el estado de comprobantes del mes y el Excel (pregunta 14).
+- **Venta:** un comprobante nacido de un cobro (`cobro_id` no nulo), con cualquier estado ante SUNAT (006, criterio 136). Las notas de crédito, las reemisiones y las facturas de cambio **no** son ventas.
+- **Rango:** `desde` y `hasta`, días operativos `AAAA-MM-DD`, inclusive (pregunta 9).
+- **Alcance:** las sucursales que una persona puede ver en reportes: la activa para el Supervisor; para el Administrador, las de su empresa en las que es Administrador (`sucursalesElegibles`, como el panel de 006) con el módulo `REPORTES` (preguntas 10 y 11).
+- **Consolidado:** el reporte de todas las sucursales del alcance del Administrador a la vez (sin `sucursalId`).
+- **Sin mozo:** las ventas de órdenes `MOSTRADOR`, `PARA_LLEVAR` y `DELIVERY`, que no tienen mozo (008).
+- **Sin desglose:** el importe de las líneas "por consumo" de los cobros en partes iguales (`IGUALES`), que no dicen de qué producto son (pregunta 3).
+- **Evento de control:** una fila de auditoría de anulación de ítem, anulación de orden, descuento aplicado o quitado, cortesía aplicada o quitada, o nota de crédito emitida (pregunta 7).
+- **Solicitante:** quien hizo la acción (el actor de la fila de auditoría). **Autorizador:** quien dio su clave (`autorizado_por_id`); si no hubo clave, la persona lo hizo con el permiso de su rol.
+- **Merma:** un movimiento `MERMA` del kardex, manual, de una anulación o del cierre del día (007).
+- **Cuota:** la cantidad de comprobantes del mes que incluye el plan de la sucursal (002); **emitidos** y **excedente**, los del consumo que guarda plataforma.
+
+## Criterios de aceptación
+
+Rigen las convenciones de 004 a 008: empresas **A** y **B** dadas de alta por la vía de plataforma, cada una con dos sucursales (S1 y S2 en A) y usuarios de cada rol; "el Supervisor" es una sesión de un usuario de A con rol `SUPERVISOR` en S1 activa (igual los demás roles); "el Administrador" es Administrador de A en S1 y S2, con S1 activa; horas con el reloj de la API, de Lima; errores `{ codigo, mensaje, campos? }` sin detalles de PostgreSQL; montos como texto con 2 decimales, sumados en `NUMERIC` o con `decimal.js` (nunca con números de coma flotante); ids UUID en minúsculas; entradas estrictas (un parámetro desconocido es 400 `DATOS_INVALIDOS`) que nunca aceptan `empresaId`. "Reportes" es la guarda de todas las rutas de esta sección: `@RequiereModulo('REPORTES')` (implica sucursal activa) más `@AlcanceDeReportes('SUCURSAL')` (Supervisor o Administrador según `alcanceReportes`); "Reportes de empresa" es lo mismo con `@AlcanceDeReportes('EMPRESA')` (solo Administrador).
+
+**Datos de ejemplo.** La carta y las cuentas de 006: emisor E1 en S1 y E2 en S2, "Caja 1" en S1, hora de corte 05:00 en las dos sucursales, plan con todos los módulos (también `REPORTES`). **Día D** = día operativo `2026-12-03`. **Turno T1** (Caja 1 de S1, del Cajero, abierto el día D): las cinco boletas del ejemplo del criterio 29 de 006 (cuenta C en efectivo, cuenta "Lomo + producto gravado" de `"33.34"` en efectivo con redondeo `"0.04"`, cuenta C con tarjeta de crédito, cuenta C con débito `"40.00"` + Yape `"29.20"` y cuenta C con Plin). Las tres primeras cuentas C son de mesas del mozo **Ana**, la de Plin de una mesa del mozo **Luis**, y la de `"33.34"` es una venta de mostrador. Su X es `ventas { total "310.14", cantidad 5, porTipo [{ BOLETA, 5, "310.14" }], descuentos "0.00", cortesias "0.00", igv "44.84", icbper "4.00", redondeos "0.04", vueltos "47.50" }` y `porMedio` EFECTIVO `{ 2, "102.50" }`, TARJETA_CREDITO `{ 1, "69.20" }`, TARJETA_DEBITO `{ 1, "40.00" }`, YAPE `{ 1, "29.20" }`, PLIN `{ 1, "69.20" }`. **Turno T2** (S2, día D): una cuenta C cobrada en efectivo (`"69.20"`, recibido `"70.00"`, vuelto `"0.80"`). **B** tiene el mismo día una venta de `"500.00"` y una anulación con clave.
+
+---
+
+## Entrega 9a · Ventas y control
+
+### Acceso y alcance (matriz, fila Reportes; P2)
+
+1. **Rutas.** Todas las rutas de esta sección son `GET` bajo `/reportes/…` (tabla de endpoints), llevan "Reportes" (o "Reportes de empresa" donde se indica), ninguna es pública (la lista cerrada de rutas públicas de 002 no cambia) y ninguna cuelga de los prefijos que cierran las pruebas de clasificación de 004 a 008 (`/turnos`, `/cajas`, `/cuentas`, `/comprobantes`, `/facturacion`, `/inventario`, `/pedidos`, `/ordenes`, `/sucursales/:id/…` y los demás). Una prueba recorre las rutas registradas en Nest y falla si una ruta de `/reportes` no tiene la guarda o si aparece una ruta nueva fuera de `/reportes` en este módulo.
+2. **Rechazos por rol.** El Mozo y Cocina/Barra reciben 403 `PROHIBIDO` en todas las rutas de `/reportes`, con contraseña y con PIN. El **Cajero** también recibe 403 `PROHIBIDO` en todas (pregunta 2): su reporte sigue siendo el X de sus turnos (006, criterios 29 y 100), que no cambia: `GET /turnos/:id/reporte` de su turno responde 200 igual que antes y el de otro turno, 403. El Supervisor y el Administrador reciben 200. El rol que cuenta es el de la sucursal activa: un usuario que es Cajero en S1 y Supervisor en S2 recibe 403 con S1 activa y 200 con S2.
+3. **Sesión, sucursal y módulo.** Sin sesión, 401 `NO_AUTENTICADO`; sin sucursal activa, 409 `SUCURSAL_NO_ELEGIDA`; con la sucursal activa sin el módulo `REPORTES` en su plan, 403 `MODULO_NO_INCLUIDO` (pregunta 10). Orden de los rechazos: 401, 409, 403 de rol, 403 de módulo, 400 de entrada, 404. Ningún rechazo escribe nada.
+4. **Alcance del Supervisor.** El Supervisor ve solo la sucursal activa. Si manda `sucursalId` (aunque sea la activa), 400 `DATOS_INVALIDOS` con `campos.sucursalId` ("Solo el Administrador puede elegir la sucursal"), como el panel de 006 (criterio 169). Con S1 activa nunca ve nada de S2.
+5. **Alcance del Administrador** (HU-35: "ve todas sus sucursales y el consolidado"). Sin `sucursalId`, el reporte es el **consolidado** de su alcance (pregunta 11): las sucursales de A en las que es Administrador (`sucursalesElegibles`), más la activa, que tienen el módulo `REPORTES`; la respuesta lista en `sucursales` las incluidas y en `sucursalesSinModulo` las que se dejaron fuera por el plan (pregunta 10). Con `sucursalId` de una de ellas, el reporte de esa sola, sin cambiar la sucursal activa. Con `sucursalId` de una sucursal de B, inexistente o en la que no es Administrador, 404 `NO_ENCONTRADO` con el mismo cuerpo en los tres casos; con una suya sin el módulo `REPORTES`, 403 `MODULO_NO_INCLUIDO`.
+6. **Rango.** `desde` y `hasta` son días operativos `AAAA-MM-DD`, inclusive. Por defecto, los dos son el día operativo actual de la sucursal activa (con su hora de corte). `desde` posterior a `hasta`, una fecha inválida o un rango de más de 93 días (pregunta 9) responden 400 `DATOS_INVALIDOS` con `campos`. Un rango en el futuro responde 200 con todo en cero.
+7. **Suspensión** (diseño: "Aun suspendido, el cliente puede consultar y exportar sus datos"). Con la sucursal activa o alguna del alcance suspendida, todas las rutas de esta sección responden como sin suspensión (la suspensión solo bloquea abrir caja, 002, criterio 82).
+8. **Solo lectura.** Ninguna ruta de 9a escribe (ni auditoría, ni idempotencia, ni eventos) ni bloquea filas (`FOR UPDATE` o `FOR NO KEY UPDATE`): una prueba cuenta las filas de auditoría, idempotencia y turnos antes y después, y un cobro simultáneo a un reporte no espera por él. Las respuestas llevan `Cache-Control: private, no-store`. No piden `Idempotency-Key` ni clave de supervisor.
+
+### Respuestas comunes (no crítica)
+
+9. **Montos y formato.** Todo monto es texto con 2 decimales que sale de una suma en `NUMERIC` (o de `decimal.js` al combinar resultados de dos módulos); ningún reporte calcula IGV, ICBPER, descuentos, cortesías ni redondeos: suma los guardados en `comprobante`, `cobro`, `pago`, `movimiento_caja` y `comprobante_linea`. Cada respuesta trae `generadoEn` (instante de la API), `desde`, `hasta` y `sucursales: [{ id, nombre }]` (las incluidas).
+10. **Consultas acotadas.** Cada reporte hace un número de consultas que no depende de cuántos comprobantes, turnos o eventos hay (consultas por lotes de a lo más 5 000 ids); las listas largas (turnos, eventos de control, mermas) van paginadas de a 50 con cursor. Medición en `plan.md` (T-medición): el resumen de un consolidado de dos sucursales con 20 000 comprobantes en 93 días responde en menos de 3 s en el entorno de pruebas.
+
+### Resumen de ventas (HU-35, RF-79; P3)
+
+11. **Forma.** `GET /reportes/ventas/resumen?desde&hasta&sucursalId` (Reportes) responde 200 `reporteVentas` `{ generadoEn, desde, hasta, sucursales, sucursalesSinModulo, ventas: { total, cantidad, porTipo: [{ tipo, cantidad, total }], porMedio: [{ medio, cantidad, monto }], descuentos, cortesias, igv, icbper, redondeos, vueltos }, simulados: { cantidad, total }, notasCredito: { cantidad, total, devuelto }, ventasNetas, porDia: [{ dia, cantidad, total }], porSucursal: [{ sucursalId, nombre, cantidad, total, notasCredito }], porTipoOrden: [{ tipo, cantidad, total }], porCanal: [{ canal, cantidad, total }] }`.
+12. **Qué cuenta como venta.** Los comprobantes con `cobro_id` no nulo de las sucursales del alcance cuyo `dia_operativo` guardado está en el rango, con cualquier estado ante SUNAT (también `RECHAZADO` o `ANULADO`) y simulados o no. No cuentan las notas de crédito, las reemisiones ni las facturas de cambio (006, criterio 136): reemitir un comprobante rechazado del día D no cambia `ventas`, y una nota de crédito sobre una boleta del día D tampoco (va en `notasCredito`, criterio 16). `simulados` cuenta los de ese conjunto emitidos con el PSE en modo simulado (ya están dentro de `ventas`).
+13. **Misma definición que el X.** Cada campo de `ventas` se define como en el X (006, criterio 29): `total` = Σ `total` de los comprobantes (con ICBPER, sin restar el redondeo); `cantidad` = cuántos; `porTipo` en el orden de `TIPOS_COMPROBANTE` (solo los que tienen alguno); `porMedio` = los cinco medios en el orden de `MEDIOS_PAGO`, con `cantidad` = cuántos pagos y `monto` = Σ `pago.monto` de los cobros de esos comprobantes (un medio sin pagos, `{ cantidad: 0, monto: "0.00" }`); `descuentos` = Σ `descuentos`; `cortesias` = Σ (`op_gratuitas` + `igv_gratuitas`); `igv`, `icbper`; `redondeos` y `vueltos` = Σ de los cobros. Con solo el turno T1 en S1 el día D, `GET /reportes/ventas/resumen?desde=2026-12-03&hasta=2026-12-03` (Supervisor) responde exactamente los `ventas` y `porMedio` del X de T1 (datos de ejemplo).
+14. **Cuadre por medio de pago.** En toda respuesta, Σ `porMedio.monto` + `redondeos` = `ventas.total` (en el ejemplo, 310.10 + 0.04 = 310.14) y Σ `porTipo.total` = `ventas.total`. Prueba de propiedad: con cobros al azar (medios combinados, efectivo con redondeo, partes por ítems e iguales, descuentos y cortesías), la igualdad se cumple siempre.
+15. **Desgloses que cuadran.** `porDia` trae cada día del rango en orden, también los días sin ventas (`{ dia, cantidad: 0, total: "0.00" }`); `porSucursal`, cada sucursal incluida (también sin ventas) por nombre; `porTipoOrden`, los cuatro de `TIPOS_ORDEN` y `porCanal`, los tres de `CANALES_ORDEN`, siempre todos y en ese orden (pregunta 6), con el tipo y el canal de la orden de cada comprobante. Σ de cada desglose = `ventas.total` y Σ de sus `cantidad` = `ventas.cantidad`. En el ejemplo (S1, día D): `porTipoOrden` MESA `{ 4, "276.80" }`, MOSTRADOR `{ 1, "33.34" }`, PARA_LLEVAR y DELIVERY en cero; `porCanal` SALON `{ 5, "310.14" }`.
+16. **Notas de crédito y ventas netas** (pregunta 5). `notasCredito` = las notas de crédito de las sucursales del alcance con `dia_operativo` en el rango, sin contar la que fue reemplazada por una reemisión (la misma regla del X, 006 criterio 136): `cantidad`, `total` = Σ `total` y `devuelto` = Σ de los egresos de caja ligados a ellas. `ventasNetas` = `ventas.total` − `notasCredito.total`. Ejemplo: una nota de crédito de 1 Lomo (`"28.00"`) del día D devuelta en efectivo → `notasCredito { 1, "28.00", "28.00" }`, `ventasNetas "282.14"`, y `ventas` no cambia. `porSucursal.notasCredito` es el `total` de las de cada sucursal.
+17. **Consolidado = suma de sucursales.** El Administrador sin `sucursalId` el día D recibe `ventas.total "379.34"`, `cantidad 6`, EFECTIVO `{ 3, "171.70" }`, `vueltos "48.30"` y `porSucursal` S1 `"310.14"`, S2 `"69.20"`; cada campo de `ventas`, `porMedio`, `simulados`, `notasCredito` y cada fila de `porDia`, `porTipoOrden` y `porCanal` es la suma exacta de los mismos campos pedidos con `sucursalId` de cada sucursal (prueba de propiedad con ventas al azar en S1 y S2).
+18. **Día operativo guardado.** Un cobro de S1 a las 02:00 del 4 de diciembre (Lima) cuenta en el día D (`2026-12-03`) y no en el 4; uno a las 05:00 del 4, en el 4. El reporte usa el `dia_operativo` del comprobante: si después se cambia la hora de corte de S1, los comprobantes ya emitidos no cambian de día.
+19. **Cuadre bajo concurrencia.** Con 20 cobros de S1 en curso mientras se piden 20 resúmenes de S1 a la vez, cada respuesta cumple los cuadres de los criterios 14 y 15 (cada comprobante cuenta con todos sus pagos o no cuenta), y una vez terminados los cobros, el resumen incluye los 20. El reporte no bloquea los cobros (criterio 8).
+20. **Turno abierto.** Los cobros ya confirmados de un turno abierto cuentan igual que los de uno cerrado; cerrar el turno (Z) no cambia el resumen de ese día.
+
+### Ventas por turno (RF-79; cuadre P3)
+
+21. **Lista.** `GET /reportes/ventas/turnos?desde&hasta&sucursalId&cursor` (Reportes) responde 200 `{ generadoEn, desde, hasta, sucursales, sucursalesSinModulo, turnos: [turnoDeReporte], siguiente }` con los turnos de las sucursales del alcance cuyo **día operativo de apertura** está en el rango (pregunta 21), del más reciente al más antiguo por `abiertoEn` (y por id ante empate), 50 por página, con `siguiente` (cursor opaco) o `null`. `turnoDeReporte` es `{ id, sucursal: { id, nombre }, caja: { id, nombre }, responsable: { id, nombre }, diaOperativo, estado, abiertoEn, cerradoEn, cerradoPor: { id, nombre } | null, ventas: { total, cantidad, porMedio, redondeos, vueltos }, notasCredito: { cantidad, total, devuelto }, diferencias: [{ medio, diferencia }] | null }`. Un cursor alterado o de otra consulta responde 400 `DATOS_INVALIDOS`.
+22. **Cada turno igual a su X o su Z.** Para cada turno de la lista, `ventas.total`, `ventas.cantidad`, `porMedio`, `redondeos`, `vueltos` y `notasCredito` son exactamente los de `GET /turnos/:id/reporte` de ese turno (el X si está abierto, la Z si está cerrado) pedidos en el mismo momento sin cobros en curso; `diferencias` es `null` en un turno abierto y, en uno cerrado, la diferencia guardada de cada medio con conteo (006, criterio 31). T1 del ejemplo: `ventas.total "310.14"`, `cantidad 5`, el mismo `porMedio`.
+23. **Turno que cruza días.** Un turno abierto el día D que cobra después de la hora de corte aparece una sola vez, en el día D, con todas sus ventas; esas ventas tardías sí cuentan en el resumen del día siguiente (criterio 18). La PWA lo explica bajo la lista ("Cada turno aparece en el día en que se abrió").
+24. **Responsables inactivos.** Un turno de un usuario desactivado o eliminado muestra su nombre (como `UsuariosConsultaService.nombres`).
+
+### Ventas por producto y familia (RF-79; cuadre P3)
+
+25. **Forma.** `GET /reportes/ventas/productos?desde&hasta&sucursalId&agrupar=PRODUCTO|FAMILIA` (Reportes; `agrupar` por defecto `PRODUCTO`) responde 200 `{ generadoEn, desde, hasta, sucursales, sucursalesSinModulo, agrupar, filas: [{ id, nombre, familia: { id, nombre } | null, cantidad, cantidadCortesia, importe }], sinDesglose: { comprobantes, importe }, icbper, total }`, con las filas ordenadas por `importe` de mayor a menor y luego por nombre, sin paginar (una fila por producto o familia con ventas). Con `agrupar=FAMILIA`, `id` y `nombre` son de la familia y `familia` es `null`.
+26. **De dónde sale** (pregunta 3). De las líneas guardadas de los comprobantes del criterio 12 (`comprobante_linea`), con su ítem: `cantidad` = Σ unidades de las líneas no gratuitas, `cantidadCortesia` = Σ unidades de las gratuitas, `importe` = Σ `neto` de las líneas (lo cobrado con IGV, ya con descuentos; una cortesía suma 0). El producto de cada ítem lo da pedidos y su nombre y familia vigentes los da carta (también de un producto desactivado). Un combo cuenta como su producto (no sus componentes) y los modificadores van dentro del precio de su línea. Ejemplo: dos cuentas C cobradas en S1 con modo `TOTAL` → Lomo saltado `{ cantidad 4, importe "112.00" }`, Gaseosa 1 L `{ 2, "18.00" }`, Mandarina `{ 2, "6.00" }`, Bolsa plástica `{ 4, "0.40" }`, `icbper "2.00"`, `total "138.40"`.
+27. **Partes iguales.** Las líneas "por consumo" de un cobro en partes iguales (sin ítem) suman en `sinDesglose` (`comprobantes` = cuántos comprobantes tienen alguna, `importe` = Σ su `neto`); las líneas con ítem de esos mismos comprobantes (por ejemplo, las bolsas) van a su producto.
+28. **Por familia.** Con `agrupar=FAMILIA`, cada fila suma las de los productos de esa familia; las sumas de `cantidad`, `cantidadCortesia` e `importe` son iguales a las de `agrupar=PRODUCTO` con los mismos filtros.
+29. **Cuadre con el resumen.** En toda respuesta, Σ `filas.importe` + `sinDesglose.importe` + `icbper` = `total`, y `total` = `ventas.total` del resumen con los mismos filtros (prueba de propiedad con cobros al azar en modo `TOTAL`, `ITEMS` e `IGUALES`, descuentos por ítem y por cuenta, y cortesías).
+
+### Ventas por mozo (RF-79, HU-35; cuadre P3)
+
+30. **Forma.** `GET /reportes/ventas/mozos?desde&hasta&sucursalId` (Reportes) responde 200 `{ generadoEn, desde, hasta, sucursales, sucursalesSinModulo, filas: [{ mozo: { id, nombre } | null, ordenes, comprobantes, total }], total }`, con los mozos por `total` de mayor a menor y la fila "Sin mozo" (`mozo: null`) al final si tiene ventas.
+31. **Atribución** (pregunta 4). Cada comprobante del criterio 12 suma al mozo de su orden (el `mozo_id` vigente de la orden al leer; la orden de un comprobante de mesas unidas es la principal). Las órdenes `MOSTRADOR`, `PARA_LLEVAR` y `DELIVERY` van a "Sin mozo" (008). `ordenes` = cuántas órdenes distintas; `comprobantes` = cuántos comprobantes. Un mozo desactivado muestra su nombre. Ejemplo (S1, día D): Ana `{ ordenes 3, comprobantes 3, "207.60" }`, Luis `{ 1, 1, "69.20" }`, Sin mozo `{ 1, 1, "33.34" }`.
+32. **Cuadre.** Σ `filas.total` = `total` = `ventas.total` del resumen con los mismos filtros, y Σ `comprobantes` = `ventas.cantidad`.
+
+### Reporte de control (HU-36, RF-80; P4)
+
+33. **Forma.** `GET /reportes/control?desde&hasta&sucursalId&usuarioId&tipo&cursor` (Reportes) responde 200 `reporteControl` `{ generadoEn, desde, hasta, sucursales, sucursalesSinModulo, totales: [{ tipo, cantidad, monto }], usuarios: [{ id, nombre }], eventos: [eventoDeControl], siguiente }`. `eventoDeControl` es `{ id, tipo, ocurridoEn, sucursal: { id, nombre }, solicitante: { tipo: 'PERSONA', id, nombre } | { tipo: 'SOPORTE' } | { tipo: 'SISTEMA' }, autorizadoPor: { id, nombre } | null, conClave, motivo, descripcion, cantidad, monto, destinoStock, mesas, ordenId, equipo: { id, nombre } | null }`. `tipo` es uno de `TIPOS_EVENTO_CONTROL`: `ANULACION_ITEM`, `ANULACION_ORDEN`, `DESCUENTO`, `DESCUENTO_QUITADO`, `CORTESIA`, `CORTESIA_QUITADA` y `NOTA_CREDITO` (pregunta 7).
+34. **Cada evento, una vez.** Cada fila de auditoría de las acciones `anular_item`, `anular_orden`, `aplicar_descuento`, `quitar_descuento`, `aplicar_cortesia`, `quitar_cortesia` y `emitir_nota_credito` de las sucursales del alcance, con `ocurrido_en` dentro del rango (criterio 37), aparece exactamente una vez, y ninguna otra cosa aparece. Prueba: tras una secuencia al azar de esas acciones (con y sin clave, por el Mozo con clave del Supervisor, por el Supervisor y el Administrador sin clave, réplicas y rechazos), el conjunto de `id` de todas las páginas es igual al de las filas de auditoría de esas acciones; las réplicas y los rechazos no agregan eventos (la auditoría ya no los registra).
+35. **Quién pidió y quién autorizó.** `solicitante` es el actor guardado en la fila (persona con su nombre, `SOPORTE` para una sesión de soporte, `SISTEMA` si no hubo persona); `autorizadoPor` es la persona de `autorizado_por_id` y `conClave: true` si la fila trae `autorizacion_id`; sin clave, `autorizadoPor: null` y `conClave: false` (lo hizo con el permiso de su rol). `equipo` es el equipo recordado desde el que se hizo (con su nombre) o `null`. Ejemplo: el Mozo Ana anula 1 Lomo saltado enviado con la clave del Supervisor Carlos y motivo "Cliente se retiró" → `{ tipo: 'ANULACION_ITEM', solicitante: Ana, autorizadoPor: Carlos, conClave: true, motivo: 'Cliente se retiró', descripcion: 'Lomo saltado', cantidad: 1, monto: "28.00", destinoStock: 'VUELVE' o 'MERMA' (de `DESTINOS_STOCK`), … }`. Los nombres son los vigentes, también de usuarios desactivados.
+36. **Montos y detalle.** `monto` sale del `detalle` guardado en la fila, sin recalcular: `totalAnulado` (anulaciones), `monto` (descuentos, el del momento en que se aplicó o quitó), `valorReferencial` (cortesías) y `total` (notas de crédito); `cantidad`, de `cantidadAnulada` o `cantidad` (null en descuentos por cuenta y anulación de orden); `descripcion`, el nombre del producto, "Toda la cuenta" para un descuento por cuenta, "Orden de Mesa 4" (con las mesas) o "Venta de mostrador" para una anulación de orden, y el número de la nota (`BC01-00000003`) para una nota de crédito; `destinoStock` solo en anulaciones. Una fila con un `detalle` sin el monto (filas viejas) sale con `monto: null` y no suma. `totales` trae los siete tipos en el orden de `TIPOS_EVENTO_CONTROL`, con `cantidad` y `monto` = Σ (con `decimal.js` o `NUMERIC`) de **todos** los eventos del filtro, no solo de la página.
+37. **Rango por día operativo.** Un evento de una sucursal está en el rango si `ocurrido_en` ∈ [inicio del día operativo `desde`, inicio del día operativo siguiente a `hasta`), con la hora de corte vigente de **esa** sucursal (`inicioDeDiaOperativo`). Una anulación de S1 a las 02:00 del 4 de diciembre aparece con `desde=hasta=2026-12-03` y no con `2026-12-04`.
+38. **Filtros** (HU-36: "por fecha, sucursal y usuario"). `sucursalId` sigue los criterios 4 y 5; `usuarioId` deja los eventos en los que esa persona es el solicitante **o** el autorizador (pregunta 8); `tipo` (uno o varios, repetido) deja esos tipos. `totales` y `usuarios` se calculan con los mismos filtros salvo `tipo` y `usuarioId` respectivamente, para que la pantalla pueda cambiar de filtro sin perder las cifras. `usuarios` = las personas que aparecen como solicitante o autorizador en el rango y las sucursales del filtro, por nombre.
+39. **Usuario ajeno.** Un `usuarioId` de B, inexistente o sin eventos responde 200 con `eventos: []`, `totales` en cero y `siguiente: null`, el mismo cuerpo en los tres casos (no revela si existe). Un `usuarioId` que no es UUID, 400.
+40. **Paginado.** Del más nuevo al más antiguo por (`ocurrido_en`, `id`), 50 por página, con cursor opaco: recorrer todas las páginas da cada evento una vez, aunque se registren eventos nuevos mientras tanto (aparecen al volver a la primera página). Un cursor alterado o de otra consulta (otro filtro), 400 `DATOS_INVALIDOS`.
+41. **Fiel a la auditoría.** El reporte no lee las tablas `anulacion_item`, `descuento` ni `cortesia` de pedidos: sale de la auditoría, que es inmutable y guarda solicitante y autorizador (006, criterio 46). Ningún evento muestra un solicitante o un autorizador distinto del guardado en su fila, aunque después cambie el rol o el nombre de la sucursal (la sucursal es la de la fila).
+
+### Aislamiento (P1)
+
+42. **Nada de B.** Con las ventas y la anulación de B del ejemplo, ningún reporte de 9a de A (Supervisor y Administrador, por sucursal y consolidado) trae montos, eventos, nombres, mozos, productos ni usuarios de B, y sus totales son los del ejemplo. Con la sesión del Administrador de B, los reportes de B no traen nada de A.
+43. **Ids de B.** Un `sucursalId` de B responde 404 (criterio 5); un `usuarioId` de B, 200 vacío (criterio 39); un cursor de una consulta de B usado en A, 400. El mismo UUID de producto o de orden repetido entre empresas no mezcla filas.
+44. **Concurrencia entre empresas.** 100 peticiones a los cinco reportes de 9a alternando A y B con un pool de 2 conexiones: cada respuesta trae solo datos de su empresa y los mismos totales que pedidas de a una.
+45. **Sin SQL propio.** Ningún archivo de `apps/api/src/modulos/reportes/` contiene SQL ni usa la conexión: todo pasa por los servicios de consulta de los módulos dueños, que corren en la transacción de la petición con la empresa fijada (una prueba revisa los fuentes). Ninguna consulta usa la conexión de plataforma.
+
+### PWA (no crítica)
+
+46. **Destino "Reportes"** (pregunta 12). Aparece en la barra para quien tiene `alcanceReportes(rol)` igual a `SUCURSAL` o `EMPRESA` y el módulo `REPORTES` en el plan de la sucursal activa: el Supervisor queda con Salón, Caja, Cocina, Inventario y Reportes ("Disponibilidad" pasa a ser un acceso dentro de Cocina, como ya es para el Administrador); el Administrador, con Salón, Caja, Cocina, Reportes y Ajustes ("Carta" pasa a Ajustes › Carta). El Cajero, el Mozo y Cocina/Barra no lo ven. La pantalla se carga bajo demanda.
+47. **Filtros.** Arriba de cada reporte: periodo (Hoy, Ayer, Esta semana, Este mes, Mes anterior y Personalizado, con el máximo de 93 días), y para el Administrador la sucursal ("Todas" = consolidado, o una de las suyas). Los filtros viven en la dirección (`?desde&hasta&sucursal`) para compartir y volver. El Supervisor ve el nombre de su sucursal sin selector.
+48. **Ventas › Resumen.** Total vendido grande, cantidad de comprobantes, ventas netas y notas de crédito; por medio de pago (cinco filas con monto y porcentaje, más redondeos y vueltos); por día (barras horizontales hechas con CSS, sin librería de gráficos); por sucursal (solo en el consolidado); por tipo de orden y canal; descuentos, cortesías, IGV e ICBPER; "Incluye N comprobantes simulados" cuando hay.
+49. **Ventas › Turnos, Productos y Mozos.** Turnos: lista con caja, responsable, estado, ventas y diferencias de arqueo, "Cargar más" con el cursor y el enlace al X o la Z del turno en Caja. Productos: tabla con cantidad, cortesías e importe, el selector Producto/Familia y la fila "Sin desglose (partes iguales)". Mozos: tabla con "Sin mozo" al final.
+50. **Control.** Totales por tipo arriba (tocar uno filtra); filtros de usuario (de `usuarios`) y tipo; lista con hora, sucursal (en el consolidado), tipo, qué, monto, motivo, quién pidió, quién autorizó ("Con su rol" cuando no hubo clave) y equipo; "Cargar más".
+51. **Estados.** Cargando, vacío ("No hay ventas en este periodo"), error con reintento, y sin conexión: "Los reportes necesitan conexión" (no se guardan en el equipo). La pantalla no se refresca sola; tiene "Actualizar" y muestra `generadoEn`.
+52. **Presupuesto.** El código de Reportes va en su propio pedazo cargado bajo demanda, sin librerías nuevas en la PWA; el pedazo inicial no crece (presupuesto de 006, criterio 119). Se mide en T1 y en el cierre.
+53. **E2E.** Con Playwright: el Cajero cobra una cuenta C en efectivo; el Supervisor abre Reportes › Ventas y ve `S/ 69.20` en el total y en Efectivo; anula un ítem con clave en otra mesa y lo ve en Control con su nombre como autorizador; el Cajero no ve "Reportes".
+
+---
+
+## Entrega 9b · Stock, comprobantes y Excel
+
+### Stock, kardex y mermas (RF-81; no crítica salvo su aislamiento)
+
+54. **Stock.** `GET /reportes/inventario/stock?sucursalId&control&buscar` (Reportes) responde 200 `{ generadoEn, sucursales: [stockSucursal], totalValorizado }`, con `stockSucursal` = la misma respuesta de `GET /inventario/stock` de 007 (criterios 46 y 85) para esa sucursal (`{ sucursalId, diaOperativo, productos, totalValorizado }`, con el saldo vigente y el valorizado al costo promedio), sin cambiar la sucursal activa; `totalValorizado` general = Σ de las sucursales. Para el Supervisor, solo la activa; para el Administrador sin `sucursalId`, cada sucursal de su alcance que tenga el módulo `INVENTARIO` (pregunta 10).
+55. **Igual que Inventario.** Para la sucursal activa, `sucursales[0]` es igual, campo por campo, a `GET /inventario/stock` con los mismos filtros. Una sucursal pedida sin el módulo `INVENTARIO`, 403 `MODULO_NO_INCLUIDO`.
+56. **Kardex** (pregunta 13). `GET /reportes/inventario/kardex/:productoId?sucursalId&desde&hasta&antesDe&limite` (Reportes) responde lo mismo que `GET /inventario/productos/:productoId/kardex` de 007 (criterio 47) para esa sucursal (la activa para el Supervisor; la pedida o la activa para el Administrador), con el cierre pendiente arriba. Un producto de B o inexistente, 404 con el mismo cuerpo.
+57. **Mermas.** `GET /reportes/inventario/mermas?desde&hasta&sucursalId&origen&cursor` (Reportes) responde 200 `{ generadoEn, desde, hasta, sucursales, totales: [{ origen, movimientos, cantidad, costo, sinCosto }], mermas: [{ sucursal, fecha, diaOperativo, pendiente, producto: { id, nombre, familia }, cantidad, origen, motivo, costoTotal, autor }], siguiente }` con los movimientos `MERMA` de las sucursales del alcance (con `INVENTARIO`) y día operativo en el rango, del más nuevo al más antiguo, 50 por página. `origen` es `MERMA` (manual), `ANULACION` o `CIERRE_DIA` (007); `cantidad` en positivo; `autor` como en el kardex.
+58. **Cierre pendiente.** Un cierre del día de porciones que ya corresponde y no se registró aparece como lo muestra el kardex (`pendiente: true`, `fecha` y autor del sistema, sin costo), con el día operativo cerrado; el reporte no lo registra (no escribe).
+59. **Costo.** `costoTotal` es el guardado en el movimiento (costo promedio de 7b); las porciones y los movimientos sin costo salen con `null`, no suman en `totales.costo` y se cuentan en `totales.sinCosto`. Σ de `totales.cantidad` de las mermas de un producto = Σ de las cantidades `MERMA` de su kardex en el mismo rango.
+
+### Estado de los comprobantes y cuota (RF-82; no crítica salvo el alcance)
+
+60. **Forma.** `GET /reportes/comprobantes?mes&sucursalId` (Reportes; `mes` `AAAA-MM`, por defecto el mes de Lima actual) responde 200 `{ generadoEn, mes, sucursales: [{ sucursal: { id, nombre }, porEstado: { POR_ENVIAR, ENVIADO, ACEPTADO, RECHAZADO, ANULADO }, porTipo: [{ tipo, cantidad, total }], simulados, alertas, cuota: { plan: { id, nombre }, cuota, emitidos, excedente } }], totales: { porEstado, cantidad } }`. Un `mes` inválido, 400.
+61. **Qué cuenta.** Todos los comprobantes de la sucursal con `fecha_emision` en el mes (pregunta 14): boletas, facturas, notas de crédito, reemisiones y facturas de cambio, simulados incluidos (contados también en `simulados`). `porEstado` cuenta por el estado actual; `porTipo` usa los tipos de comprobante (con `NOTA_CREDITO_BOLETA` y `NOTA_CREDITO_FACTURA`) con `cantidad` y Σ `total`; `alertas` cuenta los comprobantes de ese mes con alerta vigente según la misma regla del panel de 006.
+62. **Cuota.** `cuota` sale de plataforma (`SuscripcionService.consumoDeSucursales`) con el consumo guardado de ese mes de Lima y la cuota del plan vigente (002, criterios 78 y 79; `cuota: null` y `excedente: 0` si el plan no tiene cuota); no se recuenta. En un mes sin fallas, `emitidos` = Σ `porEstado` de esa sucursal (prueba no crítica).
+63. **Alcance.** El Supervisor ve su sucursal; el Administrador, una o todas las de su alcance (criterios 4 y 5); el Cajero, 403 (su panel de 006 no cambia). Una sucursal de B, 404.
+64. **PWA.** Cada estado con alerta enlaza al panel de comprobantes de 006 filtrado por ese estado y mes (solo para quien ve el panel).
+
+### Exportación a Excel para el contador (HU-37, RF-83)
+
+65. **Quién y cómo.** `GET /reportes/comprobantes/exportacion?mes&sucursalId` (Reportes de empresa: solo el Administrador; pregunta 15) responde 200 con el archivo `.xlsx` (`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="comprobantes-AAAA-MM.xlsx"` o `"comprobantes-<sucursal>-AAAA-MM.xlsx"` con `sucursalId`, `Cache-Control: private, no-store`). Sin `sucursalId`, todas las sucursales del alcance del Administrador en un solo archivo (pregunta 17). El Supervisor recibe 403 `PROHIBIDO`; Cajero, Mozo y Cocina/Barra, 403.
+66. **Hoja "Comprobantes"** (HU-37: "tipo, serie, número, fecha, cliente, montos y estado ante SUNAT"; pregunta 16). Una fila por comprobante de las sucursales pedidas con `fecha_emision` en el mes y **no simulado**, ordenadas por RUC del emisor, serie y número, con estas columnas en este orden: Fecha de emisión, Tipo (`Boleta`, `Factura`, `Nota de crédito (boleta)`, `Nota de crédito (factura)`), Serie, Número, Tipo de documento del cliente, Número de documento, Cliente, Moneda, Op. gravadas, Op. exoneradas, Op. inafectas, Op. gratuitas, Descuentos, IGV, ICBPER, Total, Estado ante SUNAT, Documento que modifica (tipo, serie y número de la nota) o reemplaza (reemisión), Motivo, Sucursal, RUC del emisor. Encabezados en la fila 1, fija al desplazar.
+67. **Montos exactos.** Cada monto es el guardado en el comprobante, convertido a número de Excel solo al escribir la celda, con formato `#,##0.00`: leído de vuelta con dos decimales es igual al texto guardado (prueba con montos al azar de `"0.01"` a `"99999.99"`). En las notas de crédito, los montos van en negativo (pregunta 16). Fecha como fecha de Excel (`dd/mm/aaaa`), no como texto.
+68. **Estado.** "Estado ante SUNAT" es `Por enviar`, `Enviado`, `Aceptado`, `Rechazado` o `Anulado`, el estado al momento de exportar; los rechazados y anulados se incluyen con su estado y, si tienen reemisión, la reemisión es otra fila que dice a cuál reemplaza.
+69. **Hoja "Resumen".** Por tipo y por estado: cantidad y Σ de cada columna de montos, calculados con `decimal.js` como valores (no fórmulas), iguales a la suma de las filas de "Comprobantes"; más el mes, la fecha y hora de generación y las sucursales incluidas.
+70. **Límites.** Un mes sin comprobantes devuelve el archivo con los encabezados y el resumen en cero. Más de 50 000 filas responde 422 `EXPORTACION_DEMASIADO_GRANDE` ("Exporta por sucursal") sin generar nada (pregunta 19). Se genera en la petición (decisión 8).
+71. **Auditoría** (pregunta 18). Cada exportación que responde 200 deja exactamente una fila `exportar_comprobantes` con `{ mes, sucursalIds, filas }`; los rechazos no dejan filas.
+72. **Aislamiento del Excel.** Ninguna fila, nombre ni RUC de B aparece en el archivo de A, también con 20 exportaciones de A y B a la vez; un `sucursalId` de B, 404 sin archivo.
+73. **Suspendido.** Con sucursales suspendidas, la exportación funciona igual (diseño: "Aun suspendido, el cliente puede consultar y exportar sus datos").
+
+### PWA de 9b (no crítica)
+
+74. **Reportes › Inventario.** Stock valorizado por sucursal (o la suya), mermas con totales por origen, y el kardex de un producto al tocarlo (para el Administrador, de cualquiera de sus sucursales).
+75. **Reportes › Comprobantes.** Selector de mes; por sucursal, estados con su cantidad (enlace al panel, criterio 64), tipos con su total y la cuota ("312 de 500 comprobantes del plan", "Excedente: 12" si pasa).
+76. **Exportar a Excel.** Solo para el Administrador: "Exportar a Excel" con el mes y la sucursal elegidos; descarga el archivo con su nombre; el 422 muestra su mensaje.
+77. **Presupuesto.** La PWA no incluye ninguna librería de Excel (el archivo lo arma la API) y el pedazo inicial no crece.
+
+## Acciones auditadas
+
+| Acción | Cuándo | `detalle` |
+| --- | --- | --- |
+| `exportar_comprobantes` (9b) | Cada exportación con 200 (criterio 71) | `{ mes, sucursalIds, filas }` |
+
+Ningún otro reporte deja filas de auditoría (criterio 8).
+
+## Casos límite
+
+- Rango que empieza antes del alta de la sucursal: los días sin datos salen en cero.
+- Hora de corte cambiada a mitad del rango: las ventas usan el día guardado en cada comprobante (criterio 18); el reporte de control usa la hora de corte vigente para convertir el rango en instantes (criterio 37), así que en el día del cambio puede correrse unas horas. Riesgo aceptado propuesto.
+- Un cobro con dos comprobantes no existe (uno por cobro); una cuenta pagada en varias partes da un comprobante por parte, cada uno con su día operativo.
+- Un comprobante rechazado y su reemisión: la venta cuenta una vez (el original, con `cobro_id`); en el estado del mes y en el Excel aparecen los dos.
+- Una nota de crédito de un comprobante de otro mes o de otro día: cuenta en el día operativo y el mes de la nota, no en los del original.
+- Un descuento por porcentaje cuyo monto cambió después en la cuenta: el reporte de control muestra el monto que guardó la auditoría al aplicarlo; el resumen de ventas, lo que el comprobante cobró.
+- Un mozo reasignado en una orden: la venta va al mozo vigente de la orden al leer (pregunta 4).
+- Un producto renombrado o cambiado de familia: el reporte usa el nombre y la familia actuales (criterio 26).
+- Una línea con ítem de un producto borrado de la carta: se muestra con el nombre guardado en la línea y familia `null`.
+- El Administrador deja de serlo en S2: deja de verla desde la siguiente petición.
+- Una sucursal desactivada: sale del alcance (pregunta 11).
+- Un turno sin cobros aparece en la lista de turnos con todo en cero.
+- Exportar un mes en curso: trae lo emitido hasta ese momento, con el estado de ese momento.
+
+## Reglas de negocio aplicables
+
+- Matriz de permisos, fila Reportes: Cajero "Su turno (X)" (ya en 006), Supervisor "Su sucursal", Administrador "Todas las sucursales"; Mozo y Cocina/Barra nada. `alcanceReportes(rol)` de `packages/dominio/src/permisos.ts` ya la refleja (002, criterio 43).
+- "La fecha de emisión del comprobante es la del cobro; el día operativo se guarda aparte para los reportes" (diseño).
+- Las ventas cuentan solo los comprobantes con `cobro_id`; las notas de crédito y las reemisiones van aparte (006, criterio 136).
+- Las ventas sin mozo: mostrador, para llevar y delivery (008).
+- "con merma, el kardex registra la devolución y la merma, para que cuente en los reportes"; valorización al costo promedio y "las porciones no tienen costo" (diseño, Inventario).
+- La cuota no bloquea y el excedente usa la cuota del plan vigente (002, criterios 78 y 79); se cuenta por mes de Lima del cobro (006, criterio 76).
+- "Aun suspendido, el cliente puede consultar y exportar sus datos" (diseño).
+- Los simulados no van a la exportación para el contador (nota de 006).
+
+## Contrato
+
+### Endpoints
+
+"Reportes" = `@RequiereModulo('REPORTES')` + `@AlcanceDeReportes('SUCURSAL')`; "Reportes de empresa" = `@RequiereModulo('REPORTES')` + `@AlcanceDeReportes('EMPRESA')`. Todas son `GET`, sin IK, con `Cache-Control: private, no-store`.
+
+| Ruta | Guarda | Entrada (query) | Respuesta | Entrega | Criterios |
+| --- | --- | --- | --- | --- | --- |
+| `/reportes/ventas/resumen` | Reportes | `rangoReporteEntrada` (`desde`, `hasta`, `sucursalId?`) | `reporteVentas` | 9a | 11 a 20 |
+| `/reportes/ventas/turnos` | Reportes | rango + `cursor?` | `reporteTurnos` | 9a | 21 a 24 |
+| `/reportes/ventas/productos` | Reportes | rango + `agrupar?` | `reporteProductos` | 9a | 25 a 29 |
+| `/reportes/ventas/mozos` | Reportes | rango | `reporteMozos` | 9a | 30 a 32 |
+| `/reportes/control` | Reportes | rango + `usuarioId?`, `tipo?` (repetible), `cursor?` | `reporteControl` | 9a | 33 a 41 |
+| `/reportes/inventario/stock` | Reportes | `sucursalId?`, `control?`, `buscar?` | `reporteStock` | 9b | 54, 55 |
+| `/reportes/inventario/kardex/:productoId` | Reportes | `sucursalId?` + los de 007 | `kardexRespuesta` (007) | 9b | 56 |
+| `/reportes/inventario/mermas` | Reportes | rango + `origen?`, `cursor?` | `reporteMermas` | 9b | 57 a 59 |
+| `/reportes/comprobantes` | Reportes | `mes?`, `sucursalId?` | `reporteComprobantes` | 9b | 60 a 63 |
+| `/reportes/comprobantes/exportacion` | Reportes de empresa | `mes`, `sucursalId?` | archivo `.xlsx` | 9b | 65 a 73 |
+
+### Códigos de error
+
+Existentes: `NO_AUTENTICADO`, `SUCURSAL_NO_ELEGIDA`, `PROHIBIDO`, `MODULO_NO_INCLUIDO`, `DATOS_INVALIDOS`, `NO_ENCONTRADO`. Nuevo (9b): `EXPORTACION_DEMASIADO_GRANDE` (422).
+
+### Eventos en tiempo real
+
+Ninguno. Los reportes se piden al abrir la pantalla o con "Actualizar" (decisión 10).
+
+### Paquetes compartidos
+
+- `packages/contratos/src/reportes.ts` (nuevo): `rangoReporteEntrada` (estricto, con el máximo de 93 días), `reporteVentas`, `reporteTurnos`, `reporteProductos`, `reporteMozos`, `reporteControl`, `eventoDeControl` (con `TIPOS_EVENTO_CONTROL` de dominio) (9a); `reporteStock`, `reporteMermas`, `reporteComprobantes`, `exportacionEntrada` (9b). `src/errores.ts` con `EXPORTACION_DEMASIADO_GRANDE`.
+- `packages/dominio/src/reportes/` (nuevo, puro): `rango.ts` (`validarRango`, `diasDelRango`, `periodosRapidos(hoy)` para Hoy, Ayer, Esta semana, Este mes, Mes anterior; `MAXIMO_DIAS_REPORTE = 93`), `instantes.ts` (`intervaloDeDiasOperativos(desde, hasta, horaCorte)` con `inicioDeDiaOperativo`), `cuadre.ts` (`sumarMontosPorClave`, `combinarVentas` con `decimal.js`, usados por el consolidado y los desgloses), `control.ts` (`TIPOS_EVENTO_CONTROL`, acción de auditoría → tipo, `montoDeDetalle`, `cantidadDeDetalle`, `descripcionDeDetalle`). Pruebas unitarias (las de `cuadre.ts` y `control.ts`, protegidas).
+
+### Interfaces de la API (servicios de consulta nuevos)
+
+Reportes no consulta tablas ajenas: pide a cada módulo dueño (detalle en `plan.md`).
+
+| Módulo | Servicio | Qué ofrece |
+| --- | --- | --- |
+| Facturación | `ComprobantesConsultaService` | Ventas del rango por sucursal (ids, `cobro_id`, `orden_id`, `turno_id`, día, tipo, montos), notas de crédito del rango, `resumenDeTurnos(turnoIds)`, líneas agregadas por ítem del rango, estado del mes por sucursal, filas del Excel por páginas |
+| Caja | `CobrosConsultaService` | Pagos por medio, redondeos y vueltos por grupos de cobros; turnos del rango con su arqueo; devuelto de un conjunto de notas de crédito |
+| Pedidos | `PedidosConsultaService` (nuevos métodos) | `datosDeOrdenes(ordenIds)` (tipo, canal, mozo) y `productosDeItems(itemIds)` |
+| Carta | `CartaConsultaService.productosParaReporte(ids)` | Nombre y familia vigentes, también de inactivos |
+| Auditoría | `AuditoriaService.eventosDeControl(filtro)` y `usuariosDeControl(filtro)` | Filas de control paginadas, totales por tipo, personas |
+| Inventario | `InventarioConsultaService` | `stock`, `kardex` y `mermas` con la sucursal como parámetro |
+| Plataforma | `SuscripcionService.consumoDeSucursales(ids, periodo)`, `SucursalesConsultaService` | Consumo y cuota del mes; nombres y hora de corte |
+| Seguridad | `UsuariosConsultaService.nombres`, `EquiposConsultaService.nombres(ids)` | Nombres de personas y equipos |
+
+### Permisos
+
+Sin acciones nuevas en `ACCIONES` ni cambios a la matriz: el alcance sale de `alcanceReportes(rol)` (002, criterio 43). Ninguna ruta pide clave de supervisor. Decorador nuevo en seguridad: `@AlcanceDeReportes(minimo)` con su interceptor (rol sin alcance o con `TURNO`: 403 `PROHIBIDO`; `minimo: 'EMPRESA'` y alcance `SUCURSAL`: 403).
+
+## Cambios al modelo de datos
+
+Ninguna tabla ni columna nueva. Solo índices (migraciones de 9a salvo el último):
+
+1. `comprobante (sucursal_id, dia_operativo)` (ventas y notas de crédito del rango).
+2. `turno (sucursal_id, dia_operativo)` (turnos del rango).
+3. `auditoria (empresa_id, accion, ocurrido_en DESC, id DESC)` (reporte de control).
+4. `movimiento_caja (comprobante_id) WHERE comprobante_id IS NOT NULL`, si no existe (devuelto de las notas de crédito).
+5. (9b) `comprobante (sucursal_id, fecha_emision)` (estado del mes y Excel).
+
+Sin cambios de RLS: las tablas ya tienen sus políticas. Las migraciones no escriben datos.
+
+## Fuera de alcance
+
+- Exportación contable (registro de ventas en formato PLE, asientos, conexión con sistemas contables): fuera del MVP.
+- Reportes de pedidos web (recibidos, confirmados, rechazados, vencidos, tiempos): después; los datos ya existen (008).
+- Cambios de precio, de permisos y de configuración en el reporte de control (pregunta 7); la pantalla general de auditoría.
+- Exportar a Excel los demás reportes, o "todos los datos" de una sucursal (pregunta 20).
+- Gráficos de librería, comparación con periodos anteriores, metas, costo de ventas y margen por producto.
+- Reportes programados por correo o WhatsApp; impresión de reportes (salvo el X y la Z de 006).
+- Reportes fuera de línea en la PWA.
+
+## Impacto en especificaciones anteriores
+
+- **006 (caja y facturación):** `ComprobantesService.resumenDeTurno` pasa a delegar en `resumenDeTurnos([id])` sin cambiar su resultado (las pruebas protegidas del X y la Z no cambian). Caja gana `CobrosConsultaService` y facturación `ComprobantesConsultaService`, de solo lectura. El panel no cambia.
+- **007 (inventario):** `InventarioConsultaService.stock` y `kardex` ganan una variante con la sucursal como parámetro, a la que delegan sin cambiar su resultado; se agrega `mermas`. Las pantallas no cambian.
+- **002 (plataforma y acceso):** `AuditoriaService` gana lecturas; `SuscripcionService.consumoDeSucursales`; seguridad gana `@AlcanceDeReportes` y `EquiposConsultaService.nombres`. La matriz no cambia. Las pruebas protegidas que enumeran rutas: test-writer busca si alguna exige que toda ruta tenga `@Permiso`, `@SoloAdministrador` o `@Publica` y, si la hay, avisa al orquestador antes de seguir.
+- **004 (pedidos):** `PedidosConsultaService` gana `datosDeOrdenes` y `productosDeItems`.
+- **003 (carta):** `CartaConsultaService.productosParaReporte`.
+- **PWA:** la navegación del Supervisor y del Administrador cambia (pregunta 12); si la prueba de `destinosDeNavegacion` es protegida, se avisa al orquestador.
+
+## Notas para otras secciones
+
+- **Exportación contable (después del MVP):** puede partir de `ComprobantesConsultaService.filasDeExportacion`, que ya pagina el mes por emisor.
+- **Reportes de pedidos web:** usar `estadoVigentePedido` (008) para no contar como pendientes los vencidos.
+- **Quien agregue acciones sensibles a la auditoría** (cambios de precio, de permisos) puede sumarlas al reporte de control agregando el tipo a `TIPOS_EVENTO_CONTROL` y su lectura en `eventosDeControl`.
+
+## Riesgos aceptados propuestos
+
+Los decide el usuario con la aprobación.
+
+- **Lecturas sin instantánea única.** Los reportes leen en `READ COMMITTED` (la guarda de la API no permite elegir el aislamiento). El cuadre se garantiza porque caja suma solo los pagos de los cobros que facturación devolvió (decisión 4), pero dos reportes pedidos a la vez durante cobros pueden diferir entre sí por los cobros que entraron en medio.
+- **Atribuciones al leer.** El mozo, el nombre del producto y su familia son los vigentes al pedir el reporte, no los del momento de la venta (preguntas 3 y 4).
+- **Hora de corte cambiada** en el reporte de control (casos límite).
+- **Consultas por lotes grandes.** Un consolidado de 93 días con muchas sucursales pasa decenas de miles de ids entre módulos; se mide (criterio 10) y, si no alcanza, se acorta el rango máximo.
+- **El Excel en la petición** ocupa la conexión y la transacción mientras se arma (hasta 50 000 filas); se mide en T-medición.
+- **Datos personales en el Excel** (documento y nombre del cliente): solo el Administrador, sin guardar el archivo en el servidor y con la exportación auditada.
+
+## Preguntas abiertas
+
+Los criterios ya están escritos con la recomendación de cada una.
+
+1. **¿Dividimos la sección en 9a (ventas y control) y 9b (stock, comprobantes y Excel)?** **Recomiendo sí** ("Entregas"): 9a tiene casi toda la ruta crítica y responde HU-35 y HU-36; 9b suma una dependencia nueva y lecturas de otros módulos que no son críticas.
+2. **¿Qué ve el Cajero en Reportes?** La matriz dice "Su turno (X)". **Recomiendo** que siga siendo solo el X de sus turnos en Caja (006, ya construido) y que reciba 403 en `/reportes`: no hay nada nuevo que mostrarle. Alternativa: darle el resumen de ventas limitado a sus turnos (duplicaría el X).
+3. **¿Cómo se valoriza la venta por producto?** **Recomiendo** sumar las líneas guardadas de los comprobantes con cobro (neto con IGV y con descuentos, por día operativo del comprobante), con el nombre y la familia vigentes del producto; lo cobrado en partes iguales no dice de qué producto es y va en una fila "Sin desglose". Así cuadra exacto con el total. Alternativa: repartir las partes iguales entre los productos de la cuenta (es un cálculo nuevo, no algo guardado).
+4. **¿A qué mozo va una venta?** **Recomiendo** al mozo de la orden al pedir el reporte (si se reasignó la mesa, al último), y "Sin mozo" para mostrador, para llevar y delivery. Alternativa: al nombre de mozo que quedó impreso en el comprobante (es una copia sin id, frágil con nombres repetidos).
+5. **¿Las notas de crédito restan de las ventas?** **Recomiendo** mostrar las ventas como el X (sin restar, para que cuadren con la caja) y aparte las notas de crédito del periodo con lo devuelto, más una línea de "ventas netas" = ventas − notas de crédito.
+6. **¿Se desglosan las ventas por tipo de orden (mesa, mostrador, para llevar, delivery) y canal (salón, web, teléfono)?** 008 lo dejó listo. **Recomiendo sí**, en el resumen; el embudo de pedidos web (recibidos, rechazados, vencidos) queda para después.
+7. **¿Qué entra en el reporte de control?** RF-80 dice anulaciones, descuentos y cortesías. **Recomiendo** sumar las notas de crédito (son la anulación de lo ya cobrado y piden motivo) y los descuentos y cortesías quitados; dejar fuera los cambios de precio y de permisos que sugería la nota de 002 (son otra cosa: la pantalla de auditoría).
+8. **¿El filtro por usuario busca a quien pidió o a quien autorizó?** **Recomiendo** a los dos: el dueño quiere ver tanto lo que anula un mozo como lo que autoriza un supervisor.
+9. **¿Qué rango se puede pedir?** **Recomiendo** días operativos, por defecto hoy, hasta 93 días (como el panel de 006); para un año, se piden varios.
+10. **¿De qué módulo del plan dependen los reportes?** **Recomiendo** de `REPORTES` en la sucursal activa; el consolidado incluye solo las sucursales que lo tienen; stock, kardex y mermas además piden `INVENTARIO` en cada sucursal. Hoy hay un solo plan con todos los módulos, así que no cambia nada para los clientes.
+11. **¿Qué sucursales entran en el consolidado del Administrador?** **Recomiendo** las mismas que el panel de comprobantes de 006 (las que puede elegir, más la activa); una sucursal dada de baja queda fuera. Alternativa: incluir también las dadas de baja para ver su historia (requiere otra lectura en plataforma).
+12. **¿Dónde va "Reportes" en la PWA?** Las barras del Supervisor y del Administrador ya tienen cinco destinos. **Recomiendo**: Supervisor con Salón, Caja, Cocina, Inventario y Reportes ("Disponibilidad" dentro de Cocina, como ya la tiene el Administrador); Administrador con Salón, Caja, Cocina, Reportes y Ajustes ("Carta" dentro de Ajustes; el Cajero la sigue teniendo en su barra). Alternativa: "Reportes" dentro de Ajustes (escondido para el dueño, que es quien más lo usa).
+13. **¿El kardex se ve en Reportes?** RF-81 lo pide junto al stock y las mermas. **Recomiendo** que Reportes muestre el mismo kardex de 007 delegando en Inventario, para que el Administrador lo vea de cualquier sucursal sin cambiar la activa; las pantallas de Inventario no cambian.
+14. **¿Por qué fecha se arma "el mes" del estado de comprobantes y del Excel?** **Recomiendo** por fecha de emisión (es la que ve SUNAT y la que usa el contador); las ventas siguen por día operativo. Un cobro de las 02:00 del 1 de diciembre es venta del 30 de noviembre y comprobante de diciembre.
+15. **¿Quién puede exportar?** HU-37 dice "como administrador". **Recomiendo** solo el Administrador (el archivo lleva datos personales de clientes); el Supervisor ve el estado y la cuota de su sucursal pero no exporta.
+16. **¿Qué lleva el Excel?** **Recomiendo** una fila por comprobante (sin el detalle de productos) con las columnas del criterio 66; las notas de crédito con montos en negativo; los rechazados y anulados incluidos con su estado; sin los simulados. A confirmar con un contador (sobre todo el signo de las notas).
+17. **¿Un archivo por sucursal o uno para todas?** **Recomiendo** uno para todas las sucursales del Administrador, con las columnas Sucursal y RUC del emisor, y la opción de filtrar una sucursal (si tienen RUC distintos, el contador puede pedir uno por RUC).
+18. **¿Se audita la exportación?** **Recomiendo sí** (`exportar_comprobantes`), porque saca datos personales del sistema (Ley 29733).
+19. **¿Hay un tope?** **Recomiendo** 50 000 filas por archivo (unos cinco meses de una sucursal muy activa en uno solo); más que eso responde "Exporta por sucursal".
+20. **"Aun suspendido, el cliente puede consultar y exportar sus datos": ¿qué exporta?** **Recomiendo** que en el MVP sean los reportes (todos funcionan suspendidos) y el Excel de comprobantes de HU-37; una exportación completa de la empresa (carta, clientes, ventas) se atiende por soporte. Precisarlo en el diseño.
+21. **¿En qué día se muestra un turno?** **Recomiendo** en el día operativo en que se abrió (el que guarda el turno), con todas sus ventas, como la Z; por eso la suma de los turnos de un día puede diferir del resumen de ese día si un turno cobró después del corte (criterio 23).
+
+## Decisiones del especificador
+
+No son reglas de negocio nuevas, sino cómo se concretan las de las fuentes. Pendientes de la aprobación del usuario junto con la especificación.
+
+1. **Módulo nuevo `reportes` sin tablas,** que solo compone lo que le dan los servicios de consulta de cada módulo dueño (regla del monolito modular); no tiene SQL (criterio 45).
+2. **Todas las rutas bajo `/reportes/…`,** para no tocar las pruebas de clasificación de 004 a 008, que fallan con rutas nuevas bajo sus prefijos.
+3. **`@AlcanceDeReportes`** en seguridad usa `alcanceReportes(rol)` de la matriz en vez de inventar una acción `VER_REPORTES`: la matriz ya dice el alcance por rol.
+4. **Cuadre por conjunto de cobros:** facturación devuelve primero los comprobantes con cobro del rango y caja suma solo los pagos de esos cobros. Como el comprobante y los pagos se confirman en la misma transacción del cobro, cada respuesta cuadra aunque haya cobros en curso, sin `REPEATABLE READ` (que la guarda no permite) y sin bloquear.
+5. **Sumar lo guardado:** ventas de `comprobante`, pagos de `pago` y `cobro`, productos de `comprobante_linea`, control de `auditoria`. Ningún reporte llama a `calcularCuenta` ni recalcula impuestos.
+6. **El resumen de turnos reutiliza el cálculo del X:** `resumenDeTurno(id)` pasa a ser `resumenDeTurnos([id])`, así cada fila es igual al X por construcción.
+7. **El reporte de control sale de la auditoría** y no de las tablas de pedidos, porque guarda solicitante, autorizador y equipo, y es inmutable.
+8. **Excel con `exceljs`** (licencia MIT), generado en la petición con su escritor por streaming hacia un buffer, dentro de la transacción de la petición, leyendo los comprobantes por páginas de 2 000; sin pg-boss ni archivos guardados: el volumen de un mes es chico, no hace falta almacenamiento ni enlaces de descarga, y el archivo con datos personales nunca queda en el servidor. Se descartan SheetJS (ya no se publica en npm) y CSV (el contador pidió Excel y los montos y fechas quedan con tipo).
+9. **Solo índices nuevos** (modelo de datos); ningún dato desnormalizado ni tablas de resumen: los volúmenes de un restaurante pequeño no lo piden.
+10. **Sin tiempo real:** los reportes se piden al abrir y con "Actualizar"; nada se guarda en el equipo.
+11. **Sin librería de gráficos** en la PWA: barras con CSS, por el presupuesto.
+12. **Consultas por lotes** de hasta 5 000 ids entre módulos (con `unnest` de arreglos), para que el número de consultas no dependa del volumen.
+
+## Cambios propuestos a los documentos compartidos
+
+Texto propuesto según las recomendaciones; se ajusta con las respuestas del usuario. El orquestador los lleva a los documentos en el paso 8.
+
+**Requerimientos**
+
+- **RF-79:** "…con el consolidado de la empresa. Las ventas son los comprobantes nacidos de un cobro, por día operativo; las notas de crédito se muestran aparte; también por tipo de orden y canal" (preguntas 5 y 6).
+- **RF-80:** "Anulaciones, descuentos, cortesías y notas de crédito, con quién lo pidió y quién lo autorizó" (pregunta 7).
+- **RF-81:** "Stock valorizado, kardex y mermas de cada sucursal" (pregunta 13).
+- **RF-82:** "Estado de los comprobantes del mes (por fecha de emisión) y consumo de la cuota del plan" (pregunta 14).
+- **RF-83:** "Exportar a Excel los comprobantes del mes para el contador (solo el administrador; sin los simulados)" (preguntas 15 y 16).
+- **HU-36:** "Se puede filtrar por fecha, sucursal y usuario (quien lo pidió o quien lo autorizó)" (pregunta 8).
+- **HU-37:** agregar "Las notas de crédito van en negativo; incluye todas las sucursales o una" (preguntas 16 y 17).
+
+**Diseño**
+
+- **Suspensión por falta de pago:** "Aun suspendido, el cliente puede consultar sus reportes y exportar los comprobantes a Excel; una exportación completa se pide a soporte" (pregunta 20).
+- **Matriz de permisos, fila Reportes:** precisar "Cajero: su turno (X), en Caja" (pregunta 2).
+- **Navegación de la PWA:** "Reportes" en la barra del Supervisor y del Administrador; "Disponibilidad" del Supervisor y "Carta" del Administrador pasan a Cocina y Ajustes (pregunta 12).
