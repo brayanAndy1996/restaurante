@@ -113,7 +113,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 - [x] T40 · revisor · Comparar 8b con `spec.md`, `plan.md` y los contratos de 8a (sin tocarlos). — 4 hallazgos importantes y 10 menores; remediación del orquestador en `plan.md`, sección "C9 (carta web)".
 - [x] T41 · tester · Suite completa del monorepo, lint, tipos, presupuestos y E2E. — Encontró el carrito pasado de 30 kB tras el arreglo de las 24 horas de C9; corregido por el orquestador (`plan.md`, "C10"). Reverificado: 389/389 (295 unitarias + 82 E2E por defecto + 12 E2E de punta a punta con PostgreSQL y la API real), lint y tipos del monorepo en verde. Única falla conocida, fuera de alcance de 008: `apps/app/e2e/facturacion.spec.ts` por variables de entorno de la historia 006b que faltan en el `.env` local (decisión del usuario, no de un subagente).
-- [ ] T42 · documentador · Commit de cierre de 8b; guía de uso (pedir desde la carta) y README.
+- [x] T42 · documentador · Commit de cierre de 8b; guía de uso (pedir desde la carta) y README. — Hecha: `README.md` (estado de 8b, «Para llevar y delivery (8a y 8b)», pruebas de `apps/web` y `POLITICA_PRIVACIDAD_URL` en la tabla de variables); `docs/guia-de-uso/09-para-llevar-y-delivery.md` (sección 9.2 para el cliente, y las secciones del cajero renumeradas de la 9.3 a la 9.8) y su índice. Sin lecciones nuevas en `docs/aprendizaje/`: el límite para medir el presupuesto de `apps/web` ya está en `apps/web/README.md` y en `scripts/presupuesto.mjs`.
 
 ## Solo ruta crítica
 

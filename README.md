@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a)»). El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -77,7 +77,9 @@ La entrega 6b de la especificación 006, «Facturación electrónica» (HU-27, H
 
 La entrega 7a de la especificación 007, «Inventario: stock en la operación» (HU-20 y HU-33; HU-11 en «Quedan N»; RF-13, RF-25, RF-38, RF-67 a RF-70, RF-72, RF-73 y RF-74 en cantidades), está terminada y pendiente de integrarla a `main`. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/). Incluye la revisión, catorce rondas de ataque adversarial sobre la ruta crítica (descuento al enviar, permisos y aislamiento) y la verificación de la suite, el lint y los tipos. Ver «Inventario: stock en la operación (7a)» más abajo. La 7b (compras, costo promedio, mínimos y alertas) no ha empezado.
 
-La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y pendiente de integrarla a `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a)» más abajo. La 8b (pedir desde la carta web, `apps/web`) no ha empezado.
+La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y ya está en `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a y 8b)» más abajo.
+
+La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada y pendiente de integrarla a `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
 
 ## Requisitos
 
@@ -435,7 +437,7 @@ Para el punta a punta (criterio 92), con la API real, la PWA del Mozo y la carta
 E2E_API_URL=http://localhost:3000 pnpm --filter @restaurante/web e2e
 ```
 
-Con `E2E_API_URL`, Playwright levanta la API y la PWA del personal (puerto 5174) si no están corriendo, y solo corre `punta-a-punta.spec.ts`.
+Con `E2E_API_URL`, Playwright levanta la API y la PWA del personal (puerto 5174) si no están corriendo, y solo corre los archivos `*punta-a-punta.spec.ts`: el de 005 (`punta-a-punta.spec.ts`) y el de 8b (`pedido-punta-a-punta.spec.ts`).
 
 Documentos de la carta: [`apps/web/README.md`](apps/web/README.md) (scripts, variables, rutas y regla de peso), [`apps/web/PRODUCT.md`](apps/web/PRODUCT.md) y [`apps/web/DESIGN.md`](apps/web/DESIGN.md) (producto y diseño, aprobados el 2026-11-03), y [`DESPLIEGUE-LOCAL.md`](DESPLIEGUE-LOCAL.md) (cómo probarla paso a paso).
 
@@ -713,13 +715,14 @@ pnpm --filter @restaurante/api exec vitest run test/inventario-critica  # prueba
 pnpm --filter @restaurante/app e2e inventario.spec.ts                   # E2E del inventario
 ```
 
-## Para llevar y delivery (8a)
+## Para llevar y delivery (8a y 8b)
 
-La 8a incluye la API (`apps/api/src/modulos/delivery/`), la bandeja y el pedido por teléfono de la PWA. Pedir desde la carta web (`apps/web`) es la 8b y todavía no existe: mientras tanto, los pedidos web se prueban contra la API pública (ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md), sección 9.6). La especificación, el plan y las tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/), y el plan guarda las decisiones de las cinco rondas de ataque adversarial.
+La 8a incluye la API (`apps/api/src/modulos/delivery/`), la bandeja y el pedido por teléfono de la PWA. La 8b es la carta web (`apps/web`): el cliente arma su pedido para llevar o delivery en la carta de la sucursal, sin hablar con nadie antes, y el Cajero lo confirma desde la bandeja. La guía de uso ([`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md)) recorre los dos lados: lo que hace el cliente (sección 9.2), lo que hace el Cajero (9.3 a 9.6) y cómo simular un pedido con `curl` (9.7). La especificación, el plan y las tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/), y el plan guarda las decisiones de las cinco rondas de ataque adversarial.
 
 ### Qué hace
 
-- **Pedido web** (HU-21, RF-42 a RF-46): el cliente arma su pedido en la carta de la sucursal (por ahora, por la API pública), deja sus datos y su consentimiento, y el sistema lo guarda como una orden `PENDIENTE` con su número y le abre WhatsApp hacia el local con el resumen. No llega a cocina hasta que el Cajero lo confirma. Vence a los 30 minutos sin respuesta.
+- **Pedido web** (HU-21, RF-42 a RF-46): el cliente arma su pedido en la carta de la sucursal (ver «Pedir desde la carta web», abajo), deja sus datos y su consentimiento, y el sistema lo guarda como una orden `PENDIENTE` con su número y le abre WhatsApp hacia el local con el resumen. No llega a cocina hasta que el Cajero lo confirma. Vence a los 30 minutos sin respuesta.
+- **Pedir desde la carta web** (8b; HU-21 del lado del cliente, RF-42 a RF-45 en la pantalla): en `CARTA_WEB_URL/<empresa>/<sucursal>` el cliente arma su carrito (se guarda en su navegador y se borra 24 horas después de su último cambio), ve el pedido mínimo del delivery cuando falta, llena sus datos y su consentimiento, y envía. El `id` del pedido se conserva en los reintentos, así que un reintento no duplica el pedido. La página de confirmación ofrece «Enviar por WhatsApp» con el resumen y consulta el estado cada 15 segundos hasta que el local lo confirma o lo rechaza. La guía de uso lo recorre en su sección 9.2.
 - **Bandeja** (HU-22): quien tiene `GESTIONAR_PEDIDOS_WEB` ve en Caja los pedidos "Por confirmar", "En curso" y "Recientes" de la sucursal, con un aviso sonoro para los nuevos. Confirmar pasa la orden a `ABIERTA` y la envía a cocina (comanda por estación, descuento de stock) en el mismo paso; rechazar deja un motivo, sin tocar cocina ni stock.
 - **Pedido por teléfono** (HU-23, RF-47, RF-48): el Cajero lo registra con el cliente reconocido por su celular (hasta 5 direcciones guardadas); nace ya `ABIERTA` y va a cocina al registrarse.
 - **Costo de envío** (RF-45): fijo, por distrito o a coordinar por el Cajero al confirmar; entra a la cuenta y al comprobante como una línea más, con el producto que elige el Administrador.
@@ -730,7 +733,7 @@ La 8a incluye la API (`apps/api/src/modulos/delivery/`), la bandeja y el pedido 
 
 ### Configurar una sucursal para recibir pedidos
 
-Ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md), que recorre Ajustes › Delivery (modalidades, costo de envío, producto de envío, pedido mínimo, formas de pago, tiempo estimado y mensajes al cliente), la bandeja, confirmar y rechazar, el pedido por teléfono, el KDS y el cierre de caja, paso a paso con la empresa de demostración.
+Ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-llevar-y-delivery.md), que recorre Ajustes › Delivery (modalidades, costo de envío, producto de envío, pedido mínimo, formas de pago, tiempo estimado y mensajes al cliente), la bandeja, confirmar y rechazar, el pedido por teléfono, el KDS y el cierre de caja, y lo que pide el cliente desde la carta web (9.2), paso a paso con la empresa de demostración.
 
 ### Cómo se relaciona con pedidos, carta, caja y carta web
 
@@ -743,20 +746,24 @@ Ver [`docs/guia-de-uso/09-para-llevar-y-delivery.md`](docs/guia-de-uso/09-para-l
 
 ### Límites conocidos
 
-- Fuera de esta entrega: el delivery completo (repartidores, zonas con mapa, seguimiento en vivo), WhatsApp automático con la API oficial, precios distintos por canal, Rappi o PedidosYa, y el pago en línea.
+- Fuera de la historia 008: el delivery completo (repartidores, zonas con mapa, seguimiento en vivo), WhatsApp automático con la API oficial, precios distintos por canal, Rappi o PedidosYa, y el pago en línea.
 - El total y el "paga con" que ve el cliente al pedir no incluyen el ICBPER (si el producto de envío lo aplica); el Cajero ve la diferencia al confirmar y puede avisar antes de cobrar.
 - Sin el módulo `PEDIDOS_WEB`, un pedido web pendiente sigue bloqueando el cierre Z hasta que vence (nunca más de 30 minutos): es una espera acotada que se resuelve sola.
-- Hasta que exista la 8b, un pedido web solo se puede crear contra la API pública (con `curl` o similar), no desde una pantalla pensada para el cliente.
+- El resumen de WhatsApp lo envía el cliente con un toque: el sistema no sabe si lo mandó. El pedido aparece en la bandeja en cuanto se crea, lo envíe o no el WhatsApp.
+- El carrito y «Recordar mis datos» viven en el navegador de ese celular: si el cliente cambia de celular o borra los datos del navegador, los pierde.
 
 ### Pruebas
 
 - **Protegidas:** `apps/api/test/delivery-critica/` (la API contra PostgreSQL real: aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y `packages/dominio/test/delivery/` (reglas puras: vencimiento, transiciones, aceptación y montos; no usan base de datos). Las de desarrollo están en `apps/api/test/delivery/`.
 - **E2E:** `apps/app/e2e/pedidos.spec.ts` recorre el flujo completo (configurar, pedido web, aviso, confirmar, cocina, cobro, rechazo, pedido por teléfono y bloqueo del cierre) en viewport de celular y de tablet.
+- **Carta web (8b):** `apps/web/test/` (componentes del carrito, la página de datos, el envío y el estado), `apps/web/e2e/pedido.spec.ts` (el pedido con la API falsa, sin base de datos) y `apps/web/e2e/pedido-punta-a-punta.spec.ts` (de punta a punta, con la API real, PostgreSQL y dos personas: el cliente y el Cajero).
 
 ```bash
 pnpm --filter @restaurante/dominio test                              # reglas puras (corre toda la suite de dominio)
 pnpm --filter @restaurante/api exec vitest run test/delivery-critica # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
 pnpm --filter @restaurante/app e2e pedidos.spec.ts                   # E2E de para llevar y delivery
+pnpm --filter @restaurante/web e2e pedido.spec.ts                    # E2E del pedido web (8b) con la API falsa
+E2E_API_URL=http://localhost:3000 pnpm --filter @restaurante/web e2e pedido-punta-a-punta.spec.ts   # de punta a punta (8b; necesita PostgreSQL)
 ```
 
 ## Pruebas
@@ -796,6 +803,7 @@ utilidades están en `apps/api/test/README.md`. Las pruebas de `packages/*` no u
 | `CARTA_WEB_URL`                                                          | URL base de la carta web (`apps/web`), sin barra final: la de los QR (`<CARTA_WEB_URL>/m/<código>`). Con `development` y `test` vale `http://localhost:3001`; en producción hay que definirla (ver «Carta web y llamados (5a)»)                                                                                                                                                                                  |
 | `CABECERA_IP_CLIENTE`                                                    | Cabecera con la IP real del cliente para el límite de llamados por conexión (la IP nunca se guarda). Detrás de Cloudflare, `cf-connecting-ip`; sin un proxy de confianza delante, no la definas (ver «Carta web y llamados (5a)»)                                                                                                                                                                                |
 | `IMAGENES_PERMITIR_IP_LOCAL`                                             | Solo para `apps/web` (desarrollo, E2E y la imagen de Docker de la carta, que la toma de este `.env`): `1` deja que Next optimice fotos de `localhost`. Con `CARTA_WEB_URL` o `ARCHIVOS_URL_PUBLICA` que no sean `localhost`, la carta web no construye (ver «Carta web y pedido desde la mesa (5b)»)                                                                                                             |
+| `POLITICA_PRIVACIDAD_URL`                                                | Solo para `apps/web`: el enlace «política de privacidad» del consentimiento de `/<empresa>/<sucursal>/pedido` (008, criterio 97). Lo lee el servidor en cada petición, debe ser `http` o `https`, y sin él la frase sale sin enlace. En desarrollo, `apps/web/.env.example` apunta a una página de ejemplo (`/privacidad`); cada local pone la suya                                                              |
 | `EMPRESA_POR_HEADER`                                                     | **Solo pruebas.** `habilitado` con `NODE_ENV=test` da un principal de prueba (Administrador, actor `prueba`) a las peticiones sin `Authorization` con `x-empresa-id`; la API se niega a arrancar con él en `development` y en `production`. No lo pongas en tu `.env`                                                                                                                                            |
 | `PIN_PEPPER`                                                             | Secreto (base64, 32 bytes o más) con el que se calcula la huella de los PIN. Obligatoria en producción; con `development` o `test` hay un valor local. **Cambiarla invalida todos los PIN** (y las claves de idempotencia de las últimas 24 horas, cuya huella también se calcula con HMAC y una clave derivada de ella); nunca va en la base ni en los respaldos                                                |
 | `ORIGENES_PERMITIDOS`                                                    | Orígenes de la PWA permitidos por CORS, separados por coma, sin ruta ni barra final. Obligatoria en producción (por defecto local: `http://localhost:5173`)                                                                                                                                                                                                                                                      |
