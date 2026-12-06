@@ -10,6 +10,7 @@ export {
   derivarClaveHuella,
   huellaDeEntrada,
   jsonCanonico,
+  PROFUNDIDAD_MAXIMA_JSON_CANONICO,
   RETENCION_IDEMPOTENCIA_MS,
 } from './huella';
 export { completarClave, liberarClave, reservarClave } from './reserva';
