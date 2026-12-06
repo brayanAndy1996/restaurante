@@ -2,8 +2,25 @@
  * Costo promedio de las compras (criterios 66 a 70 de 007, entrega 7b). Reglas puras con `decimal.js` (una copia
  * propia de `Decimal`, `precision: 40`, `ROUND_HALF_UP`). Los costos viajan como texto decimal: de entrada
  * `^\d{1,8}(\.\d{1,2})?$` (totales), los unitarios y promedios salen con 6 decimales y los totales con 2. Una entrada
- * mal formada lanza `RangeError`. Fase A: solo las firmas; el cuerpo llega en la fase C (T27).
+ * mal formada lanza `RangeError`; nunca se usa coma flotante.
  */
+import Decimal from 'decimal.js';
+import { LIMITE_SALDO } from './catalogos';
+
+/**
+ * Copia propia de `Decimal`: la configuración (precisión y redondeo) no depende de la que otro código haya fijado en
+ * el `Decimal` global. Con totales de hasta 8 enteros y 2 decimales y cantidades de hasta 7 cifras, todo producto es
+ * exacto en 40 dígitos; solo la división redondea (a 6 decimales).
+ */
+const D = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
+
+const DECIMALES_UNITARIO = 6;
+const DECIMALES_TOTAL = 2;
+
+/** Mayor cantidad de una línea de ingreso (criterio 73). */
+const CANTIDAD_MAXIMA_LINEA = 99999;
+/** Mayor cantidad de una salida o entrada que no es compra: un conteo puede mover dos veces el límite del saldo. */
+const CANTIDAD_MAXIMA_MOVIMIENTO = 2 * LIMITE_SALDO;
 
 /** Saldo y costo promedio de un producto en la sucursal; `costoPromedio` es `null` si nunca hubo un ingreso. */
 export interface EstadoDeCosto {
@@ -29,11 +46,70 @@ export interface CostoDeSalida {
   costoTotal: string | null;
 }
 
+const FORMATO_TOTAL = /^\d{1,8}(\.\d{1,2})?$/;
+const FORMATO_PROMEDIO = /^\d{1,8}(\.\d{1,6})?$/;
+
+function leerTotal(valor: unknown, nombre: string): Decimal {
+  if (typeof valor !== 'string' || !FORMATO_TOTAL.test(valor)) {
+    throw new RangeError(
+      `${nombre} no es un costo válido: se esperaba un texto decimal con hasta 2 decimales (${String(valor)})`,
+    );
+  }
+  return new D(valor);
+}
+
+function leerPromedio(valor: unknown, nombre: string): Decimal {
+  if (typeof valor !== 'string' || !FORMATO_PROMEDIO.test(valor)) {
+    throw new RangeError(
+      `${nombre} no es un costo válido: se esperaba un texto decimal con hasta 6 decimales (${String(valor)})`,
+    );
+  }
+  return new D(valor);
+}
+
+function leerEntero(valor: unknown, nombre: string, minimo: number, maximo: number): number {
+  if (typeof valor !== 'number' || !Number.isInteger(valor) || valor < minimo || valor > maximo) {
+    throw new RangeError(`${nombre} debe ser un entero de ${minimo} a ${maximo}: ${String(valor)}`);
+  }
+  return valor;
+}
+
+const leerSaldo = (valor: unknown): number =>
+  leerEntero(valor, 'saldo', -LIMITE_SALDO, LIMITE_SALDO);
+
+function leerLinea(linea: unknown): { cantidad: number; costoTotal: Decimal } {
+  if (typeof linea !== 'object' || linea === null) {
+    throw new RangeError('La línea debe ser un objeto { cantidad, costoTotal }');
+  }
+  const { cantidad, costoTotal } = linea as Partial<LineaDeCosto>;
+  return {
+    cantidad: leerEntero(cantidad, 'cantidad', 1, CANTIDAD_MAXIMA_LINEA),
+    costoTotal: leerTotal(costoTotal, 'costoTotal'),
+  };
+}
+
+function leerEstado(estado: unknown): { saldo: number; costoPromedio: string | null } {
+  if (typeof estado !== 'object' || estado === null) {
+    throw new RangeError('El estado debe ser un objeto { saldo, costoPromedio }');
+  }
+  const { saldo, costoPromedio } = estado as Partial<EstadoDeCosto>;
+  const leido = leerSaldo(saldo);
+  if (costoPromedio === null) return { saldo: leido, costoPromedio: null };
+  leerPromedio(costoPromedio, 'costoPromedio');
+  return { saldo: leido, costoPromedio: costoPromedio as string };
+}
+
+/** Un costo unitario o promedio con sus 6 decimales; el cero negativo no existe. */
+const unitario = (valor: Decimal): string =>
+  valor.toDecimalPlaces(DECIMALES_UNITARIO, D.ROUND_HALF_UP).toFixed(DECIMALES_UNITARIO);
+
+const total = (valor: Decimal): string =>
+  valor.toDecimalPlaces(DECIMALES_TOTAL, D.ROUND_HALF_UP).toFixed(DECIMALES_TOTAL);
+
 /** Criterio 66: `costoTotal / cantidad` con 6 decimales. `("36.00", 12)` → `"3.000000"`. */
 export function costoUnitarioDeLinea(costoTotal: string, cantidad: number): string {
-  void costoTotal;
-  void cantidad;
-  throw new Error('No implementado');
+  const lineaLeida = leerLinea({ cantidad, costoTotal });
+  return unitario(lineaLeida.costoTotal.div(lineaLeida.cantidad));
 }
 
 /**
@@ -41,9 +117,11 @@ export function costoUnitarioDeLinea(costoTotal: string, cantidad: number): stri
  * unitario del ingreso; si no, (`saldo` × `costoPromedio` + `costoTotal`) / (`saldo` + `cantidad`) con 6 decimales.
  */
 export function promedioTrasIngreso(estado: EstadoDeCosto, ingreso: LineaDeCosto): string {
-  void estado;
-  void ingreso;
-  throw new Error('No implementado');
+  const { saldo, costoPromedio } = leerEstado(estado);
+  const linea = leerLinea(ingreso);
+  if (saldo <= 0 || costoPromedio === null) return unitario(linea.costoTotal.div(linea.cantidad));
+  const valorActual = new D(saldo).mul(costoPromedio);
+  return unitario(valorActual.add(linea.costoTotal).div(new D(saldo).add(linea.cantidad)));
 }
 
 /**
@@ -51,9 +129,10 @@ export function promedioTrasIngreso(estado: EstadoDeCosto, ingreso: LineaDeCosto
  * los dos `null`. `cantidad` es positiva (el valor absoluto de lo que sale).
  */
 export function costoDeSalida(cantidad: number, costoPromedio: string | null): CostoDeSalida {
-  void cantidad;
-  void costoPromedio;
-  throw new Error('No implementado');
+  const leida = leerEntero(cantidad, 'cantidad', 1, CANTIDAD_MAXIMA_MOVIMIENTO);
+  if (costoPromedio === null) return { costoUnitario: null, costoTotal: null };
+  const promedio = leerPromedio(costoPromedio, 'costoPromedio');
+  return { costoUnitario: unitario(promedio), costoTotal: total(promedio.mul(leida)) };
 }
 
 /**
@@ -65,9 +144,13 @@ export function promedioTrasAnularIngreso(
   estado: EstadoDeCosto,
   ingreso: LineaDeCosto,
 ): string | null {
-  void estado;
-  void ingreso;
-  throw new Error('No implementado');
+  const { saldo, costoPromedio } = leerEstado(estado);
+  const linea = leerLinea(ingreso);
+  const restante = saldo - linea.cantidad;
+  if (restante <= 0 || costoPromedio === null) return costoPromedio;
+  const valorRestante = new D(saldo).mul(costoPromedio).sub(linea.costoTotal);
+  if (valorRestante.isNegative()) return unitario(new D(0));
+  return unitario(valorRestante.div(restante));
 }
 
 /**
@@ -75,7 +158,9 @@ export function promedioTrasAnularIngreso(
  * promedio.
  */
 export function valorizado(saldo: number, costoPromedio: string | null): string | null {
-  void saldo;
-  void costoPromedio;
-  throw new Error('No implementado');
+  const leido = leerSaldo(saldo);
+  if (costoPromedio !== null) leerPromedio(costoPromedio, 'costoPromedio');
+  if (leido <= 0) return total(new D(0));
+  if (costoPromedio === null) return null;
+  return total(new D(costoPromedio).mul(leido));
 }

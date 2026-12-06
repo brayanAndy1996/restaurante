@@ -9,12 +9,15 @@ import {
   type ProveedoresConsultaValidada,
 } from '@restaurante/contratos';
 import { PipeUuid, PipeZod } from '../../nucleo/errores/pipes';
+import { Idempotente } from '../../nucleo/idempotencia';
+import { Permiso, RequiereModulo } from '../seguridad';
 import { ProveedoresService } from './proveedores.service';
 
 /**
- * Proveedores (historia 007, entrega 7b, criterios 63 a 65). Fase A: las rutas están declaradas sin `@Permiso` ni
- * `@RequiereModulo` (la fase C los agrega: `REGISTRAR_INGRESO_MERCADERIA` y módulo `INVENTARIO`; `Idempotency-Key`
- * opcional en las escrituras).
+ * Proveedores (historia 007, entrega 7b, criterios 63 a 65, 77 y 93): `REGISTRAR_INGRESO_MERCADERIA` (Cajero,
+ * Supervisor y Administrador) y módulo `INVENTARIO` sobre la sucursal activa, aunque los proveedores son de la empresa.
+ * Las escrituras aceptan `Idempotency-Key` opcional, como en 002. Orden de los interceptores como en 004: de abajo
+ * hacia arriba, el permiso, el módulo y la idempotencia.
  */
 @Controller('inventario/proveedores')
 export class ProveedoresController {
@@ -22,6 +25,8 @@ export class ProveedoresController {
 
   /** 200 `[proveedorRespuesta]`; 400; 403. */
   @Get()
+  @RequiereModulo('INVENTARIO')
+  @Permiso('REGISTRAR_INGRESO_MERCADERIA')
   listar(
     @Query(new PipeZod(proveedoresConsultaSchema)) consulta: ProveedoresConsultaValidada,
   ): Promise<ProveedorRespuesta[]> {
@@ -30,6 +35,9 @@ export class ProveedoresController {
 
   /** 201 `proveedorRespuesta`; 400; 403; 409 `CONFLICTO` (nombre o RUC repetidos). */
   @Post()
+  @Idempotente()
+  @RequiereModulo('INVENTARIO')
+  @Permiso('REGISTRAR_INGRESO_MERCADERIA')
   crear(
     @Body(new PipeZod(proveedorEntradaSchema)) entrada: ProveedorEntrada,
   ): Promise<ProveedorRespuesta> {
@@ -38,6 +46,9 @@ export class ProveedoresController {
 
   /** 200 `proveedorRespuesta`; 400; 403; 404; 409 `CONFLICTO`. */
   @Patch(':id')
+  @Idempotente()
+  @RequiereModulo('INVENTARIO')
+  @Permiso('REGISTRAR_INGRESO_MERCADERIA')
   modificar(
     @Param('id', PipeUuid) id: string,
     @Body(new PipeZod(proveedorModificarEntradaSchema)) entrada: ProveedorModificarEntrada,

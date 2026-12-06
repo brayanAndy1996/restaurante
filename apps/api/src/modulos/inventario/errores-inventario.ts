@@ -101,3 +101,25 @@ export const sinControlSoloEnCero = (indices: readonly number[]): ErrorAplicacio
       mensaje: 'Un producto sin control de stock solo puede contarse en 0',
     })),
   );
+
+/**
+ * 409 `CONFLICTO` de un proveedor (criterio 63): el nombre (sin distinguir mayúsculas ni espacios repetidos) o el RUC ya
+ * son de otro proveedor de la empresa. `campos` nombra cada uno que choca. El mensaje no dice de quién es.
+ */
+export const proveedorRepetido = (campos: readonly ('nombre' | 'ruc')[]): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CONFLICTO',
+    campos.length === 2
+      ? 'Ya existe un proveedor con ese nombre y con ese RUC'
+      : campos[0] === 'nombre'
+        ? 'Ya existe un proveedor con ese nombre'
+        : 'Ya existe un proveedor con ese RUC',
+    campos.map((campo) => ({
+      campo,
+      mensaje:
+        campo === 'nombre'
+          ? 'Ya existe un proveedor con ese nombre'
+          : 'Ya existe un proveedor con ese RUC',
+    })),
+  );
