@@ -79,7 +79,7 @@ La entrega 7a de la especificación 007, «Inventario: stock en la operación» 
 
 La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y ya está en `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a y 8b)» más abajo.
 
-La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada y pendiente de integrarla a `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
+La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada e integrada en `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
 
 ## Requisitos
 
