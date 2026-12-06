@@ -5,7 +5,7 @@ import type {
   StockProducto,
 } from '@restaurante/contratos';
 import { bajoMinimo, instanteDeCierre } from '@restaurante/dominio/inventario';
-import { QueryTypes, type Sequelize } from 'sequelize';
+import type { Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { AuditoriaService } from '../auditoria';
 import { CartaConsultaService } from '../carta';
@@ -13,15 +13,7 @@ import { SesionActual } from '../seguridad';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 import { noEncontrado } from './errores-inventario';
 import { InventarioConsultaService } from './inventario-consulta.service';
-import { cierreDe, MovimientosDeStock } from './movimientos';
-
-interface FilaMinimo {
-  producto_id: string;
-  saldo: number;
-  dia_saldo: string | null;
-  stock_minimo: number;
-  bajo_minimo_desde: Date | null;
-}
+import { MovimientosDeStock } from './movimientos';
 
 /**
  * Stock mínimo y alertas de la sucursal activa (historia 007, entrega 7b, criterios 86 a 89). El mínimo vive en
@@ -97,27 +89,19 @@ export class AlertasService {
   }
 
   /**
-   * Criterio 88: los productos bajo mínimo de la sucursal activa, del que bajó hace más tiempo al más reciente. Se
-   * miden con el saldo vigente (con el cierre pendiente aplicado, criterio 36), igual que `bajoMinimo` de
-   * `GET /inventario/stock`. Un producto inactivo se avisa igual que uno activo; uno que hoy es `SIN_CONTROL` nunca está bajo mínimo y no se avisa.
+   * Criterio 88: los productos bajo mínimo de la sucursal activa, del que bajó hace más tiempo al más reciente. Son
+   * exactamente los que `GET /inventario/stock` muestra con `bajoMinimo: true`: comparten su regla de visibilidad
+   * (`productosVisibles`) y su saldo vigente (con el cierre pendiente aplicado, criterio 36). Un producto inactivo se avisa
+   * igual que uno activo si la lista de stock lo muestra (saldo vigente distinto de 0); uno que hoy es `SIN_CONTROL` nunca
+   * está bajo mínimo y no se avisa (ronda 2, observación C1).
    */
   async alertas(): Promise<AlertasStockRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
     const dia = await this.movimientos.diaDe(sucursalId);
-    const filas = await this.conexion.query<FilaMinimo>(
-      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, stock_minimo, bajo_minimo_desde
-         FROM stock_sucursal
-        WHERE sucursal_id = $1 AND stock_minimo IS NOT NULL`,
-      { bind: [sucursalId], type: QueryTypes.SELECT },
-    );
-    const controles = await this.carta.controlDeStock(filas.map((f) => f.producto_id));
-    const alertas = filas.flatMap((fila) => {
-      const control = controles.get(fila.producto_id);
-      // Un producto inactivo bajo su mínimo sí se avisa (coincide con `bajoMinimo` del stock y con el aviso en tiempo real); uno
-      // que hoy es `SIN_CONTROL` nunca está bajo mínimo.
-      if (control === undefined || control.tipoControlStock === 'SIN_CONTROL') return [];
-      const tipo = control.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
-      const cierre = cierreDe(tipo, control.destinoSobrantes, fila.saldo, fila.dia_saldo, dia.hoy);
+    const visibles = await this.consultas.productosVisibles(sucursalId, dia.hoy, {});
+    const alertas = visibles.flatMap(({ producto, fila, cierre }) => {
+      if (fila === undefined || fila.stock_minimo === null) return [];
+      if (producto.tipoControlStock === 'SIN_CONTROL') return [];
       const saldo = cierre?.accion === 'MERMA' ? 0 : fila.saldo;
       if (!bajoMinimo(saldo, fila.stock_minimo)) return [];
       // Bajó con un movimiento o un cambio de mínimo ya registrado, o por un cierre que todavía nadie registró.
@@ -128,8 +112,8 @@ export class AlertasService {
           : dia.ahora);
       return [
         {
-          productoId: fila.producto_id,
-          nombre: control.nombre,
+          productoId: producto.productoId,
+          nombre: producto.nombre,
           saldo,
           stockMinimo: fila.stock_minimo,
           desde,

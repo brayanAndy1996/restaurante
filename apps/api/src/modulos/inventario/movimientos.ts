@@ -426,6 +426,43 @@ export class MovimientosDeStock {
     }
   }
 
+  /**
+   * Si el producto está bajo su mínimo en cada sucursal con el módulo `INVENTARIO` donde tiene fila y mínimo, medido con el
+   * saldo vigente de un producto de ese `tipo` (con el cierre pendiente aplicado, criterio 36) y como si tuviera control: lo
+   * que el `PATCH` de la carta necesita para avisar cuando el cambio de tipo saca al producto de las alertas o lo devuelve
+   * a ellas (historia 007, ronda 2, falla 2; criterios 87 a 89). Solo lee, sin bloquear: el `PATCH` ya tiene el producto
+   * `FOR UPDATE` y ninguna operación del producto puede estar en curso. Léase antes de registrar el cierre pendiente.
+   */
+  async bajoMinimoPorSucursal(
+    productoId: string,
+    tipo: ControlConStock,
+  ): Promise<Map<string, boolean>> {
+    const id = productoId.toLowerCase();
+    const filas = await this.conexion.query<{
+      sucursal_id: string;
+      saldo: number;
+      dia_saldo: string | null;
+      stock_minimo: number;
+    }>(
+      `SELECT sucursal_id, saldo, dia_saldo::text AS dia_saldo, stock_minimo
+         FROM stock_sucursal
+        WHERE producto_id = $1 AND stock_minimo IS NOT NULL
+        ORDER BY sucursal_id`,
+      { bind: [id], type: QueryTypes.SELECT },
+    );
+    const resultado = new Map<string, boolean>();
+    if (filas.length === 0) return resultado;
+    const destino = (await this.carta.controlDeStock([id])).get(id)?.destinoSobrantes ?? 'MERMA';
+    for (const fila of filas) {
+      if (!(await this.suscripciones.modulosDeSucursal(fila.sucursal_id)).includes('INVENTARIO'))
+        continue;
+      const { hoy } = await this.diaDe(fila.sucursal_id);
+      const saldo = vigenteDe(fila.saldo, cierreDe(tipo, destino, fila.saldo, fila.dia_saldo, hoy));
+      resultado.set(fila.sucursal_id, bajoMinimo(saldo, fila.stock_minimo));
+    }
+    return resultado;
+  }
+
   /** Cuáles de los productos tienen una fila de stock en la sucursal (tuvieron control alguna vez). No bloquea. */
   async conFilaDeStock(sucursalId: string, productoIds: readonly string[]): Promise<Set<string>> {
     if (productoIds.length === 0) return new Set();
@@ -735,7 +772,9 @@ export class MovimientosDeStock {
           saldo,
           ultimo_numero: numero,
           dia_saldo: diaSaldo,
-          costo_promedio: promedio,
+          // Una escritura sin movimientos (fijar o quitar el mínimo, mover el día del saldo) nunca toca el promedio guardado,
+          // tampoco el de un producto que hoy es porción (ronda 2, falla 1): solo un movimiento lo cambia.
+          costo_promedio: lista.length > 0 ? promedio : estado.costoPromedio,
           stock_minimo: minimo,
           bajo_minimo_desde: bajoDesde?.toISOString() ?? null,
         });

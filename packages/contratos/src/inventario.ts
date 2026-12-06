@@ -390,14 +390,15 @@ export const proveedoresRespuestaSchema = z.array(proveedorRespuestaSchema);
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * Número del documento: de 1 a 30 caracteres en mayúsculas, dígitos y guiones; se acepta en minúsculas y se
- * guarda en mayúsculas (criterio 72).
+ * Número del documento: de 1 a 30 caracteres, solo letras ASCII, dígitos y guiones; se acepta en minúsculas y se
+ * guarda en mayúsculas (criterio 72). Se valida ANTES de pasar a mayúsculas para que `ß`, `ı`, `ﬁ` o `ſ` se rechacen
+ * en vez de transliterarse a ASCII.
  */
 const numeroDocumentoSchema = z
   .string()
   .trim()
-  .toUpperCase()
-  .regex(/^[A-Z0-9-]{1,30}$/, 'Debe tener de 1 a 30 caracteres: letras, dígitos y guiones');
+  .regex(/^[A-Za-z0-9-]{1,30}$/, 'Debe tener de 1 a 30 caracteres: letras ASCII, dígitos y guiones')
+  .transform((numero) => numero.toUpperCase());
 
 /**
  * `documento` de un ingreso (criterio 72): `numero` obligatorio salvo con `SIN_DOCUMENTO`, con el que está

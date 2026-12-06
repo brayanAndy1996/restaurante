@@ -14,21 +14,34 @@ import {
   instanteDeCierre,
   sumarTotales,
   valorizado,
+  type CierreDePorciones,
 } from '@restaurante/dominio/inventario';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
-import { CartaConsultaService, CartaDisponibilidadService } from '../carta';
+import {
+  CartaConsultaService,
+  CartaDisponibilidadService,
+  type ProductoConControl,
+} from '../carta';
 import { SesionActual, UsuariosConsultaService } from '../seguridad';
 import { autorDe, nombresDeAutores, type AutorDeFila } from './autores';
 import { noEncontrado } from './errores-inventario';
 import { cierreDe, MovimientosDeStock, vigenteDe, type ControlConStock } from './movimientos';
 
-interface FilaStock {
+export interface FilaStock {
   producto_id: string;
   saldo: number;
   dia_saldo: string | null;
   costo_promedio: string | null;
   stock_minimo: number | null;
+  bajo_minimo_desde: Date | null;
+}
+
+/** Un producto de la lista de stock con la fila guardada y su cierre pendiente (la regla de visibilidad compartida). */
+export interface ProductoVisibleDeStock {
+  producto: ProductoConControl;
+  fila: FilaStock | undefined;
+  cierre: CierreDePorciones | null;
 }
 
 /** El detalle de origen de un movimiento `INGRESO` (criterio 84): proveedor y documento del ingreso. */
@@ -123,9 +136,37 @@ export class InventarioConsultaService {
   async stock(consulta: StockConsulta): Promise<StockSucursalRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
     const dia = await this.movimientos.diaDe(sucursalId);
+    const visibles = await this.productosVisibles(sucursalId, dia.hoy, consulta);
+    const ultimos = await this.ultimosMovimientos(
+      sucursalId,
+      visibles.map((v) => v.producto.productoId),
+    );
+    const filasDeLista = visibles.map((v): StockProducto =>
+      this.productoDeStock(v.producto, v.fila, dia.hoy, ultimos.get(v.producto.productoId)),
+    );
+    return {
+      sucursalId,
+      diaOperativo: dia.hoy,
+      productos: filasDeLista,
+      // La suma de los valorizados de la lista (los productos sin promedio no suman; criterio 85).
+      totalValorizado: sumarTotales(
+        filasDeLista.flatMap((p) => (p.valorizado === null ? [] : [p.valorizado])),
+      ),
+    };
+  }
+
+  /**
+   * La regla de visibilidad de la lista de stock (criterio 46), compartida con las alertas (criterio 88) para que coincidan
+   * siempre: los productos con control activos y disponibles en la sucursal, más los que tienen un saldo VIGENTE distinto de
+   * 0 aunque estén inactivos (el filtro se aplica sobre el saldo con el cierre pendiente aplicado, no sobre el guardado;
+   * criterios 36 y 46; ronda 8, falla 2). No bloquea ni escribe.
+   */
+  async productosVisibles(
+    sucursalId: string,
+    hoy: string,
+    consulta: Pick<StockConsulta, 'control' | 'buscar'>,
+  ): Promise<ProductoVisibleDeStock[]> {
     const filas = await this.filasDeStock(sucursalId);
-    // Los inactivos entran por tener saldo distinto de 0, y `saldo` es el vigente: el filtro se aplica sobre el saldo con
-    // el cierre pendiente aplicado, no sobre el guardado (criterios 36 y 46; ronda 8, falla 2).
     const guardados = [...filas.values()].filter((f) => f.saldo !== 0);
     const controles = await this.carta.controlDeStock(guardados.map((f) => f.producto_id));
     const conSaldo = guardados
@@ -136,7 +177,7 @@ export class InventarioConsultaService {
         return (
           vigenteDe(
             f.saldo,
-            cierreDe(tipo, control.destinoSobrantes, f.saldo, f.dia_saldo, dia.hoy),
+            cierreDe(tipo, control.destinoSobrantes, f.saldo, f.dia_saldo, hoy),
           ) !== 0
         );
       })
@@ -147,23 +188,18 @@ export class InventarioConsultaService {
       incluirIds: conSaldo,
       orden: 'NOMBRE',
     });
-    const ultimos = await this.ultimosMovimientos(
-      sucursalId,
-      productos.map((p) => p.productoId),
-    );
-    const filasDeLista = productos.map((p): StockProducto => {
-      const fila = filas.get(p.productoId);
-      return this.productoDeStock(p, fila, dia.hoy, ultimos.get(p.productoId));
+    return productos.map((producto) => {
+      const fila = filas.get(producto.productoId);
+      const tipo = producto.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
+      return {
+        producto,
+        fila,
+        cierre:
+          fila === undefined
+            ? null
+            : cierreDe(tipo, producto.destinoSobrantes, fila.saldo, fila.dia_saldo, hoy),
+      };
     });
-    return {
-      sucursalId,
-      diaOperativo: dia.hoy,
-      productos: filasDeLista,
-      // La suma de los valorizados de la lista (los productos sin promedio no suman; criterio 85).
-      totalValorizado: sumarTotales(
-        filasDeLista.flatMap((p) => (p.valorizado === null ? [] : [p.valorizado])),
-      ),
-    };
   }
 
   /**
@@ -370,7 +406,7 @@ export class InventarioConsultaService {
   ): Promise<Map<string, FilaStock>> {
     const filas = await this.conexion.query<FilaStock>(
       `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, costo_promedio::text AS costo_promedio,
-              stock_minimo
+              stock_minimo, bajo_minimo_desde
          FROM stock_sucursal
         WHERE sucursal_id = $1 AND ($2::uuid[] IS NULL OR producto_id = ANY($2::uuid[]))`,
       { bind: [sucursalId, productoIds ?? null], type: QueryTypes.SELECT },
