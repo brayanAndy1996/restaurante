@@ -16,7 +16,9 @@ describe('documentoIngresoEntradaSchema: el número necesita una letra o un díg
 
   it('rechaza solo guiones con cualquier tipo de documento que lleva número', () => {
     for (const tipo of ['FACTURA', 'BOLETA', 'GUIA_REMISION', 'NOTA_VENTA']) {
-      expect(documentoIngresoEntradaSchema.safeParse({ tipo, numero: '-' }).success, tipo).toBe(false);
+      expect(documentoIngresoEntradaSchema.safeParse({ tipo, numero: '-' }).success, tipo).toBe(
+        false,
+      );
     }
   });
 

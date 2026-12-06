@@ -236,7 +236,9 @@ describe('R3-F1: un PATCH de tipo y destino a la vez que saca al producto de las
   it('control: el PATCH de solo { SIN_CONTROL } publica exactamente [false]', async () => {
     const p = await conCierrePendiente();
 
-    const { eventos } = await conEventos(ctx, () => patchCarta(p, { tipoControlStock: 'SIN_CONTROL' }));
+    const { eventos } = await conEventos(ctx, () =>
+      patchCarta(p, { tipoControlStock: 'SIN_CONTROL' }),
+    );
 
     expect(valoresDe(eventos, p)).toEqual([false]);
     expect(await enAlertas(p)).toBeUndefined();
