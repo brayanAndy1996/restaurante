@@ -53,10 +53,30 @@ describe('cabeceras de la carta (criterio 80)', () => {
   it('la carta se guarda 30 s y se sirve 60 s más mientras se renueva', async () => {
     expect(CACHE_CONTROL_CARTA).toBe('public, s-maxage=30, stale-while-revalidate=60');
     const reglas = (await config.headers?.()) ?? [];
-    const deCarta = reglas.filter((regla) => !regla.source.startsWith('/m/'));
+    // La carta es la regla de dos tramos; el modo mesa (`/m/…`) y el pedido (`…/pedido…`) tienen la suya, sin caché.
+    const deCarta = reglas.filter(
+      (regla) => !regla.source.startsWith('/m/') && !regla.source.includes('/pedido'),
+    );
     // Solo `/<empresa>/<sucursal>`: la lista de sucursales de `/<empresa>` no se guarda.
     expect(deCarta).toHaveLength(1);
     expect(deCarta[0]?.source).toMatch(/:sucursal/);
     expect(deCarta[0]?.headers).toEqual([{ key: 'Cache-Control', value: CACHE_CONTROL_CARTA }]);
+  });
+});
+
+describe('cabeceras del pedido web (008, criterio 101)', () => {
+  const SIN_GUARDAR = [
+    { key: 'Cache-Control', value: 'private, no-store' },
+    { key: 'X-Robots-Tag', value: 'noindex' },
+    { key: 'Referrer-Policy', value: 'no-referrer' },
+  ];
+
+  it('`/pedido` y `/pedido/<id>` no se guardan, no se indexan y no dejan su dirección en el Referer', async () => {
+    const reglas = (await config.headers?.()) ?? [];
+    const dePedido = reglas.filter((regla) => regla.source.includes('/pedido'));
+    expect(dePedido).toHaveLength(1);
+    expect(dePedido[0]?.headers).toEqual(SIN_GUARDAR);
+    // Una sola regla para las dos direcciones (`:id*` admite cero o más tramos).
+    expect(dePedido[0]?.source).toMatch(/\/pedido\/:id\*$/);
   });
 });

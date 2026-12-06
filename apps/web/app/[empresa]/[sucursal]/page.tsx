@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CartaWeb } from '@/componentes/CartaWeb';
+import { CargadorPedido } from '@/componentes/pedido/CargadorPedido';
 import { obtenerCarta } from '@/lib/api-servidor';
+import { esImagenOptimizable } from '@/lib/imagenes';
 import { resumenDeHorario } from '@/lib/horario';
+import type { ProductoMesa } from '@/lib/pedido';
 
 // La carta se arma en el servidor con los datos de la API guardados hasta 30 segundos (criterio 80). El
 // `Cache-Control` de la respuesta lo fija `next.config.ts`.
@@ -47,11 +50,29 @@ export default async function Carta({ params }: Props) {
   const { empresa, sucursal } = await params;
   const carta = await obtenerCarta(empresa, sucursal);
   if (!carta) notFound();
+  const empresaSlug = empresa.toLowerCase();
+  const sucursalSlug = sucursal.toLowerCase();
+  // Para el carrito de la carta de la sucursal (8b, criterio 95): a la hoja de producto solo le llega lo que
+  // necesita, igual que al modo mesa (`/m/[codigo]`).
+  const productos: ProductoMesa[] = carta.familias.flatMap((familia) =>
+    familia.productos.map(({ id, nombre, descripcion, fotoUrl, precio, grupos }) => ({
+      id,
+      nombre,
+      descripcion,
+      fotoUrl: esImagenOptimizable(fotoUrl) ? fotoUrl : null,
+      precio,
+      grupos,
+    })),
+  );
   return (
-    <CartaWeb
-      carta={carta}
-      empresaSlug={empresa.toLowerCase()}
-      sucursalSlug={sucursal.toLowerCase()}
-    />
+    <>
+      <CartaWeb carta={carta} empresaSlug={empresaSlug} sucursalSlug={sucursalSlug} />
+      <CargadorPedido
+        empresaSlug={empresaSlug}
+        sucursalSlug={sucursalSlug}
+        productos={productos}
+        horario={carta.sucursal.horario}
+      />
+    </>
   );
 }

@@ -3,10 +3,14 @@ import {
   CODIGO_MESA_REGEX,
   SLUG_DE_RUTA_REGEX,
   cartaPublicaSchema,
+  condicionesPedidoSchema,
   empresaPublicaSchema,
+  estadoPedidoPublicoSchema,
   mesaPublicaSchema,
   type CartaPublica,
+  type CondicionesPedido,
   type EmpresaPublica,
+  type EstadoPedidoPublicoRespuesta,
   type MesaPublica,
 } from '@restaurante/contratos';
 import { ErrorApi, pedirApi, rutaCarta, rutaMesa, urlApiInterna } from './api';
@@ -64,4 +68,47 @@ export function obtenerCarta(empresa: string, sucursal: string): Promise<CartaPu
 export function obtenerMesa(codigo: string): Promise<MesaPublica | null> {
   if (!CODIGO_MESA_REGEX.test(codigo)) return Promise.resolve(null);
   return leer(rutaMesa(codigo), mesaPublicaSchema, { cache: 'no-store' });
+}
+
+/**
+ * `GET /publico/cartas/:empresa/:sucursal/condiciones-pedido` (008, criterio 15), completa: modalidades, costo de
+ * envío con sus distritos, pedido mínimo y formas de pago. `/pedido` se arma con esto en el servidor y nunca se
+ * guarda: el CDN la guarda 30 s, pero esta página decide si recibe pedidos y no debe heredar una respuesta vieja.
+ */
+export function obtenerCondiciones(
+  empresa: string,
+  sucursal: string,
+): Promise<CondicionesPedido | null> {
+  if (!SLUG_DE_RUTA_REGEX.test(empresa) || !SLUG_DE_RUTA_REGEX.test(sucursal)) {
+    return Promise.resolve(null);
+  }
+  return leer(`${rutaCarta(empresa, sucursal)}/condiciones-pedido`, condicionesPedidoSchema, {
+    cache: 'no-store',
+  });
+}
+
+const ID_DE_PEDIDO_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `GET /publico/cartas/:empresa/:sucursal/pedidos/:id` (008, criterio 32): el estado de un pedido web. Nunca se
+ * guarda (criterio 101). Un `id` que no tiene forma de identificador no llega a la API; uno que no existe, o que es de
+ * otra empresa o sucursal, vuelve como `null` (404 de la API).
+ */
+export function obtenerEstadoPedido(
+  empresa: string,
+  sucursal: string,
+  id: string,
+): Promise<EstadoPedidoPublicoRespuesta | null> {
+  if (
+    !SLUG_DE_RUTA_REGEX.test(empresa) ||
+    !SLUG_DE_RUTA_REGEX.test(sucursal) ||
+    !ID_DE_PEDIDO_REGEX.test(id)
+  ) {
+    return Promise.resolve(null);
+  }
+  return leer(
+    `${rutaCarta(empresa, sucursal)}/pedidos/${encodeURIComponent(id.toLowerCase())}`,
+    estadoPedidoPublicoSchema,
+    { cache: 'no-store' },
+  );
 }

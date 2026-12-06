@@ -2,7 +2,7 @@
 
 import type { AvisoDeMesa } from '@/lib/llamados';
 import { Aviso } from './Aviso';
-import { Hoja } from './Hoja';
+import { Hoja } from '../comun/Hoja';
 
 interface Props {
   /** "llamar" o "cuenta". */

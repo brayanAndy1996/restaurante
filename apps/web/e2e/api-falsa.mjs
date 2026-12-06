@@ -21,12 +21,16 @@ import { createServer } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
 import {
   cartaPublicaSchema,
+  condicionesPedidoSchema,
   disponibilidadPublicaSchema,
   empresaPublicaSchema,
   estadoLlamadoPublicoSchema,
+  estadoPedidoPublicoSchema,
   llamadoEntradaSchema,
   llamadoPublicoSchema,
   mesaPublicaSchema,
+  pedidoPublicoSchema,
+  pedidoWebEntradaSchema,
 } from '@restaurante/contratos';
 import { calcularLinea, totalOrden } from '@restaurante/dominio';
 
@@ -382,6 +386,48 @@ const estadisticas = { total: 0, conIfNoneMatch: 0, respuestas304: 0 };
 const llamados = new Map();
 const simulacion = { cerrado: false, limite: 0, caidas: 0, error: 0, conflictos: 0, recibidos: 0 };
 
+// Pedido web (008, 8b): las condiciones de "Sabor Norteño · Miraflores" (S1 de `spec.md`: recojo y delivery, envío por
+// distrito, mínimo S/ 30.00, efectivo, Yape, Plin y tarjeta) y los pedidos recibidos, idempotentes por `id`. Las
+// rutas de control de arriba (`caida`, `error`, `conflicto`) también valen para `POST …/pedidos`, y
+// `/__control/pedido-rechazo/<código>/<estado>` hace que el siguiente pedido se rechace con ese código.
+const pedidosWeb = new Map();
+// `estado` y `tiempo` son lo que dice `GET …/pedidos/:id` (criterio 32) de cualquier pedido recibido; `consultas`
+// cuenta cuántas veces se preguntó. `/__control/pedido-estado/<estado>[/<minutos>]` los cambia (como el Cajero al
+// confirmar o rechazar), `/__control/pedido-consultas` los cuenta, y `/__control/pedido-sin-whatsapp` quita el
+// WhatsApp de la sucursal.
+const pedidoWeb = {
+  rechazo: null,
+  condiciones: null,
+  estado: 'PENDIENTE',
+  tiempo: null,
+  consultas: 0,
+  sinWhatsapp: false,
+};
+// `abre-pronto` (la empresa `turnos`) abre dentro de unas horas: su carta sale "Cerrado ahora" y `condiciones-pedido`
+// dice `FUERA_DE_HORARIO`, sin tocar `/__control/cerrado` (que es del modo mesa).
+function condicionesDelPedido(sucursalSlug = 'miraflores') {
+  const cerrado = simulacion.cerrado || sucursalSlug === 'abre-pronto';
+  return {
+    recibePedidos: !cerrado,
+    motivo: cerrado ? 'FUERA_DE_HORARIO' : null,
+    recojo: true,
+    envio: true,
+    costoEnvio: {
+      modo: 'POR_DISTRITO',
+      fijo: null,
+      distritos: [
+        { nombre: 'Miraflores', costo: '5.00' },
+        { nombre: 'San Isidro', costo: '7.00' },
+        { nombre: 'Surquillo', costo: '6.00' },
+      ],
+    },
+    pedidoMinimo: '30.00',
+    formasPago: ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'],
+    tiempoEstimadoMinutos: 40,
+    ...pedidoWeb.condiciones,
+  };
+}
+
 function pendienteDeLaMesa() {
   return [...llamados.values()].find((l) => l.estado === 'PENDIENTE') ?? null;
 }
@@ -581,7 +627,29 @@ const servidor = createServer((req, res) => {
       simulacion.conflictos = Number(partes[2] ?? 1);
       return json(res, 200, { ok: true });
     }
+    if (partes[1] === 'pedido-rechazo') {
+      pedidoWeb.rechazo = { codigo: partes[2], estado: Number(partes[3] ?? 422) };
+      return json(res, 200, { ok: true });
+    }
+    if (partes[1] === 'pedido-condiciones' && partes[2]) {
+      pedidoWeb.condiciones = JSON.parse(decodeURIComponent(partes[2]));
+      return json(res, 200, { ok: true });
+    }
+    if (partes[1] === 'pedido-estado' && partes[2]) {
+      pedidoWeb.estado = partes[2];
+      pedidoWeb.tiempo = partes[3] === undefined ? null : Number(partes[3]);
+      return json(res, 200, { ok: true });
+    }
+    if (partes[1] === 'pedido-consultas') return json(res, 200, { consultas: pedidoWeb.consultas });
+    if (partes[1] === 'pedido-sin-whatsapp') {
+      pedidoWeb.sinWhatsapp = true;
+      return json(res, 200, { ok: true });
+    }
     if (partes[1] === 'reiniciar') {
+      pedidosWeb.clear();
+      pedidoWeb.rechazo = null;
+      pedidoWeb.condiciones = null;
+      Object.assign(pedidoWeb, { estado: 'PENDIENTE', tiempo: null, consultas: 0, sinWhatsapp: false });
       llamados.clear();
       Object.assign(simulacion, {
         cerrado: false,
@@ -645,6 +713,42 @@ const servidor = createServer((req, res) => {
         carta(empresa.datos, sucursal, empresa.familias),
         CACHE_CONTROL_CARTA,
       );
+    }
+    if (
+      partes.length === 5 &&
+      partes[4] === 'condiciones-pedido' &&
+      (sucursal.slug === 'miraflores' || sucursal.slug === 'abre-pronto')
+    ) {
+      return conEtag(
+        req,
+        res,
+        condicionesPedidoSchema.parse(condicionesDelPedido(sucursal.slug)),
+        'public, max-age=0, s-maxage=30',
+      );
+    }
+    if (partes.length === 5 && partes[4] === 'pedidos' && req.method === 'POST') {
+      return crearPedidoWeb(req, res, empresa);
+    }
+    // El estado de un pedido (criterio 32): 404 si no existe o es de otra sucursal, como la API real.
+    if (partes.length === 6 && partes[4] === 'pedidos' && req.method === 'GET') {
+      const pedido = sucursal.slug === 'miraflores' ? pedidosWeb.get(partes[5].toLowerCase()) : undefined;
+      if (!pedido) return noEncontrado(res);
+      pedidoWeb.consultas += 1;
+      const cuerpo = estadoPedidoPublicoSchema.parse({
+        id: pedido.id,
+        numero: pedido.numero,
+        tipo: pedido.tipo,
+        estado: pedidoWeb.estado,
+        venceEn: pedido.venceEn,
+        total: pedido.total,
+        tiempoEstimadoMinutos: pedidoWeb.estado === 'CONFIRMADO' ? pedidoWeb.tiempo : null,
+        whatsapp: {
+          url: pedidoWeb.sinWhatsapp
+            ? ''
+            : `https://wa.me/51987654321?text=Hola%2C%20consulto%20por%20mi%20pedido%20${pedido.numero}`,
+        },
+      });
+      return json(res, 200, cuerpo, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     }
     if (partes.length === 5 && partes[4] === 'disponibilidad') {
       return conEtag(
@@ -781,6 +885,98 @@ const servidor = createServer((req, res) => {
 
   return noEncontrado(res);
 });
+
+/** `POST …/pedidos` (008, criterio 16): lo mismo que la API real, con los mismos códigos de error. */
+function crearPedidoWeb(req, res, empresa) {
+  let texto = '';
+  req.on('data', (trozo) => (texto += trozo));
+  req.on('end', () => {
+    const error = (estado, codigo, mensaje, extra = {}) =>
+      json(res, estado, { codigo, mensaje, ...extra }, { 'Cache-Control': 'no-store' });
+    simulacion.recibidos += 1;
+    if (simulacion.caidas > 0) {
+      simulacion.caidas -= 1;
+      return req.socket.destroy();
+    }
+    if (simulacion.error > 0) {
+      const estado = simulacion.error;
+      simulacion.error = 0;
+      return error(estado, 'ERROR_INTERNO', 'Error interno');
+    }
+    if (simulacion.conflictos > 0) {
+      simulacion.conflictos -= 1;
+      return error(409, 'CONFLICTO', 'La operación con esa clave sigue en curso');
+    }
+    let entrada;
+    try {
+      entrada = pedidoWebEntradaSchema.parse(JSON.parse(texto));
+    } catch {
+      return error(400, 'DATOS_INVALIDOS', 'Datos inválidos');
+    }
+    const previo = pedidosWeb.get(entrada.id.toLowerCase());
+    if (previo) return json(res, 201, previo, { 'Cache-Control': 'no-store' });
+    if (pedidoWeb.rechazo) {
+      const { codigo, estado } = pedidoWeb.rechazo;
+      pedidoWeb.rechazo = null;
+      const extra =
+        codigo === 'DEMASIADOS_PEDIDOS'
+          ? { reintentarEnSegundos: 127 }
+          : codigo === 'PEDIDO_MINIMO'
+            ? { faltante: '12.00' }
+            : {};
+      const mensajes = {
+        PEDIDO_MINIMO: 'El pedido mínimo para delivery es S/ 30.00. Te faltan S/ 12.00',
+      };
+      return error(estado, codigo, mensajes[codigo] ?? codigo, extra);
+    }
+    if (simulacion.cerrado) {
+      return error(409, 'FUERA_DE_HORARIO', 'El local está cerrado. Vuelve a pedir en nuestro horario');
+    }
+    if (entrada.consentimiento !== true) {
+      return error(422, 'CONSENTIMIENTO_REQUERIDO', 'Acepta el tratamiento de tus datos personales', {
+        campos: [{ campo: 'consentimiento', mensaje: 'Debes aceptar el tratamiento de tus datos personales' }],
+      });
+    }
+    const condiciones = condicionesDelPedido();
+    const { lineas, rechazos } = lineasDelLlamado(entrada, empresa.familias);
+    if (rechazos.length > 0) {
+      return error(422, 'PRODUCTO_NO_VENDIBLE', 'El producto está agotado', { campos: rechazos });
+    }
+    const subtotal = totalOrden(
+      lineas.map((l) => ({ precioUnitario: l.precioUnitario, cantidad: l.cantidad, cantidadAnulada: 0 })),
+    );
+    const tarifa = condiciones.costoEnvio.distritos.find((d) => d.nombre === entrada.entrega?.distrito);
+    if (entrada.tipo === 'ENVIO' && !tarifa) {
+      return error(422, 'DISTRITO_SIN_COBERTURA', 'No llegamos a ese distrito', {
+        campos: [{ campo: 'entrega.distrito', mensaje: 'No llegamos a ese distrito' }],
+      });
+    }
+    const costoEnvio = entrada.tipo === 'ENVIO' ? tarifa.costo : '0.00';
+    const total = (Number(subtotal) + Number(costoEnvio)).toFixed(2);
+    const creadoEn = new Date();
+    const numero = pedidosWeb.size + 1;
+    const respuesta = pedidoPublicoSchema.parse({
+      id: entrada.id.toLowerCase(),
+      numero,
+      tipo: entrada.tipo,
+      estado: 'PENDIENTE',
+      creadoEn: creadoEn.toISOString(),
+      venceEn: new Date(creadoEn.getTime() + 30 * 60_000).toISOString(),
+      lineas,
+      subtotal,
+      costoEnvio: entrada.tipo === 'ENVIO' ? costoEnvio : null,
+      envioPorCoordinar: false,
+      total,
+      vueltoEstimado:
+        entrada.pago.pagaCon === undefined
+          ? null
+          : (Number(entrada.pago.pagaCon) - Number(total)).toFixed(2),
+      whatsapp: { url: `https://wa.me/51987654321?text=Pedido%20${numero}` },
+    });
+    pedidosWeb.set(respuesta.id, respuesta);
+    json(res, 201, respuesta, { 'Cache-Control': 'no-store' });
+  });
+}
 
 servidor.listen(PUERTO, () => {
   console.log(`API falsa de la carta web en ${BASE}`);

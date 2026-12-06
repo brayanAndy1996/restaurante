@@ -154,7 +154,13 @@ components:
     height: '72px'
 ---
 
-<!-- Dirección de diseño de la historia 005 (T21), aprobada por el usuario el 2026-11-03 con tres ajustes: presupuesto de 140 kB, color de la marca conservado con texto blanco o casi negro, y familias en una fila fija que se desliza de lado. La muestra visual es `diseno/carta-web.html` (se abre directo en el navegador; ver su comentario inicial). Los valores de color son los de la muestra con la marca de ejemplo `#CB4D29`; en la aplicación real salen de `packages/dominio` (`colorDeMarcaAccesible` y `colorDeMarcaSobreBlanco`), nunca escritos a mano. -->
+<!-- Dirección de diseño de la historia 005 (T21), aprobada por el usuario el 2026-11-03 con tres ajustes: presupuesto de 140 kB, color de la marca conservado con texto blanco o casi negro, y familias en una fila fija que se desliza de lado. La muestra visual es `diseno/carta-web.html` (se abre directo en el navegador; ver su comentario inicial). Los valores de color son los de la muestra con la marca de ejemplo `#CB4D29`; en la aplicación real salen de `packages/dominio` (`colorDeMarcaAccesible` y `colorDeMarcaSobreBlanco`), nunca escritos a mano.
+
+     Ampliación de la historia 008, entrega 8b (T34, 2026-12-05), para pedir desde la carta de la sucursal (no el
+     modo mesa): la barra "Tu pedido" y la hoja del pedido de esa carta (criterios 95, 96), la página de datos
+     `/pedido` (criterio 97), la página de estado `/pedido/<id>` (criterios 99, 100) y el aviso de "no recibimos
+     pedidos" (criterio 95). No cambia nada del modo mesa ni de la carta de solo lectura; reusa sus mismos
+     componentes, tokens y tono. Aprobada por el usuario el 2026-12-05. -->
 
 # Design System: Carta web del restaurante
 
@@ -176,6 +182,9 @@ Sobriedad: sin degradados, vidrio ni sombras decorativas (la única sombra es la
 - Fuentes del sistema, cifras tabulares, precios siempre en negrita.
 - Dos hojas inferiores (producto y "Tu pedido") y una barra fija abajo en el modo mesa.
 - Estados dichos con palabras y un icono; el color solo los acompaña.
+- **(8b)** La carta de la sucursal (no la de mesa) gana la misma barra y la misma hoja de producto cuando el local
+  recibe pedidos web; sin eso, un aviso sobre la carta de solo lectura lo dice. Pedir ahí termina en dos páginas
+  propias (`/pedido` y `/pedido/<id>`), no en hojas, porque el cliente puede cerrar la pestaña y volver.
 
 ## Colors
 
@@ -237,9 +246,14 @@ Móvil primero, una sola columna desde 320 px; se diseña a 360 × 740. Escala d
 - **Fila de producto:** nombre, descripción de hasta dos líneas y precio a la izquierda; foto de 96 × 96 a la derecha (solo si el producto tiene); divisor de 1 px. Sin foto, el texto ocupa todo el ancho. Combos y menú del día suman una línea "Incluye…" o la lista de sus partes.
 - **Modo mesa:** cada fila entera es un botón (un `<button>` estirado sobre la fila, sin controles anidados) con un "+" de 44 px sobre la esquina de la foto; "N en tu pedido" aparece junto al precio.
 - **Barra fija (modo mesa):** de abajo hacia arriba, "Llamar al mozo" y "Pedir la cuenta" (48 px, lado a lado) y encima "Ver tu pedido · 4 platos · S/ 132.00" (56 px) cuando hay pedido, o el estado del llamado cuando lo hay. Si hay las dos cosas (un pedido nuevo mientras el anterior sigue pendiente), el estado va encima de "Ver tu pedido": el cliente no pierde el acceso a lo que está armando. Es la zona del pulgar y respeta `env(safe-area-inset-bottom)`. La isla mide su alto y lo deja en `--altura-barra` para que la carta no quede tapada.
+- **Barra fija (carta de la sucursal, 8b; criterio 95):** la misma barra del modo mesa, pero sin "Llamar al mozo" ni "Pedir la cuenta" (no hay mozo ni mesa en este flujo): un solo botón, "Tu pedido · 3 · S/ 54.80" (56 px, texto centrado en las dos partes: cantidad de líneas y total con `totalOrden`), que abre la hoja del pedido. Aparece solo cuando `condiciones-pedido` dice que el local recibe pedidos (`recibePedidos`) y hay al menos una línea; antes de eso no ocupa espacio. Si el local no recibe pedidos, no hay barra: el aviso va arriba de la carta (ver "Avisos y estados del pedido web").
 - **Hojas inferiores:** suben desde abajo con asa de 40 × 4 px, esquinas superiores de 16 px y cortina de tinta al 45 %; alto máximo del 92 % de la pantalla, con el cuerpo desplazable y el pie (total y botón principal) siempre a la vista. Desde 768 px siguen siendo hojas de 560 px centradas.
 - **Hoja de producto:** foto de 72 px, nombre y precio base; descripción; un grupo por cada grupo de modificadores (nombre, etiqueta "Obligatorio" u "Opcional" y la regla en palabras: "Elige 1", "Elige hasta 2"; opciones de 56 px con control nativo de 24 px y el extra a la derecha); cantidad de 1 a 20 con − y + de 48 px; indicaciones (hasta 140); pie con "Agregar al pedido" y el precio de la línea.
 - **Hoja "Tu pedido":** una línea por plato ("2 × Lomo saltado", opciones, indicaciones, precio, "Editar" y "Quitar" de 48 px), nota para el mozo (hasta 140) y, en el pie, el total, la frase "El mozo revisará tu pedido contigo antes de mandarlo a cocina" y "Enviar al mozo".
+- **Hoja del pedido web (8b; criterio 96):** el mismo patrón que "Tu pedido" (mismo `Hoja`, misma lista de líneas con "Editar" y "Quitar", mismas 48 px), con tres diferencias porque aquí no hay mozo que revise nada en el momento: (1) sin nota para el mozo — la nota del pedido se pide después, en `/pedido`; (2) debajo del total, si es delivery y el subtotal no llega al mínimo, una línea de aviso ("Te faltan S/ 12.00 para el delivery") en vez de la frase "El mozo revisará…"; (3) el botón del pie dice **"Continuar"**, no "Enviar al mozo", porque no envía nada todavía: lleva a `/pedido` a llenar los datos. "Continuar" se apaga con el mismo criterio que hoy apaga "Enviar al mozo" (una línea agotada marcada "Se agotó", motivo visible) más el pedido mínimo sin alcanzar. El carrito vive en `localStorage` (no `sessionStorage`: el cliente de delivery suele cerrar y volver) por sucursal, y se descarta 24 horas después de su último cambio o al enviar el pedido.
+
+- **Página de datos (`/pedido`, 8b; criterio 97):** no es una hoja — el cliente puede cerrarla y volver, así que es una página propia, de una sola columna, con la misma cabecera de marca reducida (logo y nombre, sin la fila de familias) para que no se sienta ajena a la carta. De arriba abajo: "Para recoger" / "Delivery" como dos botones de 48 px lado a lado (solo las modalidades que la sucursal tiene disponibles; con una sola, no hay elección); los campos "Tu nombre", "Tu celular" (con la máscara de 9 dígitos); en delivery, "Dirección", "Referencia" y, si la sucursal cobra `POR_DISTRITO`, "Distrito" (una lista, no texto libre: no tiene sentido escribir un distrito que no se va a cobrar); "Forma de pago" como grupo de opciones (igual que un grupo de modificadores) con las de la sucursal; "¿Con cuánto pagas?" solo con efectivo elegido; "¿Necesitas factura?" como casilla que revela "RUC"; "Nota para el pedido" (hasta 140, opcional); el resumen (subtotal, envío — "a coordinar" en vez de un monto cuando corresponde — total y, si hay "con cuánto pagas", el vuelto); la casilla de consentimiento (sin marcar) con el texto exacto de `TEXTO_CONSENTIMIENTO` y el nombre del restaurante puesto en su lugar ("Acepto que Sabor Norteño use mis datos para atender este pedido y recordarlos en mis próximos pedidos, según su política de privacidad."), con "política de privacidad" como enlace subrayado a `POLITICA_PRIVACIDAD_URL`; y "Recordar mis datos en este celular" (sin marcar, aparte del consentimiento: guarda solo nombre, celular y dirección en el navegador, nunca sustituye al consentimiento del pedido siguiente). El pie es fijo, como en las hojas: "Enviar pedido", apagado hasta que el formulario esté completo (motivo visible: "Acepta el uso de tus datos para enviar tu pedido" es el único que de verdad bloquea sin que haya un campo vacío que señalar, porque la casilla puede estar al fondo de una pantalla larga). Cada error de un campo va debajo de él, en rojo, enlazado con `aria-describedby` (criterio 104); un error que no es de un campo (ver "Avisos y estados del pedido web") va arriba del formulario.
+- **Página del pedido (`/pedido/<id>`, 8b; criterios 99–101):** una sola pantalla, sin cabecera de marca completa (basta el nombre de la sucursal en chico): el número del pedido como título ("Pedido 1"), el estado actual con su icono y su frase (ver "Avisos y estados del pedido web"), y el botón principal de la pantalla, que cambia con el estado: "Enviar por WhatsApp" mientras espera confirmación (abre `whatsapp.url` con un toque, nunca solo; los navegadores bloquean el `window.open` que no viene de un toque), o nada si ya se resolvió. Debajo, siempre visible y de texto, "Escribir al local" (mismo enlace de WhatsApp, reconstruido con "consulto por mi pedido N"). Sin cabecera de marca a todo color aquí porque esta página no tiene que convencer de nada: el cliente ya pidió, solo necesita la respuesta. `Cache-Control: private, no-store`, sin indexar.
 
 ## Elevation & Depth
 
@@ -288,9 +302,49 @@ Baldosa de fondo suave, borde de 1 px, icono, título de 16 px en negrita y una 
 
 **Pendiente (M5, revisión de 5b): textos de rechazo de la API.** Los 422 por línea (`AGOTADO`, `MODIFICADOR_NO_DISPONIBLE: <id>`, `MENOS_DEL_MINIMO`…) se traducen aquí a frases ("Se agotó", "Huevo frito ya no está disponible", "Cambiaron las opciones de este plato. Edítalo") leyendo el texto del campo `mensaje`, que la API arma para quien depura. Si la API cambia esos textos, `motivoDeLinea` (`lib/llamados.ts`) cae en "Ya no se vende" sin avisar. Conviene que la API entregue un código estable por línea; hoy no se cambia.
 
+### Avisos y estados del pedido web (8b)
+
+Mismo vocabulario visual que los avisos de arriba (baldosa, icono, título y frase; nunca solo color) para que el cliente no vea dos sistemas distintos en la misma carta, pero las frases son propias: "mozo" no aparece en ningún texto de este flujo porque no hay mozo. Cada código de la API (criterios 29 y 98) se traduce aquí; la interfaz **nunca** muestra el código.
+
+**Sobre la carta, cuando no recibe pedidos (criterio 95).** Una baldosa fija arriba de la lista, antes de la primera familia (no una hoja: la carta sigue siendo de lectura y el cliente debe poder seguir viéndola):
+
+- Fuera de horario (`motivo: 'FUERA_DE_HORARIO'`, de `condiciones-pedido`): "Cerrado ahora · abre a las 12:00" (informativo, reloj) — la hora sale del horario de la sucursal, siempre en el huso de Lima.
+- Sin pedidos web (`motivo: 'NO_RECIBE_PEDIDOS'`): "Este local no está recibiendo pedidos por la web" (informativo, campana apagada). Sin una segunda frase: no hay nada que el cliente pueda hacer salvo volver otro día.
+
+**Al enviar el pedido desde `/pedido` (criterio 98), arriba del formulario, con `role="alert"`:**
+
+| Código | Frase |
+| --- | --- |
+| `FUERA_DE_HORARIO` | "El local acaba de cerrar. Vuelve a pedir en su horario." |
+| `PEDIDOS_NO_DISPONIBLES` | "El local dejó de recibir pedidos por la web. Escríbele por WhatsApp." |
+| `PEDIDO_PENDIENTE` | "Ya tienes un pedido esperando confirmación con este celular. Escríbenos por WhatsApp si quieres cambiarlo." con un enlace a su página de estado (si se conoce el id guardado) |
+| `DEMASIADOS_PEDIDOS` | "Enviaste varios pedidos seguidos. Espera {reintentarEnSegundos en minutos} y vuelve a intentarlo" (mismo redondeo a minutos que 005 para no leer "127 segundos") |
+| `CONSENTIMIENTO_REQUERIDO` | No es un aviso arriba: la casilla sin marcar se enfoca y se le subraya el borde en rojo, con "Acepta el uso de tus datos para enviar tu pedido" debajo, como cualquier otro campo. |
+| `MODALIDAD_NO_DISPONIBLE` | "Ese local ya no ofrece esa opción. Elige «Para recoger» o «Delivery»." (junto a los dos botones de modalidad) |
+| `DISTRITO_SIN_COBERTURA` | "No llegamos a ese distrito. Elige otro o escríbele por WhatsApp." (junto al campo "Distrito") |
+| `PEDIDO_MINIMO` | El texto que la API ya da en palabras ("El pedido mínimo para delivery es S/ 30.00. Te faltan S/ 12.00"), junto al resumen — se repite aquí lo mismo que ya se advirtió en la hoja del pedido, por si cambió algo en el camino. |
+| `PAGA_CON_INSUFICIENTE` | "Lo que escribiste no alcanza para pagar el pedido." junto al campo "¿Con cuánto pagas?" |
+| Una línea rechazada (`PRODUCTO_NO_VENDIBLE`, `SELECCION_INVALIDA`) | Igual que en la hoja del pedido ("Se agotó", "Ya no se vende"…): el cliente vuelve al carrito a corregirla, con "Enviar pedido" apagado mientras tanto. |
+| Sin red | "Sin conexión. Lo enviaremos cuando vuelva." (el `id` del pedido se guarda y reintenta solo, criterio 98) |
+| `CONFLICTO` o 5xx | Reintento silencioso con las esperas de 005 (1, 2 y 5 s); si no se resuelve, "Inténtalo otra vez en un momento. Si sigue igual, escríbele por WhatsApp al local." |
+
+**En `/pedido/<id>` (criterio 100), el estado con su icono y su frase (siempre con "Escribir al local" debajo):**
+
+- `PENDIENTE` (informativo, reloj): **"Esperando confirmación del local · vence en 25 min"** — los minutos son `venceEn − ahora`, redondeados hacia arriba, y se recalculan en cada consulta (cada 15 s o al volver a la pestaña).
+- `CONFIRMADO` (éxito, check): **"¡Confirmado! Estará listo en unos {tiempoEstimadoMinutos} minutos."** Sin tiempo estimado: "¡Confirmado! Ya lo estamos preparando."
+- `RECHAZADO` (error, alerta): **"El local no pudo aceptar tu pedido. Escríbele por WhatsApp"** — nunca el motivo del cajero (el estado público no lo trae; criterio 32).
+- `VENCIDO` (aviso, reloj): **"El local no confirmó a tiempo. Escríbele por WhatsApp o vuelve a pedir"** — con un enlace a la carta de la sucursal para armar el pedido otra vez.
+- `ANULADO` (aviso, alerta): **"Tu pedido fue anulado"** — sin más detalle (la anulación es un caso raro, con clave de supervisor; el cliente ya habló con el local para llegar ahí).
+
+**Botón de WhatsApp (criterio 99).** El mismo `boton-principal`, con el icono de WhatsApp a la izquierda del texto ("Enviar por WhatsApp" al recibir el pedido; "Escribir al local" como botón de texto en los demás estados, siempre presente). Abre `whatsapp.url` en una pestaña nueva (`target="_blank" rel="noopener"`), siempre desde el toque del cliente, nunca solo al cargar la página (los navegadores lo bloquean y, aunque no lo bloquearan, abrir WhatsApp sin que el cliente lo pida sería invasivo).
+
 ### Campos
 
 Área de texto blanca, borde de control, 8 px de radio, 16 px de letra, etiqueta siempre visible arriba y contador "0 de 140" abajo a la derecha. Foco: contorno de tinta de 3 px con 2 px de separación. Cursor y selección con la marca.
+
+**Campos del formulario de datos (8b; criterios 97, 104).** Mismo campo de texto para "Tu nombre", "Dirección", "Referencia" y "Nota"; el de celular y el de RUC usan el mismo campo pero con `inputmode="numeric"` (sin teclado de letras en un celular) y una máscara visual de espacios ("987 111 222") que no toca lo que se envía. `autocomplete`: `name` en el nombre, `tel` en el celular, `street-address` en la dirección — para que el navegador ofrezca autorrellenar, el mismo gesto que ya conoce de cualquier formulario de envío. "Modalidad", "Distrito" (cuando es una lista) y "Forma de pago" son grupos de opciones del mismo patrón que un grupo de modificadores (`fieldset`/`legend`, opciones de 56 px, control nativo): no hace falta un componente nuevo. "¿Necesitas factura?" es una casilla que, marcada, revela el campo "RUC" debajo (una transición de 150 ms, no instantánea, para que no parezca que el campo "salta"). Las casillas de "Recordar mis datos en este celular" y de consentimiento son filas de 48 px con el texto completo como etiqueta (todo el texto es la zona táctil, no solo el cuadrito), igual que las opciones de un grupo; la de consentimiento lleva el enlace a la política de privacidad subrayado dentro de su propio texto, que no dispara la casilla al tocarlo.
+
+**Resumen del pedido (8b).** La misma tabla de montos que ya usa la hoja del pedido (línea "Subtotal", línea "Envío" — o "a coordinar" en letra, nunca un `—` ni un espacio vacío — y el total en negrita), más una línea final "Vuelto: S/ 40.20" solo cuando hay "con cuánto pagas" y el envío no está por coordinar (si está por coordinar, el vuelto todavía no se puede calcular, y no se muestra una cifra que luego cambiaría).
 
 ### Foco, selección y detalles del navegador
 
@@ -306,6 +360,8 @@ Foco visible de 3 px en tinta (en el color del texto de la marca, blanco o casi 
 - **Do** mostrar montos como `S/ 28.00` con cifras tabulares, calculados por `packages/dominio`, y leerlos como "28 soles".
 - **Do** probar a 320 px y a 200 % de texto, con `prefers-reduced-motion` sin animación y con lector de pantalla en español.
 - **Do** que la carta se lea completa sin JavaScript y que la primera vista pese poco (criterio 88).
+- **Do** (8b) reusar `HojaDeProducto`, `Hoja` y `Monto` del modo mesa para el carrito de la carta de la sucursal, sin crear una hoja de producto distinta (criterio 95); mover esos tres a `componentes/comun/` si hace falta compartirlos, sin cambiar su comportamiento en el modo mesa (plan.md).
+- **Do** (8b) decir siempre con palabras cada código de rechazo del pedido web (criterio 98) y cada estado de `/pedido/<id>` (criterio 100); nunca un código ni "ocurrió un error" aquí tampoco.
 
 ### Don't:
 
@@ -317,3 +373,5 @@ Foco visible de 3 px en tinta (en el color del texto de la marca, blanco o casi 
 - **Don't** dejar un botón apagado sin decir por qué, ni mostrar un código de error al cliente.
 - **Don't** usar mayúsculas sostenidas, texto menor de 13 px ni campos de menos de 16 px.
 - **Don't** inventar fotos: sin foto, la fila usa todo el ancho para el texto.
+- **Don't** (8b) decir "mozo" en ningún texto del carrito, el formulario o la página del pedido: aquí no hay uno; se dice "el local".
+- **Don't** (8b) dejar que "Enviar pedido" se apague sin una frase que diga qué falta, ni abrir WhatsApp sin que el cliente lo toque (los navegadores lo bloquean, y aunque no lo bloquearan, sería invasivo).

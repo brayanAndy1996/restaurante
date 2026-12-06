@@ -38,9 +38,11 @@ function Incluye({ producto }: { producto: ProductoPublico }) {
   );
 }
 
-function MasSobreLaFoto() {
+/** Oculto hasta que una isla lo active: `oculto` es `true` tanto sin JavaScript como mientras no se sabe si hace
+ *  falta (carta de la sucursal, 8b, antes de que `PedidoEnCarta` sepa si el local recibe pedidos). */
+function MasSobreLaFoto({ oculto }: { oculto?: boolean }) {
   return (
-    <span className="foto__mas" aria-hidden="true">
+    <span className="foto__mas" aria-hidden="true" hidden={oculto}>
       <Icono nombre="mas" />
     </span>
   );
@@ -55,20 +57,28 @@ interface Props {
    * foto y el lugar de "N en tu pedido". La isla `Mesa` escucha el toque y rellena la etiqueta.
    */
   modoMesa?: boolean;
+  /**
+   * Carta de la sucursal (8b, criterio 95): el mismo botón "Agregar" del modo mesa, pero el HTML lo manda oculto
+   * (`hidden`) porque el servidor no sabe si el local recibe pedidos ahora; la isla `PedidoEnCarta` lo revela recién
+   * si `condiciones-pedido` dice `recibePedidos`. A diferencia del modo mesa, nunca se muestra si no recibe pedidos.
+   */
+  modoPedido?: boolean;
 }
 
 /**
  * Una fila de la carta (criterio 81): nombre, descripción de hasta dos líneas, lo que incluye si es combo o menú
  * del día, precio y foto de 96 px (solo si el producto tiene). Los atributos `data-*` son los ganchos de la isla
- * de disponibilidad (oculta lo que se agotó) y de la hoja de producto del modo mesa (tarea T24).
+ * de disponibilidad (oculta lo que se agotó) y de la hoja de producto del modo mesa (tarea T24) o de la carta de la
+ * sucursal (`PedidoEnCarta`, 8b).
  */
-export function Producto({ producto, indice, modoMesa = false }: Props) {
+export function Producto({ producto, indice, modoMesa = false, modoPedido = false }: Props) {
   const idNombre = `p-${producto.id}`;
   const conFoto = esImagenOptimizable(producto.fotoUrl);
+  const conBoton = modoMesa || modoPedido;
   return (
     <li className="fila" data-producto-id={producto.id}>
       <article
-        className={conFoto || !modoMesa ? 'producto' : 'producto producto--sin-foto'}
+        className={conFoto || !conBoton ? 'producto' : 'producto producto--sin-foto'}
         aria-labelledby={idNombre}
       >
         <div>
@@ -82,7 +92,7 @@ export function Producto({ producto, indice, modoMesa = false }: Props) {
               <span aria-hidden="true">{precioEnSoles(producto.precio)}</span>
               <span className="sr">{precioLeido(producto.precio)}</span>
             </p>
-            {modoMesa ? (
+            {conBoton ? (
               <span className="etiqueta" data-en-pedido hidden>
                 <Icono nombre="check" />
                 <span data-cuenta />
@@ -99,16 +109,17 @@ export function Producto({ producto, indice, modoMesa = false }: Props) {
               height={96}
               loading={indice < 4 ? 'eager' : 'lazy'}
             />
-            {modoMesa ? <MasSobreLaFoto /> : null}
+            {conBoton ? <MasSobreLaFoto oculto={modoPedido} /> : null}
           </div>
-        ) : modoMesa ? (
-          <MasSobreLaFoto />
+        ) : conBoton ? (
+          <MasSobreLaFoto oculto={modoPedido} />
         ) : null}
-        {modoMesa ? (
+        {conBoton ? (
           <button
             type="button"
             className="producto__boton"
             data-abrir
+            hidden={modoPedido ? true : undefined}
             aria-label={`${producto.nombre}, ${precioLeido(producto.precio)}. Agregar al pedido`}
           />
         ) : null}

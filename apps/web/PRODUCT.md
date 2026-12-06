@@ -3,6 +3,8 @@
 <!-- impeccable:product-schema 1 -->
 
 > Estado: aprobado por el usuario el 2026-11-03 (historia 005, entrega 5b), con tres ajustes: presupuesto de 140 kB, color de la marca conservado con texto blanco o casi negro y familias en una fila fija. Hereda del `PRODUCT.md` de la raíz lo que no se repite aquí (español de Perú, soles, WCAG 2.2 AA, datos del negocio). Esta superficie es **otra** que la PWA del personal: la ve el cliente del restaurante, no quien lo atiende.
+>
+> **Ampliación (008, entrega 8b), aprobada por el usuario el 2026-12-05:** la carta de la sucursal (no el modo mesa) gana un tercer camino, "pedir para llevar o delivery", con su propio carrito, formulario de datos y página de estado.
 
 ## Platform
 
@@ -12,13 +14,17 @@ web (Next.js, `apps/web`; servidor de Next con HTML renderizado en el servidor y
 
 El **cliente del restaurante**, sentado a su mesa, con **su propio celular** (Android de gama media con Chrome, o iPhone con Safari) y **datos móviles**, a veces con señal débil dentro del local. Escaneó el código QR pegado en la mesa (modo mesa) o abrió el enlace de la carta que le mandaron o encontró (carta por sucursal). No instala nada ni crea una cuenta. Puede ser una persona mayor, alguien con poca experiencia digital o alguien que lee con prisa mientras conversa; usa una mano, con luz del salón o sol de terraza.
 
+**(8b)** El mismo tipo de persona, pero **sin estar en el local**: en su casa, su trabajo o la calle, decidiendo si pide para recoger o que se lo lleven. Llegó al mismo enlace de la carta de la sucursal (no por un QR de mesa). Puede cerrar la pestaña a medio armar el pedido y volver horas después a terminarlo, o a revisar si ya se lo confirmaron.
+
 Quien lo atiende (Mozo, Cajero) usa la PWA de `apps/app`; esa superficie tiene su propio diseño ("Azulejo") y no se mezcla con esta.
 
 ## Product Purpose
 
 Que el cliente vea **qué hay y a cuánto**, sin esperar a que le traigan la carta, y, en la mesa, que **arme su pedido y lo mande al mozo**, o que **llame al mozo** o **pida la cuenta**, con un toque. Nada se cobra aquí y nada llega a cocina solo: el pedido es un aviso que el Mozo revisa con el cliente (criterio 72 de la historia 005).
 
-Éxito: en menos de 10 segundos desde que abre la carta el cliente encuentra un plato y su precio; en la mesa, manda un pedido de tres platos en menos de un minuto y sabe, con palabras, si el mozo ya lo vio. Una carta que carga rápido con datos móviles: la primera vista, de 400 kB como máximo (criterio 88).
+**(8b, historia 008).** Fuera de la mesa, en la carta de la sucursal, que el cliente que quiere **llevarse su pedido o que se lo lleven a su casa** lo arme igual que en la mesa, deje sus datos de una vez (nombre, celular, dirección si hace falta, cómo paga) y lo mande al local por WhatsApp, sin llamar ni escribir todo a mano. Tampoco aquí se cobra nada ni se envía nada solo a cocina: el pedido queda pendiente hasta que el cajero lo confirma por teléfono o WhatsApp (circuito de la entrega 8a); esta pantalla solo arma ese aviso y, después, dice en palabras si ya lo confirmaron.
+
+Éxito: en menos de 10 segundos desde que abre la carta el cliente encuentra un plato y su precio; en la mesa, manda un pedido de tres platos en menos de un minuto y sabe, con palabras, si el mozo ya lo vio. Para llevar o delivery, completa el carrito y los datos en menos de dos minutos y sabe, sin llamar, si el local ya confirmó. Una carta que carga rápido con datos móviles: la primera vista, de 400 kB como máximo (criterio 88); el carrito y el pedido de la sucursal, con su propio presupuesto, que no se come el margen de la carta (criterio 102 de la historia 008).
 
 ## Positioning
 
@@ -28,6 +34,8 @@ La carta es **del restaurante**, no nuestra: lleva su logo, su nombre y su color
 
 Español de Perú, **trato de tú**, frases cortas y directas, sin jerga técnica y sin exclamaciones. Los errores dicen qué pasó y qué hacer ("Ya avisamos al mozo", "Se agotó", "Habla con el mozo"); nunca un código ni "ocurrió un error". Se dice "mozo", "carta", "cuenta", "pedido", "mesa"; no "orden", "ticket" ni "checkout". Los montos, como `S/ 28.00`.
 
+**(8b)** En el carrito, el formulario y la página del pedido no hay mozo ni mesa: se dice "el local" ("Escríbele por WhatsApp al local") y "tu pedido". Se dice "para recoger" y "delivery" (no "pickup" ni "envío a domicilio"), "factura" y "RUC", "a coordinar" cuando el envío todavía no tiene un monto fijo. Mismo principio que en la mesa: los errores dicen qué pasó y qué hacer, nunca un código.
+
 ## Operating Context
 
 - **Sin cuenta ni sesión.** El pedido vive en el navegador de ese cliente (`sessionStorage`, por código de mesa) y sobrevive a una recarga; nada de él se guarda en el servidor hasta que lo envía.
@@ -35,6 +43,9 @@ Español de Perú, **trato de tú**, frases cortas y directas, sin jerga técnic
 - **Un solo aviso a la vez.** Con un llamado pendiente se apagan los envíos y la pantalla lo dice ("Ya avisamos al mozo"); el estado se consulta cada 10 s y se explica en palabras.
 - **Los platos se agotan.** La carta oculta lo agotado sin recargarse; en el pedido, una línea agotada queda marcada "Se agotó" y no deja enviar hasta quitarla.
 - **El código de la mesa es privado.** El modo mesa no se guarda, no se indexa y no sale en el `Referer`.
+- **(8b) El carrito de para llevar o delivery vive 24 horas.** A diferencia del pedido de mesa (`sessionStorage`, dura la visita), este carrito es de `localStorage` por sucursal: sobrevive a cerrar la pestaña y el celular, porque el cliente de delivery suele armar el pedido, pensarlo y volver más tarde. Se borra solo 24 horas después de su último cambio, o al enviarse.
+- **(8b) Nada se cobra ni se confirma aquí.** Enviar el pedido solo lo deja pendiente y abre WhatsApp con el resumen; el cajero lo confirma por teléfono o WhatsApp y ahí recién va a cocina (circuito completo en la entrega 8a de la historia 008). La página del pedido (`/pedido/<id>`) solo informa en qué quedó, consultando el estado cada 15 segundos; no hay forma de editar el pedido ya enviado desde aquí (se coordina por WhatsApp).
+- **(8b) Sin el módulo o fuera de horario, no hay carrito.** Si la sucursal no recibe pedidos web (apagado, sin horario cargado, o cerrada en este momento), la carta sigue de solo lectura, con un aviso en vez de la barra "Tu pedido"; nunca un carrito que luego no se puede enviar.
 
 ## Capabilities and Constraints
 
@@ -43,6 +54,8 @@ Español de Perú, **trato de tú**, frases cortas y directas, sin jerga técnic
 - La carta se lee completa **sin JavaScript**; el JavaScript solo añade disponibilidad en vivo y el modo mesa.
 - Desde 320 px sin desplazamiento horizontal; controles táctiles de 48 px o más.
 - Chrome para Android y Safari para iPhone recientes.
+- **(8b)** El carrito, el formulario y las reglas del pedido (`@restaurante/dominio/delivery/montos`, con `decimal.js`) se bajan con `import()` después de la primera vista de la carta, con su propio presupuesto, aparte del de la carta y del del modo mesa (criterio 102). `/pedido` y `/pedido/<id>` son páginas propias (no hojas de la carta), con su propia primera carga.
+- **(8b)** Sin cuenta ni verificación del celular (igual que el resto de esta superficie): el sistema no comprueba que el nombre o el celular sean reales; eso lo filtra el cajero por WhatsApp antes de confirmar (riesgo aceptado de la historia 008, no de este `PRODUCT.md`).
 
 ## Brand Commitments
 
@@ -70,3 +83,5 @@ No hay logos, fotos ni textos reales de ningún restaurante. La muestra de dise�
 ## Decisiones abiertas
 
 - Si los llamados se seguirán consultando cada 10 s o si algún día convendrá un canal en vivo (decisión de 005: consulta cada 10 s).
+- **(8b, resuelto el 2026-12-05).** Los textos exactos de `DESIGN.md` para cada código de rechazo y cada estado de `/pedido/<id>` quedan como borrador aprobado (eran, de todas formas, fieles al tono de este documento; `spec.md` solo fija literalmente los cinco estados del criterio 100 y el mensaje del pedido mínimo).
+- **(8b, resuelto el 2026-12-05).** Con una sola modalidad disponible, el paso "Para recoger/Delivery" se omite directo y el formulario arranca ya decidido (no se muestra un botón apagado).

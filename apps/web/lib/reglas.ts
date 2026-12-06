@@ -19,8 +19,14 @@ import {
  * carga bajo demanda, junto con las hojas, y no pesa en la primera vista (criterio 88).
  */
 
+/**
+ * Lo que las reglas de abajo necesitan de un producto: su precio, sus grupos y su `id`. `/pedido` (8b) lo pide así
+ * para no mandar al formulario las fotos ni las descripciones de toda la carta.
+ */
+export type ProductoParaPrecio = Pick<ProductoMesa, 'id' | 'precio' | 'grupos'>;
+
 /** El producto como lo entiende `calcularLinea`: todo lo que la carta muestra está disponible. */
-export function paraLinea(producto: ProductoMesa): ProductoParaLinea {
+export function paraLinea(producto: ProductoParaPrecio): ProductoParaLinea {
   return {
     precio: producto.precio,
     grupos: producto.grupos.map((g) => ({
@@ -43,7 +49,7 @@ export interface PrecioDeLinea {
 
 /** Precio de la línea con `calcularLinea`, o `null` si ya no es una selección válida de ese producto. */
 export function precioDeLinea(
-  producto: ProductoMesa,
+  producto: ProductoParaPrecio,
   elegidos: readonly string[],
   cantidad: number,
 ): PrecioDeLinea | null {
@@ -56,7 +62,7 @@ export function precioDeLinea(
 /** Total del pedido con `totalOrden`, sumando solo las líneas que se pueden enviar. */
 export function totalDelPedido(
   lineas: readonly LineaPedido[],
-  productos: ReadonlyMap<string, ProductoMesa>,
+  productos: ReadonlyMap<string, ProductoParaPrecio>,
   conProblema: (linea: LineaPedido) => boolean,
 ): string {
   const items = [];
@@ -82,7 +88,7 @@ export function totalDelPedido(
  */
 export function problemaDeLinea(
   linea: LineaPedido,
-  producto: ProductoMesa | undefined,
+  producto: ProductoParaPrecio | undefined,
   disponibles: ReadonlyMap<string, ReadonlySet<string>> | null,
   rechazo: string | undefined,
 ): string | null {

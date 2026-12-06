@@ -99,21 +99,21 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase A · Diseño y línea de base
 
-- [ ] T34 · frontend · Con `impeccable`, ampliar `apps/web/PRODUCT.md` y `apps/web/DESIGN.md` con el carrito, el formulario de datos, la página del pedido y el aviso de "no recibimos pedidos"; el orquestador lo muestra al usuario para su aprobación. (criterio 103)
-- [ ] T35 · frontend · Línea de base del presupuesto de `apps/web` (`pnpm --filter web presupuesto`) y límites nuevos del criterio 102 en el script. (criterio 102)
+- [x] T34 · frontend · Con `impeccable`, ampliar `apps/web/PRODUCT.md` y `apps/web/DESIGN.md` con el carrito, el formulario de datos, la página del pedido y el aviso de "no recibimos pedidos"; el orquestador lo muestra al usuario para su aprobación. (criterio 103) — pendiente de aprobación.
+- [x] T35 · frontend · Línea de base del presupuesto de `apps/web` (`pnpm --filter web presupuesto`) y límites nuevos del criterio 102 en el script. (criterio 102)
 
 ### Fase C · Implementación por grupo
 
-- [ ] T36 · frontend · C6 · Isla `PedidoEnCarta` cargada después de la primera vista: condiciones, "Agregar" con la hoja de producto del modo mesa, barra "Tu pedido", hoja del pedido con mínimo y agotados, carrito en `localStorage` con vencimiento de 24 horas. Pruebas de componentes. (criterios 95, 96)
-- [ ] T37 · frontend · C7 · `/pedido`: formulario de datos con las reglas de `packages/dominio`, consentimiento con su enlace, "Recordar mis datos", envío con el mismo `id` hasta una respuesta final y los mensajes de cada código. Pruebas de componentes. (criterios 97, 98, 104)
-- [ ] T38 · frontend · C8 · `/pedido/<id>`: "Recibimos tu pedido", botón de WhatsApp, estado cada 15 segundos y al volver, cabeceras de caché y `robots`; E2E de punta a punta con la PWA; `POLITICA_PRIVACIDAD_URL` en `.env.example`, `docker-compose` y `DESPLIEGUE-LOCAL.md`. (criterios 99 a 101, 105, 106)
-- [ ] T39 · tester · Suite de `apps/web`, lint, tipos, presupuesto, axe y E2E.
+- [x] T36 · frontend · C6 · Isla `PedidoEnCarta` cargada después de la primera vista: condiciones, "Agregar" con la hoja de producto del modo mesa, barra "Tu pedido", hoja del pedido con mínimo y agotados, carrito en `localStorage` con vencimiento de 24 horas. Pruebas de componentes. (criterios 95, 96) — orquestador corrigió el mínimo antes de saber la modalidad y subió el presupuesto de la carta a 141 kB; ver `plan.md`, "C6 (carta web)".
+- [x] T37 · frontend · C7 · `/pedido`: formulario de datos con las reglas de `packages/dominio`, consentimiento con su enlace, "Recordar mis datos", envío con el mismo `id` hasta una respuesta final y los mensajes de cada código. Pruebas de componentes. (criterios 97, 98, 104) — verificado por el orquestador sin correcciones; ver `plan.md`, "C7 (carta web)". `Referrer-Policy`, `robots.txt` y `docker-compose`/`DESPLIEGUE-LOCAL.md` de `POLITICA_PRIVACIDAD_URL` quedan para T38.
+- [x] T38 · frontend · C8 · `/pedido/<id>`: "Recibimos tu pedido", botón de WhatsApp, estado cada 15 segundos y al volver, cabeceras de caché y `robots`; E2E de punta a punta con la PWA; `POLITICA_PRIVACIDAD_URL` en `.env.example`, `docker-compose` y `DESPLIEGUE-LOCAL.md`. (criterios 99 a 101, 105, 106) — verificado por el orquestador (lint, tipos, 292/292, build, presupuesto y el E2E de la API falsa, 82/82, corridos de nuevo); ver `plan.md`, "C8 (carta web)".
+- [x] T39 · tester · Suite de `apps/web`, lint, tipos, presupuesto, axe y E2E. — 386/386 en verde, incluido el E2E de punta a punta con PostgreSQL y la API real (008 y el de 005 sin regresión); margen de 0.7 kB en `/pedido`.
 
 ### Fase D · Revisión y cierre
 
-- [ ] T40 · revisor · Comparar 8b con `spec.md`, `plan.md` y los contratos de 8a (sin tocarlos).
-- [ ] T41 · tester · Suite completa del monorepo, lint, tipos, presupuestos y E2E.
-- [ ] T42 · documentador · Commit de cierre de 8b; guía de uso (pedir desde la carta) y README.
+- [x] T40 · revisor · Comparar 8b con `spec.md`, `plan.md` y los contratos de 8a (sin tocarlos). — 4 hallazgos importantes y 10 menores; remediación del orquestador en `plan.md`, sección "C9 (carta web)".
+- [x] T41 · tester · Suite completa del monorepo, lint, tipos, presupuestos y E2E. — Encontró el carrito pasado de 30 kB tras el arreglo de las 24 horas de C9; corregido por el orquestador (`plan.md`, "C10"). Reverificado: 389/389 (295 unitarias + 82 E2E por defecto + 12 E2E de punta a punta con PostgreSQL y la API real), lint y tipos del monorepo en verde. Única falla conocida, fuera de alcance de 008: `apps/app/e2e/facturacion.spec.ts` por variables de entorno de la historia 006b que faltan en el `.env` local (decisión del usuario, no de un subagente).
+- [x] T42 · documentador · Commit de cierre de 8b; guía de uso (pedir desde la carta) y README. — Hecha: `README.md` (estado de 8b, «Para llevar y delivery (8a y 8b)», pruebas de `apps/web` y `POLITICA_PRIVACIDAD_URL` en la tabla de variables); `docs/guia-de-uso/09-para-llevar-y-delivery.md` (sección 9.2 para el cliente, y las secciones del cajero renumeradas de la 9.3 a la 9.8) y su índice. Sin lecciones nuevas en `docs/aprendizaje/`: el límite para medir el presupuesto de `apps/web` ya está en `apps/web/README.md` y en `scripts/presupuesto.mjs`.
 
 ## Solo ruta crítica
 

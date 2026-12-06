@@ -22,8 +22,10 @@ import {
 } from '../../app/e2e/ayudas-salon';
 import {
   KB,
+  esDeLaPrimeraCarga,
   esperarDescargas,
   revisarAccesibilidad,
+  scriptsDeclarados,
   suma,
   sumaCuerpos,
   vigilarDescargas,
@@ -419,7 +421,8 @@ test('la primera vista de la carta real pesa lo que debe y axe no encuentra fall
 
   for (const { nombre, ruta, limiteJsKb } of [
     { nombre: 'el modo mesa', ruta: `/m/${codigoMesa}`, limiteJsKb: 150 },
-    { nombre: 'la carta', ruta: `/${empresaSlug}/miraflores`, limiteJsKb: 140 },
+    // 141 kB: el límite de la carta desde 008 (T36, `scripts/presupuesto.mjs`).
+    { nombre: 'la carta', ruta: `/${empresaSlug}/miraflores`, limiteJsKb: 141 },
   ]) {
     await test.step(`${nombre}: primera vista a 360 × 740`, async () => {
       // Un celular nuevo, sin nada en la caché: lo que baja la primera vez que se escanea el QR.
@@ -429,10 +432,13 @@ test('la primera vista de la carta real pesa lo que debe y axe no encuentra fall
       const descargas = vigilarDescargas(page);
       const respuesta = await page.goto(ruta);
       expect(respuesta?.status()).toBe(200);
+      // La primera carga son los scripts que declara el HTML; lo que la carta baja después con `import()` (008) tiene su
+      // propio límite (criterio 102).
+      const declarados = scriptsDeclarados((await respuesta?.text()) ?? '');
       await esperarDescargas(page);
 
       const total = suma(descargas);
-      const js = sumaCuerpos(descargas, (d) => d.tipo === 'script');
+      const js = sumaCuerpos(descargas, esDeLaPrimeraCarga(declarados));
       test.info().annotations.push({
         type: 'peso',
         description: `${nombre}: total ${(total / KB).toFixed(1)} kB · JS ${(js / KB).toFixed(1)} kB · ${descargas.length} peticiones`,

@@ -35,6 +35,14 @@ const TRAZOS = {
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
     </>
   ),
+  /** Campana apagada (8b, criterio 95): "Este local no está recibiendo pedidos por la web". */
+  'campana-apagada': (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      <path d="M3 3l18 18" />
+    </>
+  ),
   cuenta: (
     <>
       <path d="M5 2v20l2.3-1.5L9.7 22l2.3-1.5 2.3 1.5 2.4-1.5L19 22V2l-2.3 1.5L14.3 2 12 3.5 9.7 2 7.3 3.5 5 2Z" />
