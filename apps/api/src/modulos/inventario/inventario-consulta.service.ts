@@ -157,6 +157,8 @@ export class InventarioConsultaService {
           ultimoMovimientoEn: ultimos.get(p.productoId)?.toISOString() ?? null,
         };
       }),
+      // En 7a ningún `valorizado` existe: la suma es 0 (la 7b la calcula, criterio 85).
+      totalValorizado: '0.00',
     };
   }
 

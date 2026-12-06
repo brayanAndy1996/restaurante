@@ -371,6 +371,7 @@ describe('stock y kardex (criterios 46 y 47)', () => {
         sucursalId: ID_1,
         diaOperativo: '2026-11-03',
         productos: [producto],
+        totalValorizado: '0.00',
       }).success,
     ).toBe(true);
   });

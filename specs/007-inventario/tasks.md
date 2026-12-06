@@ -96,7 +96,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase A · Firmas (backend)
 
-- [ ] T26 · backend · `packages/contratos/src/inventario.ts` con los esquemas de 7b; `packages/dominio/src/inventario/costos.ts` y `alertas.ts` con sus firmas; controladores y servicios de proveedores, ingresos, mínimos y alertas que lanzan `Error('No implementado')`, sin `@Permiso` ni `@RequiereModulo`. Sin migraciones. (criterios 63 a 92, firmas)
+- [x] T26 · backend · `packages/contratos/src/inventario.ts` con los esquemas de 7b; `packages/dominio/src/inventario/costos.ts` y `alertas.ts` con sus firmas; controladores y servicios de proveedores, ingresos, mínimos y alertas que lanzan `Error('No implementado')`, sin `@Permiso` ni `@RequiereModulo`. Sin migraciones. (criterios 63 a 92, firmas)
 
 ### Fase B · Pruebas primero (ruta crítica: P5 y P6)
 

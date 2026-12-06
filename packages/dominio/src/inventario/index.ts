@@ -10,3 +10,13 @@ export type {
   ResultadoDeSalida,
   SaldosPorProducto,
 } from './salidas';
+export {
+  costoUnitarioDeLinea,
+  promedioTrasIngreso,
+  costoDeSalida,
+  promedioTrasAnularIngreso,
+  valorizado,
+} from './costos';
+export type { CostoDeSalida, EstadoDeCosto, LineaDeCosto } from './costos';
+export { bajoMinimo, cruzaMinimo } from './alertas';
+export type { CruceDeMinimo } from './alertas';
