@@ -40,6 +40,17 @@ export const cantidadFueraDeRango = (): ErrorAplicacion =>
   );
 
 /**
+ * 422 `CANTIDAD_FUERA_DE_RANGO` por el costo (falla F1, ronda 1 de 7b): el costo promedio que dejaría anular un ingreso (criterio
+ * 69) no cabe en lo que se guarda (16 enteros). El saldo no es el problema.
+ */
+export const costoFueraDeRango = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    422,
+    'CANTIDAD_FUERA_DE_RANGO',
+    'El costo promedio que resultaría de la anulación supera el máximo permitido',
+  );
+
+/**
  * Exige que una entrada de `cantidad` quepa en el saldo `saldo` (criterios 26 y 29). `evaluarEntrada` lanza `RangeError`
  * cuando la cantidad pasa de 2 × `LIMITE_SALDO` (una devolución acumulada de muchos envíos puede llegar ahí): eso es un
  * 422 `CANTIDAD_FUERA_DE_RANGO` para el cliente, nunca un 500. La transacción se revierte sin guardar nada.
@@ -99,5 +110,27 @@ export const sinControlSoloEnCero = (indices: readonly number[]): ErrorAplicacio
     indices.map((i) => ({
       campo: `lineas.${i}.cantidadContada`,
       mensaje: 'Un producto sin control de stock solo puede contarse en 0',
+    })),
+  );
+
+/**
+ * 409 `CONFLICTO` de un proveedor (criterio 63): el nombre (sin distinguir mayúsculas ni espacios repetidos) o el RUC ya
+ * son de otro proveedor de la empresa. `campos` nombra cada uno que choca. El mensaje no dice de quién es.
+ */
+export const proveedorRepetido = (campos: readonly ('nombre' | 'ruc')[]): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CONFLICTO',
+    campos.length === 2
+      ? 'Ya existe un proveedor con ese nombre y con ese RUC'
+      : campos[0] === 'nombre'
+        ? 'Ya existe un proveedor con ese nombre'
+        : 'Ya existe un proveedor con ese RUC',
+    campos.map((campo) => ({
+      campo,
+      mensaje:
+        campo === 'nombre'
+          ? 'Ya existe un proveedor con ese nombre'
+          : 'Ya existe un proveedor con ese RUC',
     })),
   );

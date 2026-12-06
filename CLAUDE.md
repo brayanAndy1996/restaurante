@@ -77,6 +77,9 @@ Fuera de la ruta crítica, por ejemplo: pantallas de reportes, mantenimiento sim
 
 - PostgreSQL 16 puede estar apagado (`pg_ctlcluster 16 main start`), y en cada reinicio del contenedor el rol `postgres` pierde su contraseña por TCP (solo responde por socket con `sudo -u postgres psql`). Sin eso, `DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5432/postgres` falla con "password authentication failed" y la suite de la API no corre. Fijarla (`ALTER ROLE postgres PASSWORD 'postgres';`) está bloqueado para los subagentes por el clasificador de modo automático: si un agente lo necesita, que avise al orquestador en vez de reintentarlo o buscar un rodeo; el orquestador lo pide al usuario una sola vez por sesión del contenedor.
 
+- `apps/api` consume `@restaurante/dominio` y `@restaurante/contratos` desde `dist/`: tras cambiar esos paquetes hay que correr `pnpm build:compartidos` antes de probar la API, o las pruebas ven el código viejo.
+- La suite completa de `apps/api` (unas 7400 pruebas) no entra en el tope de 30 minutos de un comando: se corre en dos o tres grupos de carpetas que cubran todos los `*.spec.ts`, en serie. Cada corrida recrea `restaurante_test`, así que dos corridas a la vez se pisan: no lanzar `tester` y `adversarial` en paralelo.
+
 ## Git
 
 - Commits en español, descriptivos, con las líneas de atribución que indique la sesión.

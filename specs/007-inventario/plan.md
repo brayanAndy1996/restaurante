@@ -1,6 +1,6 @@
 # 007 · Plan técnico
 
-Entregas 7a (stock en la operación) y 7b (compras y costo promedio). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 7a completa y después 7b. 7a está cerrada (14 rondas de ataque adversarial, ver "Decisiones tras la ronda N" más abajo, en orden cronológico); 7b no ha comenzado.
+Entregas 7a (stock en la operación) y 7b (compras y costo promedio). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 7a completa y después 7b. 7a está cerrada (14 rondas de ataque adversarial, ver "Decisiones tras la ronda N" más abajo, en orden cronológico); 7b está cerrada (3 rondas de ataque adversarial, "Decisiones tras la ronda 1, 2 y 3 de 7b", más abajo).
 
 ## Módulos afectados
 
@@ -33,10 +33,10 @@ Entregas 7a (stock en la operación) y 7b (compras y costo promedio). Los númer
 
 ### Entrega 7b
 
-- `packages/dominio/src/inventario/`: `costos.ts` (66 a 70), `alertas.ts` (`bajoMinimo(saldo, minimo)`, `cruzaMinimo(antes, despues, minimo)`), `TIPOS_DOCUMENTO_INGRESO` en `catalogos.ts`. Pruebas del desarrollador en `packages/dominio/test/inventario/costos.spec.ts` (no protegidas).
-- `packages/contratos/src/inventario.ts`: `proveedorEntrada`, `proveedorModificarEntrada`, `proveedorRespuesta`, `ingresoEntrada`, `ingresoRespuesta`, `ingresosRespuesta`, `anulacionIngresoEntrada`, `stockMinimoEntrada`, `alertasRespuesta`, evento `inventarioAlertaEvento`; `stockSucursalRespuesta.totalValorizado`.
-- `apps/api/src/modulos/inventario/`: `proveedores.controller.ts` y `proveedores.service.ts` (dueño de `proveedor`), `ingresos.controller.ts` e `ingresos.service.ts` (dueño de `ingreso_mercaderia` y su detalle), `minimos.controller.ts`, `alertas.service.ts`; cambios en `movimientos.ts` (costos de cada movimiento y el cruce del mínimo).
-- `apps/app`: `src/modulos/inventario/` (`IngresoPagina`, `IngresosLista`, `ProveedoresPagina`, `AlertasLista`, columnas de costo en stock y kardex, `MinimoHoja`), "Mercadería" en `src/modulos/caja/` para el Cajero, `AvisoDeAlertasStock` en el inicio de Supervisor y Administrador.
+- `packages/dominio/src/inventario/`: `costos.ts` (66 a 70), `alertas.ts` (`bajoMinimo(saldo, minimo)`, `cruzaMinimo(saldoAntes, saldoDespues, minimo)`), `TIPOS_DOCUMENTO_INGRESO` en `catalogos.ts`. Pruebas del desarrollador en `packages/dominio/test/inventario/costos.spec.ts` y `alertas.spec.ts` (no protegidas).
+- `packages/contratos/src/inventario.ts`: `proveedorEntradaSchema`, `proveedorModificarEntradaSchema`, `proveedorRespuestaSchema`, `proveedoresRespuestaSchema` (la lista), `ingresoEntradaSchema`, `ingresoMercaderiaRespuestaSchema`, `ingresosConsultaSchema`, `ingresosRespuestaSchema`, `anulacionIngresoEntradaSchema`, `stockMinimoEntradaSchema`, `alertasStockRespuestaSchema`, `eventoInventarioAlertaSchema` (con `eventoInventarioAlertaDatosSchema`); `stockSucursalRespuestaSchema.totalValorizado`, `costoPromedio` y `valorizado` en `stockProductoSchema`.
+- `apps/api/src/modulos/inventario/`: `proveedores.controller.ts` y `proveedores.service.ts` (dueño de `proveedor`), `ingresos.controller.ts` e `ingresos.service.ts` (dueño de `ingreso_mercaderia` y su detalle), `minimos.controller.ts`, `alertas.service.ts` (`fijarMinimo`, `alertas`), `consultas.controller.ts` e `inventario-consulta.service.ts` (stock y kardex con costos; `productosVisibles`), `enlace-con-carta.ts` (el gancho de cambio de control), `errores-inventario.ts` y `autores.ts` (`Soporte`); cambios en `movimientos.ts` (costos de cada movimiento y el cruce del mínimo). Migraciones `202612060001-inventario-compras.ts` y `202612060002-inventario-costos-anchos.ts`.
+- `apps/app`: `src/modulos/inventario/` (`IngresosPagina`, `IngresoDeMercaderiaPagina`, `IngresoDetallePagina`, `IngresosLista`, `ProveedoresPagina`, `ProveedorHoja`, `AlertasLista`, `KardexPagina` con las columnas de costo, `MinimoHoja`, `SeccionesDeInventario`, `compras.ts`); "Mercadería" en `src/modulos/caja/EnlaceAMercaderia.tsx` para el Cajero; `AvisoDeAlertasStock` en `src/componentes/` (montado en `AppLayout`), y el evento `inventario.alerta` en `src/lib/tiempo-real.ts`.
 
 ## Diseño
 
@@ -91,7 +91,8 @@ Las cargas, los ajustes, las mermas, el cierre del barrido y los ingresos de 7b 
 | Venta de mostrador (006) | consultivo `cobro-id` → turno (`FOR SHARE`) → emisor (`FOR SHARE`) → contador de llamado → envío como arriba (orden nueva) → serie → cuota |
 | Anulación de ítem u orden (004) | orden (`FOR UPDATE`) → ítems (`FOR UPDATE`) → `stock_sucursal` en orden → `producto` para reactivar o agotar |
 | Carga, ajuste, merma | consultivo `operacion-stock:<empresaId>:<id>` (réplicas simultáneas) → `producto` (`FOR KEY SHARE`, ascendente por id, con el tipo de control leído después: `CartaConsultaService.bloquearYLeerControlDeStock`) → `stock_sucursal` en orden → `producto` (agotar o reactivar, compatible con el `KEY SHARE` propio) |
-| Ingreso y su anulación (7b) | consultivo `ingreso:<empresaId>:<id>` → proveedor (`FOR SHARE`, que no se desactive en medio) → `stock_sucursal` en orden |
+| Ingreso (7b) | consultivo `ingreso:<empresaId>:<id>` (`bloquearPorId`) → proveedor (`FOR SHARE`, que no se desactive en medio) → `producto` (`FOR KEY SHARE`, ascendente por id, con el tipo leído después: `CartaConsultaService.bloquearYLeerControlDeStock`) → `stock_sucursal` en orden (`abrir`, `FOR UPDATE`, `ORDER BY producto_id`) |
+| Anulación de ingreso (7b) | consultivo `ingreso:<empresaId>:<id>` (el mismo) → cabecera `ingreso_mercaderia` (`FOR UPDATE`; una segunda anulación ve que ya está anulada) → proveedor (`FOR SHARE`) → `producto` (`FOR KEY SHARE`, como en el ingreso) → `stock_sucursal` en orden |
 | Cierre del barrido | lista de filas vencidas sin bloquear → `producto` (`FOR KEY SHARE`, ascendente por id, tipo leído después) → `stock_sucursal` de las vencidas en orden, `FOR UPDATE SKIP LOCKED` (si una operación la tiene, ella registra el cierre) → `producto` |
 | Agotado manual (003) | `producto` (`FOR NO KEY UPDATE`); no toca stock |
 | `PATCH` de grupo de modificadores (003, corregido en la ronda 5) | consultivo por el id del grupo (los `PATCH` del mismo grupo se turnan; lo que se lee sin bloquear no cambia) → `producto` ligados que hay que validar (`FOR SHARE`, ascendente por id, `validarLigados`) → grupo (`FOR UPDATE`) → sus modificadores (`FOR UPDATE`, por id). Antes tomaba el grupo y los modificadores y después los productos: cerraba un ciclo de tres con el agotado del envío y el armado del menú del día |
@@ -121,6 +122,11 @@ Regla general (ronda 5): quien necesite candados de `producto` y de modificadore
 
 - `MovimientosDeStock` calcula el costo de cada movimiento con `packages/dominio/src/inventario/costos.ts` y guarda `costo_unitario`, `costo_total` y `costo_promedio` (después) en el movimiento, y el promedio en `stock_sucursal`. Los movimientos de 7a quedan con `null` (81).
 - El cruce del mínimo se calcula con el saldo antes y después de cada operación; `stock_sucursal.bajo_minimo_desde` guarda desde cuándo, para `GET /inventario/alertas` sin recorrer el kardex.
+- `costos.ts` (dominio) calcula con `Decimal` de precisión 40 y redondeo `ROUND_HALF_UP`: costos unitarios y promedios con 6 decimales, totales con 2. Ingreso: si el saldo es ≤ 0 o no hay promedio, el promedio nuevo es el costo unitario de la línea; si no, (saldo × promedio + costo total) / (saldo + cantidad). Salida: el costo es el promedio vigente, y el promedio no cambia. Anulación: (saldo × promedio − costo total) / (saldo − cantidad) con 6 decimales; si el saldo que queda no es positivo, el promedio no cambia, y si el valor que queda es negativo, el promedio es `0.000000`. Un promedio que no cabe en 16 enteros (`promedioCabe`) responde 422 `CANTIDAD_FUERA_DE_RANGO` sin cambios (criterios 69 y 82).
+- Porciones: mientras el tipo vigente es `PORCIONES`, los movimientos nuevos guardan costos `null` y `valorizado` es `null` (F3, decisión del orquestador; criterios 78, 79 y 85).
+- Valorizado: `valorizado(saldo, promedio)` es el saldo por el promedio, redondeado a 2 decimales, si el saldo es positivo; `0.00` si no; `null` sin promedio. `totalValorizado` suma los que no son `null` (criterio 85).
+- Columnas: `stock_sucursal.costo_promedio` y las de costo de `movimiento_kardex` son `numeric(22,6)` y `numeric(28,2)` desde la migración `202612060002` (falla F4).
+- Mínimo y alertas: `cruzaMinimo(saldoAntes, saldoDespues, minimo)` decide el aviso. Los saldos son los vigentes, con el cierre pendiente aplicado (R3-F2).
 
 ### PWA
 
@@ -128,6 +134,7 @@ Regla general (ronda 5): quien necesite candados de `producto` y de modificadore
 - Presupuesto: las pantallas de inventario van bajo demanda; el comandero solo suma unas decenas de líneas. Medir con `pnpm --filter @restaurante/app presupuesto` en la fase A (T1).
 - Línea de base medida (2026-11-29, fase A, T1; antes de tocar la PWA): paquete inicial de **160,6 kB gzip** de un límite de 170 kB, es decir, un margen de **9,4 kB**; 128 bloques bajo demanda. Para medir hay que construir antes los `dist` de `@restaurante/dominio`, `@restaurante/contratos` y `@restaurante/ui`.
 - Medición final de 7a (2026-11-29, C4, T17 a T19): paquete inicial de **161,6 kB gzip** de 170 kB, margen de **8,4 kB** (+1,0 kB sobre la línea de base: el destino `inventario` de la navegación, el evento `inventario.stock` en `lib/tiempo-real.ts`, `faltantes` en `ErrorApi` y las rutas lazy de `App.tsx`); 139 bloques bajo demanda. Todo lo nuevo va en bloques aparte: el comandero con stock (`stock.ts`, `useStockDelComandero.ts`) dentro del bloque ya lazy del comandero y del mostrador; Inventario, Contar, Merma, Kardex y Ajustes › Inventario, cada uno su bloque; «Porciones del día» como bloque lazy dentro de Disponibilidad.
+- Medición de 7b (2026-12-06, T33, tester): paquete inicial de **163,7 kB gzip** de 170 kB, margen de **6,3 kB** (+2,1 kB sobre la medición final de 7a). Las pantallas de 7b (`IngresosPagina`, `IngresoDeMercaderiaPagina`, `IngresoDetallePagina`, `ProveedoresPagina`, `KardexPagina` y `AlertasLista`) son bloques lazy de `App.tsx`; `AvisoDeAlertasStock` se monta desde `AppLayout`. Las cifras son las que midió T33; no se volvieron a medir al cerrar.
 
 ## Decisiones
 
@@ -311,6 +318,47 @@ Al revisar el cierre de 7a, `especificador` encontró un caso sin decisión escr
 
 **Precisión de `test-writer` al escribir la prueba** (`apps/api/test/inventario-critica/ronda-cierre-saldo-negativo.spec.ts`): el camino solo dispara un cierre pendiente real si, después del `PATCH` a `PORCIONES`, alguna operación toca la fila como porción (fija `dia_saldo`) antes de la hora de corte. Un `PATCH` por sí solo no fija `dia_saldo`: una fila que viene de `UNIDADES` nunca lo tuvo, y `cierrePendiente` devuelve `null` sin él, así que el recorte a 0 nunca entra en juego hasta que eso pase. No contradice la decisión anterior, solo precisa cuándo se vuelve alcanzable. La prueba queda en verde con esa preparación (una carga chica el mismo día del `PATCH`, con el saldo aún negativo).
 
+## Decisiones tras la ronda 1 de 7b (2026-12-06)
+
+El ataque encontró seis fallas (F1 a F6) y tres observaciones (C1 a C3). Las pruebas protegidas de la ronda son `apps/api/test/inventario-critica/compras-ronda1-*.spec.ts` y `packages/contratos/test/compras-ronda1-cursor-ingresos.spec.ts`. Las correcciones de código están en `e449283`; las pruebas, en `9f4c167` y `301b90e`.
+
+| Falla u observación | Decisión o corrección | Criterios | Prueba protegida |
+| --- | --- | --- | --- |
+| F1 · la anulación de un ingreso responde 500 cuando el promedio nuevo no cabe en la columna | Si no cabe, 422 `CANTIDAD_FUERA_DE_RANGO` sin cambios y repetible (`promedioCabe`). La prueba admite también el 200 con el promedio exacto de la fórmula | 69, 82 | `compras-ronda1-anular-costo-enorme.spec.ts` |
+| C1 · anular un ingreso cuyas unidades ya salieron | Decisión del usuario: se mantiene la fórmula del criterio 69, aunque el promedio quede muy por encima de cualquier compra (prueba de regresión) | 69, 82 | `compras-ronda1-anular-costo-enorme.spec.ts` |
+| F2 · cursor de la lista de ingresos con una fecha que no existe | 400 `DATOS_INVALIDOS` en vez de 500: el instante se valida con el calendario real | 75 | `compras-ronda1-cursor-ingresos.spec.ts` (API y contratos) |
+| F3 · un producto por unidades que pasa a `PORCIONES` arrastra su promedio | Decisión del orquestador: mientras es `PORCIONES`, los movimientos nuevos guardan costo `null` y `valorizado` es `null` | 78, 79, 85 | `compras-ronda1-porciones-sin-costo.spec.ts` |
+| F4 · el costo rechaza operaciones que el saldo admite (`costoTotal` desborda su columna) | Migración `202612060002-inventario-costos-anchos.ts`: columnas de costo más anchas, sin cambiar filas | 13, 29, 39, 68, 81 | `compras-ronda1-costo-no-rechaza.spec.ts` |
+| F5 · las alertas no incluyen productos inactivos que están bajo mínimo | Decisión del orquestador: el criterio 88 no excluye inactivos; las alertas coinciden con `stock.bajoMinimo` | 87 a 89 | `compras-ronda1-alertas-inactivo-sin-control.spec.ts` |
+| F6 · un producto `SIN_CONTROL` que sigue bajo mínimo | Decisión del orquestador: nunca está bajo mínimo; el `PUT` del mínimo responde 422 mientras no tiene control | 86, 87 | `compras-ronda1-alertas-inactivo-sin-control.spec.ts` |
+| C2 · anular un ingreso con un producto que hoy es `PORCIONES` | Decisión del usuario: 409 `CONFLICTO` sin cambios, todo o nada; si el producto vuelve a `UNIDADES`, la anulación procede | 73, 82 | `compras-ronda1-anular-porciones.spec.ts` |
+| C3 · fijar el mínimo sin cambio escribe una fila de stock | 200 sin fila de auditoría y sin crear ni modificar filas | 86 | `compras-ronda1-minimo-sin-cambio.spec.ts` |
+
+Decisiones del desarrollador en los casos que las pruebas protegidas no fijan (`apps/api/test/inventario/ronda1-decisiones-compras.spec.ts`, no protegida): si un producto con promedio pasa a `PORCIONES` y vuelve a `UNIDADES`, lo guardado mientras era porción es `null` y el primer ingreso lo fija (si no hubo escrituras, conserva su promedio); anular un ingreso cuyo producto hoy es `SIN_CONTROL` procede; un `SIN_CONTROL` ajustado a cero sigue sin figurar bajo mínimo ni avisar `inventario.alerta`.
+
+## Decisiones tras la ronda 2 de 7b (2026-12-06)
+
+La ronda 2 encontró dos fallas (R2-F1 y R2-F2) y dos observaciones (R2-C1 y R2-C3). Las pruebas protegidas son `apps/api/test/inventario-critica/compras-ronda2-*.spec.ts` y `packages/contratos/test/compras-ronda2-numero-documento-ascii.spec.ts`. La corrección de código está en `74ec43b`; las pruebas, en `2031724`; el aviso de la PWA, en `3352ac0`.
+
+| Falla u observación | Decisión o corrección | Criterios | Prueba protegida |
+| --- | --- | --- | --- |
+| R2-F1 · fijar o quitar el mínimo cambia el costo promedio guardado de una porción | Decisión del orquestador: esa operación no cambia el promedio; al volver a `UNIDADES`, el promedio es el del último movimiento | 78, 80, 86 | `compras-ronda2-promedio-minimo-porciones.spec.ts` |
+| R2-F2 · un `PATCH` de `tipoControlStock` saca o devuelve un producto a las alertas sin publicar `inventario.alerta` | Decisión del orquestador: se publica una vez por cruce y solo en sucursales con `INVENTARIO`; un `PATCH` sin cruce o rechazado no publica | 87 a 89 | `compras-ronda2-tipo-control-alertas.spec.ts` |
+| R2-C1 · las alertas y la lista de stock no coinciden (productos inactivos con saldo cero) | Las alertas son los productos que la lista de stock muestra con `bajoMinimo: true`, con la misma regla de visibilidad (`productosVisibles`) | 46, 87, 88 | `compras-ronda2-alertas-vs-stock.spec.ts` |
+| R2-C3 · número de documento con caracteres que `toUpperCase` convierte en ASCII (`ß`, `ı`, `ﬁ`) | Se valida ASCII antes de pasar a mayúsculas | 72 | `compras-ronda2-numero-documento-ascii.spec.ts` (API y contratos) |
+| PWA · aviso de alertas sin detalle | El aviso solo sale si el producto figura en la lista recién pedida (commit `3352ac0`) | 90 | pruebas de `apps/app` del commit `3352ac0` |
+
+## Decisiones tras la ronda 3 de 7b (2026-12-06)
+
+La ronda 3 encontró tres fallas (R3-F1 a R3-F3) y una observación (R3-C4). Las pruebas protegidas son `apps/api/test/inventario-critica/compras-ronda3-*.spec.ts` y `packages/contratos/test/compras-ronda3-numero-documento-guion.spec.ts`. La corrección de código está en `ef99e7c`; las pruebas, en `549ee79`, con el formato de dos de ellas en `53f87ce`.
+
+| Falla u observación | Decisión o corrección | Criterios | Prueba protegida |
+| --- | --- | --- | --- |
+| R3-F1 · un `PATCH` que cambia `tipoControlStock` y `destinoSobrantes` a la vez | El gancho de cambio recibe el destino anterior y el nuevo, y es el único que avisa en ese `PATCH` (publica exactamente un `false`). Qué destino gobierna el cierre pendiente en ese caso no se afirma: es comportamiento de 7a | 36, 87 a 89 | `compras-ronda3-cierre-pendiente-alertas.spec.ts` |
+| R3-F2 · el aviso de una operación que deja al producto fuera del mínimo se medía con el saldo guardado, no con el vigente | El cruce se mide con el saldo vigente, con el cierre pendiente aplicado; un `true` previo del cierre que la misma operación registra se admite | 36, 89 | `compras-ronda3-cierre-pendiente-alertas.spec.ts` |
+| R3-F3 · tocar el mínimo fijaba el día del saldo, y al día siguiente aparecía una merma por todo el saldo | Una operación sin movimiento no fija `dia_saldo`: no hay merma retroactiva | 36, 86 | `compras-ronda3-minimo-sin-movimiento.spec.ts` |
+| R3-C4 · número de documento solo con guiones (`-`, `---`) | Exige al menos una letra o un dígito | 72 | `compras-ronda3-numero-documento-guion.spec.ts` (API y contratos) |
+
 ## Migraciones
 
 1. `202611290001-carta-destino-sobrantes.ts` (7a): `ALTER TABLE producto ADD COLUMN destino_sobrantes text NOT NULL DEFAULT 'MERMA' CHECK (…)`. Sin datos que mover (el valor por defecto rellena).
@@ -321,7 +369,8 @@ Al revisar el cierre de 7a, `especificador` encontró un caso sin decisión escr
 6. `202611300002-auditoria-actor-del-cierre.ts` (7a, ronda 12): `CREATE OR REPLACE` de `public.auditoria_actor()`: una fila de auditoría `marcar_agotado`/`reactivar_agotado` de un `producto`, con `actor_sistema = 'sistema:cierre-porciones'` y ningún otro actor, queda a nombre de ese actor (con `sesion_id`, `autorizado_por_id` y `autorizacion_id` en `NULL`), sin importar el actor de la transacción que la registra; cualquier otro valor de las columnas de actor se sigue descartando. El `down` restaura la definición original.
 7. `202611300003-producto-agotado-actor-del-cierre.ts` (7a, seguimiento de la ronda 12): `ALTER TABLE producto_agotado ADD COLUMN causado_por_sistema text` (`CHECK`: `NULL` o `sistema:cierre-porciones`; la API la escribe siempre, también en el `DO UPDATE`), función `public.trazabilidad_cierre_agotado()` y trigger del mismo nombre (`BEFORE INSERT OR UPDATE`, después de `trazabilidad`): si `causado_por_sistema = 'sistema:cierre-porciones'`, `creado_por_*` y `actualizado_por_*` de la fila quedan a nombre de ese actor, sin usuario, equipo ni superadministrador; si es `NULL`, queda lo que puso `trazabilidad` (la persona de la transacción). La señal es una columna y no una variable de la transacción porque la guarda de la API veda `set_config` dentro de `ContextoEmpresa.ejecutar`, y el trigger genérico `trazabilidad` (que el catálogo de 002 exige único y sin tocar) descarta lo que llegue en las columnas de autor. El `down` quita el trigger, la función y la columna.
 8. `202611300004-producto-agotado-episodios.ts` (7a, ronda 13): `CREATE OR REPLACE` de `public.trazabilidad_cierre_agotado()` (el trigger no cambia): si `causado_por_sistema = 'sistema:cierre-porciones'` fuerza `actualizado_por_*` a ese actor; en todo caso, después, iguala `creado_por_*` a lo que quedó en `actualizado_por_*`, de modo que cada escritura (`INSERT` o `UPDATE`) deja los dos iguales y reflejan el agotado vigente, sea del sistema o de una persona (cada agotado es un episodio nuevo; antes, una fila que el sistema agotó y luego se reutilizó para una persona conservaba el `creado_por_sistema` copiado por `trazabilidad`). El `down` restaura la función de la 202611300003.
-9. `2026MMDD0001-inventario-compras.ts` (7b, con la fecha en que se implemente): `proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`. `stock_sucursal` ya tiene `costo_promedio`, `stock_minimo` y `bajo_minimo_desde` desde la 2.
+9. `202612060001-inventario-compras.ts` (7b): `proveedor`, `ingreso_mercaderia` e `ingreso_mercaderia_linea`, con `sqlTablaDeEmpresaTrazable` (`llaveDeEquipo: true`), llaves foráneas compuestas, `CHECK`, el índice único parcial del documento, el trigger `ingreso_solo_anulacion` (función `public.ingreso_mercaderia_solo_anulacion()`) y el índice `stock_sucursal_bajo_minimo_idx`. `stock_sucursal` ya tiene `costo_promedio`, `stock_minimo` y `bajo_minimo_desde` desde la 2.
+10. `202612060002-inventario-costos-anchos.ts` (7b, falla F4): `ALTER` de las columnas de costo de 7a: `stock_sucursal.costo_promedio` a `numeric(22,6)`; `movimiento_kardex.costo_unitario` y `costo_promedio` a `numeric(22,6)`, y `movimiento_kardex.costo_total` a `numeric(28,2)`. Sin datos que mover; el `down` vuelve a `numeric(14,6)` y `numeric(14,2)`.
 
 ## Riesgos
 
@@ -340,3 +389,8 @@ Al revisar el cierre de 7a, `especificador` encontró un caso sin decisión escr
 - **Formas exactas en pruebas protegidas de 003** (`productoRespuesta` con `destinoSobrantes`): si alguna falla, el implementador avisa al orquestador antes de seguir.
 - **El barrido en producción** depende del worker de 6b: si el worker no corre, las porciones se cierran igual al tocarlas, pero el agotado del cierre aparece recién con la siguiente operación. Se monitorea igual que el barrido de envíos.
   - **Mitigado en parte (ronda 8, decisión 1):** desde la ronda 8, la "siguiente operación" confirma el cierre y su agotado aunque sea un envío que termina rechazado (riesgo anterior). Sin worker, sigue haciendo falta que alguien toque el producto para que su agotado aparezca.
+- **Riesgos de 7b propuestos al cierre (2026-12-06; pendientes de que el orquestador los acepte o los corrija):**
+  - **JSON muy anidado en la huella:** `jsonCanonico` (`apps/api/src/nucleo/idempotencia/huella.ts`) es recursivo y no tiene límite de profundidad. Un cuerpo muy anidado puede responder 500 en las escrituras con `Idempotency-Key`, incluido el `POST` de ingresos (`ingresos.service.ts` usa `jsonCanonico` para la huella). Es anterior a 7b; 7b no lo cambia.
+  - **Nombre de proveedor sin normalización Unicode:** `normalizarNombreDeProveedor` recorta, colapsa espacios y pasa a minúsculas. Un nombre con acento en NFC y el mismo en NFD no chocan. Propuesta: aceptarlo para el MVP, o normalizar a NFC antes de comparar.
+  - **Mínimo latente:** un producto que pasa a `SIN_CONTROL` conserva su `stock_minimo`; el `PUT` responde 422 mientras no tiene control. Si vuelve a tener control, el mínimo guardado vuelve a aplicarse.
+  - **Avisos seguidos en la PWA:** el segundo `inventario.alerta` reemplaza al primero en `AvisoDeAlertasStock`. Propuesta: aceptarlo para el MVP, o acumular los avisos.

@@ -1,6 +1,6 @@
 # 007 · Tareas
 
-Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (7a); 7a cerrada, 7b sin empezar.
+Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (7a); 7a y 7b cerradas.
 
 **Orden de ejecución.** Primero **7a · Stock en la operación** completa (fases A, B, C y D, y su commit de cierre); después **7b · Compras y costo promedio** (fases A, B, C y D). Cada grupo de la fase C termina con un commit propio (lo hace el documentador) y la suite en verde, salvo las pruebas protegidas de 007 que se ponen en verde en un grupo posterior (cada tarea del tester dice cuáles pueden seguir en rojo). Las pruebas protegidas de 001 a 006 nunca quedan en rojo en un commit.
 
@@ -96,35 +96,37 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase A · Firmas (backend)
 
-- [ ] T26 · backend · `packages/contratos/src/inventario.ts` con los esquemas de 7b; `packages/dominio/src/inventario/costos.ts` y `alertas.ts` con sus firmas; controladores y servicios de proveedores, ingresos, mínimos y alertas que lanzan `Error('No implementado')`, sin `@Permiso` ni `@RequiereModulo`. Sin migraciones. (criterios 63 a 92, firmas)
+- [x] T26 · backend · `packages/contratos/src/inventario.ts` con los esquemas de 7b; `packages/dominio/src/inventario/costos.ts` y `alertas.ts` con sus firmas; controladores y servicios de proveedores, ingresos, mínimos y alertas que lanzan `Error('No implementado')`, sin `@Permiso` ni `@RequiereModulo`. Sin migraciones. (criterios 63 a 92, firmas)
 
 ### Fase B · Pruebas primero (ruta crítica: P5 y P6)
 
-- [ ] P5 · test-writer · Aislamiento de 7b, en `rls-compras.spec.ts` y `aislamiento-compras.spec.ts`: cada tabla del criterio 96, las referencias del 97 y los ids, nombres, RUC y documentos repetidos entre empresas del 98; el promedio de A sin cambios por un ingreso de B. (criterios 96 a 98)
-- [ ] P6 · test-writer · Permisos y auditoría de 7b (si el orquestador la confirma), en `permisos-compras.spec.ts`: clasificación y rechazos por rol (93); filas de auditoría exactas (94); trazabilidad de ingresos, anulaciones y sus movimientos (95). (criterios 93 a 95)
-- [ ] R2 · tester · Confirmar que P5 y P6 fallan por la razón esperada y que todo lo de 7a sigue en verde.
+- [x] P5 · test-writer · Aislamiento de 7b, en `rls-compras.spec.ts` y `aislamiento-compras.spec.ts`: cada tabla del criterio 96, las referencias del 97 y los ids, nombres, RUC y documentos repetidos entre empresas del 98; el promedio de A sin cambios por un ingreso de B. (criterios 96 a 98)
+- [x] P6 · test-writer · Permisos y auditoría de 7b (si el orquestador la confirma), en `permisos-compras.spec.ts`: clasificación y rechazos por rol (93); filas de auditoría exactas (94); trazabilidad de ingresos, anulaciones y sus movimientos (95). (criterios 93 a 95)
+- [x] R2 · tester · Confirmar que P5 y P6 fallan por la razón esperada y que todo lo de 7a sigue en verde.
 
 ### Fase C · Implementación
 
-- [ ] T27 · backend · `costos.ts` y `alertas.ts` con pruebas unitarias de cada ejemplo de los criterios 66 a 70 y 87 (no protegidas). (criterios 66 a 70, 87)
-- [ ] T28 · backend · Migración 3 (`proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`). (criterios 96, 97)
-- [ ] T29 · backend · Proveedores con unicidad de nombre y RUC y su auditoría. (criterios 63 a 65)
-- [ ] T30 · backend · Ingresos: registro con documento, líneas, costo y promedio, réplicas, documento repetido, consultas; costos en todos los movimientos desde 7b; anulación de un ingreso. Pruebas de integración del desarrollador con el ejemplo de la Gaseosa del criterio 80 y la concurrencia del 76. (criterios 71 a 83)
-- [ ] T31 · backend · Kardex y stock con costos y valorizado; mínimos, alertas, `bajo_minimo_desde` y `inventario.alerta`; permisos y módulo de las rutas de 7b. (criterios 84 a 89, 93 a 95)
-- [ ] T32 · frontend · Mercadería (Caja e Inventario), proveedores, lista de ingresos con anulación, columnas de costo, mínimos, alertas en el inicio de Supervisor y Administrador; E2E del criterio 100. (criterios 90 a 92, 100)
-- [ ] T33 · tester · Suite completa, lint, tipos, presupuesto y E2E; P5 y P6 en verde.
+- [x] T27 · backend · `costos.ts` y `alertas.ts` con pruebas unitarias de cada ejemplo de los criterios 66 a 70 y 87 (no protegidas). (criterios 66 a 70, 87)
+- [x] T28 · backend · Migración 3 (`proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`). (criterios 96, 97)
+- [x] T29 · backend · Proveedores con unicidad de nombre y RUC y su auditoría. (criterios 63 a 65)
+- [x] T30 · backend · Ingresos: registro con documento, líneas, costo y promedio, réplicas, documento repetido, consultas; costos en todos los movimientos desde 7b; anulación de un ingreso. Pruebas de integración del desarrollador con el ejemplo de la Gaseosa del criterio 80 y la concurrencia del 76. (criterios 71 a 83)
+- [x] T31 · backend · Kardex y stock con costos y valorizado; mínimos, alertas, `bajo_minimo_desde` y `inventario.alerta`; permisos y módulo de las rutas de 7b. (criterios 84 a 89, 93 a 95)
+- [x] T32 · frontend · Mercadería (Caja e Inventario), proveedores, lista de ingresos con anulación, columnas de costo, mínimos, alertas en el inicio de Supervisor y Administrador; E2E del criterio 100. (criterios 90 a 92, 100)
+- [x] T33 · tester · Suite completa, lint, tipos, presupuesto y E2E; P5 y P6 en verde.
 
 ### Fase D · Ataque, revisión y cierre
 
-- [ ] T34 · adversarial · Con `spec.md`, `plan.md` y el código de 7b: documentos repetidos, anulación doble, promedios negativos o infinitos, ingreso de porciones o de otra empresa, alertas en otra sucursal o empresa. Cada falla, una prueba nueva y vuelta a la fase C.
-- [ ] T35 · orquestador · `git diff`: ningún commit de implementación tocó P5 ni P6 (ni P1 a P4).
-- [ ] T36 · revisor · Comparar con `spec.md` y `CLAUDE.md`.
-- [ ] T37 · documentador · Commit de cierre de 7b y README; el orquestador propone los "Cambios propuestos a los documentos compartidos" de `spec.md`.
+- [x] T34 · adversarial · Con `spec.md`, `plan.md` y el código de 7b: documentos repetidos, anulación doble, promedios negativos o infinitos, ingreso de porciones o de otra empresa, alertas en otra sucursal o empresa. Cada falla, una prueba nueva y vuelta a la fase C.
+- [x] T35 · orquestador · `git diff`: ningún commit de implementación tocó P5 ni P6 (ni P1 a P4).
+- [x] T36 · revisor · Comparar con `spec.md` y `CLAUDE.md`.
+- [x] T37 · documentador · Commit de cierre de 7b y README; el orquestador propone los "Cambios propuestos a los documentos compartidos" de `spec.md`.
 
 ### Solo ruta crítica (7b)
 
-- [ ] Pruebas escritas por test-writer y confirmadas en rojo (P5, P6, R2)
-- [ ] Pruebas en verde tras la implementación (T33)
-- [ ] Ataque adversarial sin fallas abiertas (T34)
+- [x] Pruebas escritas por test-writer y confirmadas en rojo (P5, P6, R2)
+- [x] Pruebas en verde tras la implementación (T33)
+- [x] Ataque adversarial sin fallas abiertas (T34)
+
+**Rondas de ataque de 7b (T34).** Tres rondas, con sus decisiones en `plan.md` ("Decisiones tras la ronda 1, 2 y 3 de 7b"). Ronda 1: F1 a F6 y C1 a C3 (código en `e449283`; pruebas en `9f4c167` y `301b90e`). Ronda 2: R2-F1, R2-F2, R2-C1 y R2-C3 (código en `74ec43b`; pruebas en `2031724`; PWA en `3352ac0`). Ronda 3: R3-F1 a R3-F3 y R3-C4 (código en `ef99e7c`; pruebas en `549ee79`). Las pruebas de cada falla están en `apps/api/test/inventario-critica/compras-ronda1-*`, `compras-ronda2-*` y `compras-ronda3-*`.
 
 **Totales de 7b.** 37 criterios (63 a 98 y 100) y 15 tareas (T26 a T37, P5, P6 y R2).

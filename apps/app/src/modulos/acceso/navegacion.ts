@@ -91,6 +91,23 @@ export function veElInventario(sesion: SesionDeNavegacion | null | undefined): b
 }
 
 /**
+ * "Mercadería" dentro de Caja (007, 7b, criterio 91): quien registra ingresos (`REGISTRAR_INGRESO_MERCADERIA`) y no tiene
+ * "Inventario" (el Cajero), si la sucursal tiene el módulo de Inventario. El Supervisor y el Administrador entran a la
+ * misma mercadería desde Inventario.
+ */
+export function veLaMercaderiaEnCaja(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return sesion
+    ? puede(sesion, 'REGISTRAR_INGRESO_MERCADERIA', 'INVENTARIO') && !veElInventario(sesion)
+    : false;
+}
+
+/**
+ * Las alertas de stock bajo mínimo (007, 7b, criterio 90) son de quien ajusta el stock: el Supervisor y el Administrador,
+ * con el módulo de Inventario. Los demás roles no las ven.
+ */
+export const veLasAlertasDeStock = veElInventario;
+
+/**
  * El Administrador ya tiene cinco destinos en la barra, así que "Inventario" no va en ella: su puerta es un acceso en
  * Cocina (junto a "Disponibilidad") y, si el plan no incluye Cocina, el de Ajustes › Inventario. Al Supervisor le
  * queda un lugar: Salón, Caja, Cocina, Disponibilidad e Inventario.

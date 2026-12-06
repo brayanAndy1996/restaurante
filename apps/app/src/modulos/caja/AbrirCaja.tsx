@@ -34,6 +34,7 @@ import {
 } from '../administracion/caja/cajas';
 import { PrimerosPasos } from '../administracion/caja/PrimerosPasos';
 import { EnlaceAComprobantes } from '../facturacion/EnlaceAComprobantes';
+import { EnlaceAMercaderia } from './EnlaceAMercaderia';
 import '../administracion/caja/caja.css';
 import {
   CLAVE_DE_TURNO,
@@ -316,6 +317,7 @@ export function AbrirCaja({
           </EstadoVacio>
         )}
         <EnlaceAComprobantes />
+        <EnlaceAMercaderia />
       </div>
     );
   }

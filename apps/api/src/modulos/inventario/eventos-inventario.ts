@@ -53,4 +53,21 @@ export class EventosInventario {
       }),
     );
   }
+
+  /**
+   * `inventario.alerta` (7b, criterio 89): el producto cruzó su mínimo (`bajoMinimo: true` al bajar de él, `false` al
+   * salir). Un evento por producto que cruza, solo después de confirmar: una réplica, una reversión o un rechazo no
+   * publican nada. Sala de la sucursal, solo ids.
+   */
+  alerta(sucursalId: string, productoId: string, bajoMinimo: boolean): void {
+    const empresaId = this.contexto.empresaActual();
+    this.contexto.alConfirmar(() =>
+      this.publicador.publicar({
+        empresaId,
+        sala: { tipo: 'sucursal', sucursalId },
+        nombre: 'inventario.alerta',
+        datos: { sucursalId, productoId, bajoMinimo },
+      }),
+    );
+  }
 }

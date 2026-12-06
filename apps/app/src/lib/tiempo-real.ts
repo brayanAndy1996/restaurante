@@ -156,6 +156,7 @@ export type NombreDeEvento =
   | 'comprobante.estado'
   | 'facturacion.alerta'
   | 'inventario.stock'
+  | 'inventario.alerta'
   | 'pedido.nuevo'
   | 'pedido.cambio';
 
@@ -175,6 +176,7 @@ const EVENTOS: readonly NombreDeEvento[] = [
   'comprobante.estado',
   'facturacion.alerta',
   'inventario.stock',
+  'inventario.alerta',
   'pedido.nuevo',
   'pedido.cambio',
 ];
@@ -303,6 +305,11 @@ function alLlegarEvento(cliente: QueryClient, nombre: NombreDeEvento, datos: unk
     case 'inventario.stock':
       // Cambió el saldo de algún producto (007, criterio 53): el comandero, las porciones del día, el stock y el
       // kardex abierto lo vuelven a pedir. El evento trae solo ids; con `null` ("todo") o con ids, se pide igual.
+      invalidar(cliente, CLAVES_TIEMPO_REAL.inventario);
+      break;
+    case 'inventario.alerta':
+      // Un producto bajó de su mínimo o volvió a estar por encima (007, criterio 90): la lista de alertas, su conteo, el
+      // stock y el kardex lo vuelven a pedir. El aviso corto lo dibuja `AvisoDeAlertasStock`, que oye este mismo evento.
       invalidar(cliente, CLAVES_TIEMPO_REAL.inventario);
       break;
     case 'facturacion.alerta':
