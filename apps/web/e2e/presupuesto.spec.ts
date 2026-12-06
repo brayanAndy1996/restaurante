@@ -56,7 +56,8 @@ test.describe('primera vista a 360 × 740', () => {
 
       const total = suma(descargas);
       // La primera carga son los scripts que declara el HTML. Lo que la carta de la sucursal baja después, con `import()`
-      // (el carrito: barra, hojas y reglas de montos con `decimal.js`, 008), tiene su propio límite de 30 kB (criterio 102).
+      // (el carrito: barra, hojas y reglas de montos con `decimal.js`, 008), tiene su propio límite de 31 kB (criterio
+      // 102; subido de 30 a 31 el 2026-12-06, T41, por el arreglo de la renovación de 24 horas del carrito, `plan.md` "C10").
       const primeraCarga = esDeLaPrimeraCarga(declarados);
       const js = sumaCuerpos(descargas, primeraCarga);
       const diferido = sumaCuerpos(descargas, (d) => esJs(d) && !primeraCarga(d));
@@ -73,8 +74,8 @@ test.describe('primera vista a 360 × 740', () => {
       );
       expect(
         diferido,
-        'lo que baja después de la primera vista: 30 kB o menos',
-      ).toBeLessThanOrEqual(30 * KB);
+        'lo que baja después de la primera vista: 31 kB o menos',
+      ).toBeLessThanOrEqual(31 * KB);
       expect(css, 'CSS: 20 kB o menos').toBeLessThanOrEqual(20 * KB);
       expect(html, 'HTML (gzip): 60 kB o menos').toBeLessThanOrEqual(60 * KB);
       // La pila del sistema: ni un byte de tipografía.

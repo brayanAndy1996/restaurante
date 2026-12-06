@@ -46,7 +46,10 @@ const LIMITE_DIFERIDO_KB = 25;
 // 008 (criterio 102): el bloque de `PedidoEnCarta` (condiciones, barra, hojas y las reglas de
 // `@restaurante/dominio/delivery/montos` con `decimal.js`, cargadas desde `componentes/pedido/perezoso.ts`) se mide
 // aparte del de mesa, con su propio límite, para que uno no se esconda dentro del margen del otro.
-const LIMITE_DIFERIDO_PEDIDO_KB = 30;
+// 008 (decisión técnica del orquestador, T41, 2026-12-06, registrada en `plan.md` "C10"): subido de 30 a 31 kB. El
+// arreglo de que el carrito no renueve sus 24 horas de vigencia con solo abrir la carta (decisión 19) cuesta unos
+// 0.5 kB en lógica nueva, sin recorte posible sin renunciar a la corrección; 29.8 kB ya no dejaba margen.
+const LIMITE_DIFERIDO_PEDIDO_KB = 31;
 const RUTAS = [
   { ruta: '/[empresa]', carpeta: '[empresa]', limiteJsKb: 141 },
   { ruta: '/[empresa]/[sucursal]', carpeta: '[empresa]/[sucursal]', limiteJsKb: 141 },

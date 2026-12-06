@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DisponibilidadPublica, TramoHorario } from '@restaurante/contratos';
-import { MAXIMO_LINEAS_PEDIDO_WEB } from '@restaurante/dominio/delivery';
+import { MAXIMO_LINEAS_PEDIDO_WEB } from '@restaurante/dominio';
 import { faltaParaMinimo } from '@restaurante/dominio/delivery/montos';
 import { EVENTO_DISPONIBILIDAD } from '@/lib/disponibilidad';
 import { textoDeCerrado } from '@/lib/horario';
@@ -78,17 +78,17 @@ export function Pedido({ empresaSlug, sucursalSlug, productos, horario }: Props)
 
   // --- El carrito del navegador (criterio 96): se lee después de montar y sobrevive a una recarga. Solo se guarda
   //     de nuevo cuando de verdad cambia (agregar, editar, quitar): abrir la carta sin tocar nada no debe renovar
-  //     las 24 horas de vigencia (criterio 96, decisión 19 de 008 — "24 horas después de su último cambio"). ---
-  const leidoAlMontar = useRef<CarritoGuardado | null>(null);
+  //     las 24 horas de vigencia (decisión 19 de 008). ---
+  const yaCargado = useRef(false);
   useEffect(() => {
-    const leido = leerCarrito(empresaSlug, sucursalSlug);
-    leidoAlMontar.current = leido;
-    setCarrito(leido);
+    setCarrito(leerCarrito(empresaSlug, sucursalSlug));
     setCargado(true);
+    yaCargado.current = false;
   }, [empresaSlug, sucursalSlug]);
   useEffect(() => {
-    if (!cargado || carrito === leidoAlMontar.current) return;
-    guardarCarrito(empresaSlug, sucursalSlug, carrito);
+    if (!cargado) return;
+    if (yaCargado.current) guardarCarrito(empresaSlug, sucursalSlug, carrito);
+    yaCargado.current = true;
   }, [empresaSlug, sucursalSlug, carrito, cargado]);
 
   // --- Dónde va el aviso de "no recibe pedidos" (criterio 95): la ancla que pintó `CartaWeb` ---
