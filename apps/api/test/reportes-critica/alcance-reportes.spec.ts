@@ -20,6 +20,10 @@
 // - Rango de 93 días: inclusive (2026-09-02 a 2026-12-03 son 93 días y 2026-09-01 a 2026-12-03, 94).
 // - "Una sucursal en la que no es Administrador" no se prueba: el Administrador de las empresas de prueba lo es en todas.
 // - El cuerpo de un 404 es el mismo (`codigo` y `mensaje`) para una sucursal de B y para una que no existe.
+// - Corrección (9a, C1): "sin sucursal activa" exige una persona con más de una sucursal elegible, porque con una sola el
+//   ingreso la elige sola (`elegibles.length === 1`) y el 409 sería inalcanzable. Por eso el criterio 3 usa
+//   `supervisorMulti` (Supervisor de S1 y S2) y `mozoMulti` (Mozo de S1 y S2) en lugar de `supervisor` y `mozo`, que solo
+//   tienen S1. La intención no cambia: 409 para todo rol con alcance y antes del 403 de rol.
 import { randomUUID } from 'node:crypto';
 import { ModulesContainer } from '@nestjs/core';
 import { reporteVentasSchema } from '@restaurante/contratos';
@@ -70,6 +74,23 @@ beforeAll(async () => {
     await m.personaNueva('A', [
       { sucursal: 'S1', rol: 'CAJERO' },
       { sucursal: 'S2', rol: 'SUPERVISOR' },
+    ]),
+  );
+  // Personas con más de una sucursal elegible: el ingreso no elige la activa y la sesión queda sin sucursal (criterio 3).
+  m.registrar(
+    'A',
+    'supervisorMulti',
+    await m.personaNueva('A', [
+      { sucursal: 'S1', rol: 'SUPERVISOR' },
+      { sucursal: 'S2', rol: 'SUPERVISOR' },
+    ]),
+  );
+  m.registrar(
+    'A',
+    'mozoMulti',
+    await m.personaNueva('A', [
+      { sucursal: 'S1', rol: 'MOZO' },
+      { sucursal: 'S2', rol: 'MOZO' },
     ]),
   );
 });
@@ -241,7 +262,7 @@ describe('criterio 3 · sesión, sucursal y módulo', () => {
 
   it('sin sucursal activa, 409 SUCURSAL_NO_ELEGIDA (también para el Administrador)', async () => {
     for (const ruta of TODAS_LAS_RUTAS_9A) {
-      for (const quien of ['supervisor', 'admin']) {
+      for (const quien of ['supervisorMulti', 'admin']) {
         esperarRechazo(
           await pedirDe(ruta, quien, null),
           409,
@@ -299,9 +320,9 @@ describe('criterio 3 · sesión, sucursal y módulo', () => {
         'DATOS_INVALIDOS',
         `400 antes que 404 en ${nombreDe(ruta)}`,
       );
-      // Un Mozo sin sesión de sucursal: primero el 409.
+      // Un Mozo con dos sucursales y sin sucursal activa: primero el 409.
       esperarRechazo(
-        await pedirDe(ruta, 'mozo', null),
+        await pedirDe(ruta, 'mozoMulti', null),
         409,
         'SUCURSAL_NO_ELEGIDA',
         `409 antes que rol en ${nombreDe(ruta)}`,
