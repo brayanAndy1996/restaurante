@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 7b, el mismo módulo lleva los proveedores, los ingresos de mercadería, el costo promedio del kardex y las alertas de stock mínimo (ver «Inventario: compras y costo promedio (7b)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -75,7 +75,7 @@ La entrega 6b de la especificación 006, «Facturación electrónica» (HU-27, H
 
 **Sin T34 no se sale a producción:** sin adaptador real, los emisores solo pueden facturar en modo `SIMULADO`, y sus comprobantes no tienen valor tributario.
 
-La entrega 7a de la especificación 007, «Inventario: stock en la operación» (HU-20 y HU-33; HU-11 en «Quedan N»; RF-13, RF-25, RF-38, RF-67 a RF-70, RF-72, RF-73 y RF-74 en cantidades), está terminada y pendiente de integrarla a `main`. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/). Incluye la revisión, catorce rondas de ataque adversarial sobre la ruta crítica (descuento al enviar, permisos y aislamiento) y la verificación de la suite, el lint y los tipos. Ver «Inventario: stock en la operación (7a)» más abajo. La 7b (compras, costo promedio, mínimos y alertas) no ha empezado.
+La entrega 7a de la especificación 007, «Inventario: stock en la operación» (HU-20 y HU-33; HU-11 en «Quedan N»; RF-13, RF-25, RF-38, RF-67 a RF-70, RF-72, RF-73 y RF-74 en cantidades), está terminada e integrada en `main`. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/). Incluye la revisión, catorce rondas de ataque adversarial sobre la ruta crítica (descuento al enviar, permisos y aislamiento) y la verificación de la suite, el lint y los tipos. Ver «Inventario: stock en la operación (7a)» más abajo. La entrega 7b de la misma especificación («Compras y costo promedio», HU-32 y HU-34) está terminada y pendiente de integrarla a `main`; ver «Inventario: compras y costo promedio (7b)» más abajo.
 
 La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y ya está en `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a y 8b)» más abajo.
 
@@ -649,7 +649,7 @@ pnpm --filter @restaurante/app e2e facturacion.spec.ts                     # E2E
 
 ## Inventario: stock en la operación (7a)
 
-La 7a incluye la API (`apps/api/src/modulos/inventario/`), el puerto real que descuenta al enviar, el destino de los sobrantes en la carta, la sección «Porciones del día» de Cocina › Disponibilidad, la pantalla **Inventario** de la PWA (stock, Contar, Merma y kardex), Ajustes › Inventario y el comandero con «Quedan N» y «Sin stock». Las compras, los costos, los proveedores y las alertas de stock mínimo son de la 7b y todavía no están: el kardex muestra cantidades sin costo. La especificación, el plan y las tareas están en [`specs/007-inventario/`](specs/007-inventario/), y el plan guarda las decisiones de las catorce rondas de ataque adversarial.
+La 7a incluye la API (`apps/api/src/modulos/inventario/`), el puerto real que descuenta al enviar, el destino de los sobrantes en la carta, la sección «Porciones del día» de Cocina › Disponibilidad, la pantalla **Inventario** de la PWA (stock, Contar, Merma y kardex), Ajustes › Inventario y el comandero con «Quedan N» y «Sin stock». Las compras, los costos, los proveedores y las alertas de stock mínimo son de la 7b («Inventario: compras y costo promedio (7b)», más abajo). Los movimientos de antes de la 7b no tienen costo. La especificación, el plan y las tareas están en [`specs/007-inventario/`](specs/007-inventario/), y el plan guarda las decisiones de las catorce rondas de ataque adversarial.
 
 ### Qué hace
 
@@ -713,6 +713,61 @@ El usuario aprobó el 2026-11-29 las recomendaciones de las preguntas abiertas d
 pnpm --filter @restaurante/dominio test                                 # reglas puras (corre toda la suite de dominio)
 pnpm --filter @restaurante/api exec vitest run test/inventario-critica  # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
 pnpm --filter @restaurante/app e2e inventario.spec.ts                   # E2E del inventario
+```
+
+## Inventario: compras y costo promedio (7b)
+
+La 7b de la especificación 007 (HU-32 y HU-34; RF-71, y RF-74 completo: costos del kardex y alertas de stock mínimo) está terminada y pendiente de integrarla a `main`. Incluye los proveedores, el ingreso de mercadería con su documento y su costo, la anulación de un ingreso, el costo promedio de cada movimiento, el kardex y el stock valorizados, el stock mínimo con sus alertas, y las pantallas de Caja e Inventario. Su especificación, plan y tareas están en [`specs/007-inventario/`](specs/007-inventario/), y el plan guarda las decisiones de las tres rondas de ataque adversarial de 7b.
+
+### Qué hace
+
+- **Proveedores** (RF-71): el Cajero, el Supervisor y el Administrador crean, buscan, editan y desactivan proveedores. El nombre es único en la empresa sin distinguir mayúsculas ni espacios repetidos. El RUC, si se pone, se valida con su dígito verificador y también es único. Un proveedor no se borra: inactivo, no se ofrece para un ingreso nuevo, y sus ingresos siguen mostrándolo.
+- **Ingreso de mercadería** (HU-32): «Mercadería» aparece en Caja para el Cajero, sin turno abierto, y en Inventario para el Supervisor y el Administrador. El ingreso lleva el proveedor, el documento (factura, boleta, guía de remisión, nota de venta o «sin documento», con número salvo en el último caso), la fecha del documento y, por cada producto por unidades, la cantidad y el costo que se pagó por esa línea. Un documento ya registrado para el mismo proveedor no se registra dos veces.
+- **Anular un ingreso:** el Supervisor y el Administrador lo anulan con un motivo. Sale la misma cantidad al costo de ese ingreso, no al promedio; el promedio se recalcula y el documento queda libre para registrarse otra vez. Un ingreso no se edita: se anula y se registra de nuevo.
+- **Costo promedio** (RF-74, HU-34): cada ingreso recalcula el costo promedio del producto. Las salidas (ventas, mermas y ajustes que restan) salen al promedio vigente sin cambiarlo. Un ingreso sobre saldo cero o negativo fija el promedio con su propio costo. Los productos por porciones no tienen costo.
+- **Kardex y stock con costos:** el kardex muestra, por movimiento, el costo unitario, el costo total y el promedio después; un ingreso muestra además el proveedor y el documento. El stock muestra el costo promedio, el valor de cada producto y el total de la sucursal.
+- **Stock mínimo y alertas** (RF-74): el Supervisor y el Administrador fijan el mínimo de un producto por unidades con «Fijar mínimo» en su kardex. Un producto está bajo mínimo cuando su saldo es menor que su mínimo. La lista de Alertas y el aviso del inicio muestran los que bajaron, y el aviso sale al cruzar el mínimo, no en cada venta.
+
+### Cómo se relaciona con carta, caja y pedidos
+
+- **Tablas.** `inventario` es dueño de `proveedor`, `ingreso_mercaderia` e `ingreso_mercaderia_linea`. El costo del kardex vive en las columnas de costo de 7a (`stock_sucursal` y `movimiento_kardex`), que la migración `202612060002` ensancha.
+- **Carta** (`carta`) no se consulta por sus tablas. Inventario lee el tipo de control como en 7a, y cuando el `PATCH` de un producto cambia `tipoControlStock`, carta llama al gancho `GanchosDeProducto.cambioDeControl`: inventario publica `inventario.alerta` si el producto cruza el mínimo (por ejemplo, al pasar a «Sin control»).
+- **Caja** (`caja`) solo muestra el enlace «Mercadería» al Cajero (`EnlaceAMercaderia`); no toca sus tablas.
+- **Pedidos** no cambia: confirmar un pedido descuenta igual que en 7a, y el aviso de mínimo sale después de confirmar, como en 7a.
+
+### Decisiones de negocio tomadas
+
+El usuario aprobó el 2026-11-29 las recomendaciones de las preguntas abiertas de `specs/007-inventario/spec.md`. Las de 7b:
+
+- El RUC del proveedor es opcional; si se pone, se valida con su dígito verificador y es único en la empresa (pregunta 9).
+- El documento del ingreso tiene tipo obligatorio, y número obligatorio salvo «sin documento» (pregunta 10).
+- El costo es lo que se pagó por la línea, con IGV incluido, en un solo número por línea (pregunta 11). Queda por confirmar con el contador.
+- Un ingreso mal registrado se anula con motivo y se registra de nuevo; no se edita (pregunta 12).
+- Los ingresos son solo de productos por unidades; las unidades de medida llegan con las recetas (pregunta 13).
+- El Supervisor y el Administrador ven el kardex, fijan los mínimos y ven las alertas; el Cajero registra ingresos y ve la lista de ingresos (pregunta 14).
+- Anular un ingreso con un producto que hoy se controla por porciones se rechaza, y la fórmula de la anulación no cambia aunque las unidades ya hayan salido (decisiones del usuario sobre la ronda 1 de ataque).
+
+### Límites conocidos
+
+- El costo va con IGV incluido, como lo dice el documento. Si el contador pide el costo sin IGV, habrá que agregar el desglose en el ingreso (pregunta 11).
+- Las unidades que había antes del primer ingreso de un producto, sin costo, se valorizan al costo de ese ingreso (criterio 67).
+- Los movimientos de antes de la 7b no tienen costo.
+- Un producto que pasa a «Sin control» no figura bajo mínimo. Mientras no tenga control, su mínimo no se puede quitar desde la API, y si vuelve a tenerlo, el mínimo guardado vuelve a aplicarse (decisión del orquestador; riesgo propuesto en la especificación).
+- Anular un ingreso cuyo producto es «Sin control» procede, con saldo negativo posible; la prueba protegida no lo fija.
+- Si llegan dos avisos de alertas seguidos, el segundo reemplaza al primero en la PWA.
+- Fuera de esta entrega: órdenes de compra, cuentas por pagar y pagos a proveedores, recetas e insumos, transferencias entre sucursales, y los reportes de stock y costo (RF-81), que irán en la sección de reportes.
+- Las alertas viven en la PWA; no hay aviso por correo ni por WhatsApp.
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/inventario-critica/` (`rls-compras`, `aislamiento-compras`, `permisos-compras` y las pruebas de las tres rondas, `compras-ronda1-*` a `compras-ronda3-*`) y `packages/contratos/test/compras-ronda*` (la forma del documento y el cursor de la lista). Las de desarrollo están en `apps/api/test/inventario/` y en `packages/dominio/test/inventario/` (costos y alertas, sin base de datos).
+- **E2E:** `apps/app/e2e/inventario-compras.spec.ts` recorre el ingreso de la Cajera, el kardex, el mínimo y la alerta del Supervisor, y la vista en tableta (criterio 100).
+
+```bash
+pnpm --filter @restaurante/dominio test                                 # costos y alertas (corre toda la suite de dominio)
+pnpm --filter @restaurante/contratos test                               # esquemas, incluidos los de las rondas de compras
+pnpm --filter @restaurante/api exec vitest run test/inventario          # pruebas de 7b y de 7a (necesitan DATABASE_ADMIN_URL)
+pnpm --filter @restaurante/app e2e inventario-compras.spec.ts           # E2E de las compras
 ```
 
 ## Para llevar y delivery (8a y 8b)

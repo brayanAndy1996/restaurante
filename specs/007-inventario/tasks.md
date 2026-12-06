@@ -1,6 +1,6 @@
 # 007 · Tareas
 
-Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (7a); 7a cerrada, 7b sin empezar.
+Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica confirmada por el orquestador (7a); 7a y 7b cerradas.
 
 **Orden de ejecución.** Primero **7a · Stock en la operación** completa (fases A, B, C y D, y su commit de cierre); después **7b · Compras y costo promedio** (fases A, B, C y D). Cada grupo de la fase C termina con un commit propio (lo hace el documentador) y la suite en verde, salvo las pruebas protegidas de 007 que se ponen en verde en un grupo posterior (cada tarea del tester dice cuáles pueden seguir en rojo). Las pruebas protegidas de 001 a 006 nunca quedan en rojo en un commit.
 
@@ -119,12 +119,14 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T34 · adversarial · Con `spec.md`, `plan.md` y el código de 7b: documentos repetidos, anulación doble, promedios negativos o infinitos, ingreso de porciones o de otra empresa, alertas en otra sucursal o empresa. Cada falla, una prueba nueva y vuelta a la fase C.
 - [x] T35 · orquestador · `git diff`: ningún commit de implementación tocó P5 ni P6 (ni P1 a P4).
 - [x] T36 · revisor · Comparar con `spec.md` y `CLAUDE.md`.
-- [ ] T37 · documentador · Commit de cierre de 7b y README; el orquestador propone los "Cambios propuestos a los documentos compartidos" de `spec.md`.
+- [x] T37 · documentador · Commit de cierre de 7b y README; el orquestador propone los "Cambios propuestos a los documentos compartidos" de `spec.md`.
 
 ### Solo ruta crítica (7b)
 
-- [ ] Pruebas escritas por test-writer y confirmadas en rojo (P5, P6, R2)
-- [ ] Pruebas en verde tras la implementación (T33)
-- [ ] Ataque adversarial sin fallas abiertas (T34)
+- [x] Pruebas escritas por test-writer y confirmadas en rojo (P5, P6, R2)
+- [x] Pruebas en verde tras la implementación (T33)
+- [x] Ataque adversarial sin fallas abiertas (T34)
+
+**Rondas de ataque de 7b (T34).** Tres rondas, con sus decisiones en `plan.md` ("Decisiones tras la ronda 1, 2 y 3 de 7b"). Ronda 1: F1 a F6 y C1 a C3 (código en `e449283`; pruebas en `9f4c167` y `301b90e`). Ronda 2: R2-F1, R2-F2, R2-C1 y R2-C3 (código en `74ec43b`; pruebas en `2031724`; PWA en `3352ac0`). Ronda 3: R3-F1 a R3-F3 y R3-C4 (código en `ef99e7c`; pruebas en `549ee79`). Las pruebas de cada falla están en `apps/api/test/inventario-critica/compras-ronda1-*`, `compras-ronda2-*` y `compras-ronda3-*`.
 
 **Totales de 7b.** 37 criterios (63 a 98 y 100) y 15 tareas (T26 a T37, P5, P6 y R2).

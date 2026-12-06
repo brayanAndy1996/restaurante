@@ -60,6 +60,14 @@ pnpm --filter @restaurante/app e2e facturacion.spec.ts
 pnpm --filter @restaurante/app e2e inventario.spec.ts
 ```
 
+## E2E de las compras (7b)
+
+`e2e/inventario-compras.spec.ts` (7b, criterio 100) recorre el ingreso de mercadería de punta a punta, contra la API real y PostgreSQL, sin mocks. La Cajera crea el proveedor y registra 24 «Cerveza Pilsen» con factura desde Mercadería de Caja; el Supervisor ve el costo promedio y el valor en el stock, el kardex con el ingreso, fija un mínimo de 30 y ve el aviso del inicio y la lista de alertas; la Cajera no ve alertas. Dentro del mismo archivo, la prueba de la tableta abre un contexto de 768 × 1024. El producto lo crea por la API el helper `e2e/ayudas-inventario.ts`, igual que en la E2E de 7a. Corre en el proyecto `celular`; el proyecto `tablet` solo repite `caja`, `facturacion` y `pedidos`, así que esta prueba no corre en él. Necesita la base preparada y con la semilla, como las demás E2E de la PWA.
+
+```bash
+pnpm --filter @restaurante/app e2e inventario-compras.spec.ts
+```
+
 ## "Pendiente de envío"
 
 Las escrituras de la carta y de Disponibilidad no se pierden por un microcorte. `src/lib/envios.ts`
