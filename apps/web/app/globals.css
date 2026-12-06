@@ -1517,8 +1517,61 @@ ul {
   font-weight: 600;
 }
 
+/* ---------- Página del estado del pedido web (8b, criterios 99 y 100) ---------- */
+/* Sin la cabecera de marca a todo color: solo el nombre del local, en chico. El color del restaurante queda en el
+   botón principal. */
+.pedido-cabecera {
+  padding: 12px 0;
+  background: var(--hundido);
+  border-bottom: 1px solid var(--junta);
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pedido-cabecera p {
+  padding: 0 16px;
+}
+
+.estado-pedido__titulo {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.estado-pedido {
+  display: grid;
+  gap: 16px;
+  margin-top: -8px;
+}
+
+.estado-pedido__explica {
+  color: var(--tinta-suave);
+}
+
+.estado-pedido__escribir {
+  justify-self: start;
+  padding-inline: 0;
+}
+
+.boton-secundario--ancho {
+  width: 100%;
+}
+
+.pagina .boton-secundario--ancho {
+  margin-top: 24px;
+}
+
 @media (min-width: 768px) {
   .formulario {
     padding: 24px 24px 0;
+  }
+
+  .pedido-cabecera p {
+    padding: 0 24px;
   }
 }

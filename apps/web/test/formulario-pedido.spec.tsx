@@ -7,7 +7,13 @@ import {
   type ProductoDeFormulario,
 } from '../componentes/pedido/FormularioPedido';
 import { guardarCarrito, leerCarrito } from '../lib/carrito';
-import { guardarCliente, leerCliente, leerEnvioPendiente, leerUltimoPedido } from '../lib/pedido-web';
+import {
+  guardarCliente,
+  leerCliente,
+  leerEnvioPendiente,
+  leerResumenWhatsapp,
+  leerUltimoPedido,
+} from '../lib/pedido-web';
 
 // La página de datos del pedido web (historia 008, 8b, criterios 97, 98 y 104): la modalidad, los campos y su
 // validación, el resumen y el pedido mínimo con la modalidad elegida, el consentimiento, "Recordar mis datos", el
@@ -105,7 +111,9 @@ function respuesta(estado: number, cuerpo: unknown) {
     headers: { 'content-type': 'application/json' },
   });
 }
-const CREADO = (idPedido = id(900)) => respuesta(201, { id: idPedido, numero: 1, estado: 'PENDIENTE' });
+const WHATSAPP_RESUMEN = 'https://wa.me/51987111000?text=Hola%2C%20quiero%20hacer%20un%20pedido';
+const CREADO = (idPedido = id(900)) =>
+  respuesta(201, { id: idPedido, numero: 1, estado: 'PENDIENTE', whatsapp: { url: WHATSAPP_RESUMEN } });
 const ERROR = (estado: number, codigo: string, extra: Record<string, unknown> = {}) =>
   respuesta(estado, { codigo, mensaje: `API: ${codigo}`, ...extra });
 
@@ -508,6 +516,9 @@ describe('FormularioPedido', () => {
       // 201: el carrito se vacía y se anota el pedido para poder decir "míralo aquí".
       expect(leerCarrito(EMPRESA, SUCURSAL).lineas).toEqual([]);
       expect(leerUltimoPedido(EMPRESA, SUCURSAL)).toBe(id(901));
+      // El resumen de WhatsApp (solo viene en el 201) queda anotado para la página del pedido, solo en esta pestaña.
+      expect(leerResumenWhatsapp(EMPRESA, SUCURSAL, id(901))).toBe(WHATSAPP_RESUMEN);
+      expect(localStorage.getItem(`pedido-whatsapp:${EMPRESA}/${SUCURSAL}`)).toBeNull();
       expect(leerEnvioPendiente(EMPRESA, SUCURSAL)).toBeNull();
     });
 

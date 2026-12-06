@@ -12,8 +12,11 @@ describe('esqueleto de rutas', () => {
     ).toBeInTheDocument();
   });
 
-  it('robots.txt excluye el modo mesa', () => {
-    expect(robots().rules).toMatchObject({ allow: '/', disallow: '/m/' });
+  it('robots.txt excluye el modo mesa y, en todas las sucursales, el pedido y su estado', () => {
+    expect(robots().rules).toMatchObject({
+      allow: '/',
+      disallow: ['/m/', '/*/*/pedido', '/*/*/pedido/'],
+    });
   });
 
   it('el modo mesa nunca se guarda, no se indexa y no deja el código en el Referer', async () => {

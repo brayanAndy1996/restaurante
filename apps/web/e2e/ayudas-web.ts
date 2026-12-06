@@ -48,6 +48,20 @@ export const sumaCuerpos = (
   filtro: (d: Descarga) => boolean = () => true,
 ) => descargas.filter(filtro).reduce((total, d) => total + d.cuerpo, 0);
 
+/**
+ * Los `<script src>` que el HTML de la página declara: lo que baja la primera carga. Lo demás que se descarga después
+ * (`import()` de la barra y las hojas del pedido, 008) es lo "bajo demanda" del criterio 102, con su propio límite.
+ */
+export function scriptsDeclarados(html: string): Set<string> {
+  return new Set([...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]!));
+}
+
+/** `true` si la descarga es uno de los scripts que el HTML declara (la primera carga). */
+export const esDeLaPrimeraCarga = (declarados: ReadonlySet<string>) => (d: Descarga) => {
+  const { pathname, search } = new URL(d.url);
+  return d.tipo === 'script' && declarados.has(`${pathname}${search}`);
+};
+
 /** Deja pasar lo que queda de las peticiones en curso (la medida de `sizes()` llega un instante después). */
 export async function esperarDescargas(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');

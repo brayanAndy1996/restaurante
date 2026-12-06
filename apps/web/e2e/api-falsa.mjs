@@ -25,6 +25,7 @@ import {
   disponibilidadPublicaSchema,
   empresaPublicaSchema,
   estadoLlamadoPublicoSchema,
+  estadoPedidoPublicoSchema,
   llamadoEntradaSchema,
   llamadoPublicoSchema,
   mesaPublicaSchema,
@@ -390,11 +391,25 @@ const simulacion = { cerrado: false, limite: 0, caidas: 0, error: 0, conflictos:
 // rutas de control de arriba (`caida`, `error`, `conflicto`) también valen para `POST …/pedidos`, y
 // `/__control/pedido-rechazo/<código>/<estado>` hace que el siguiente pedido se rechace con ese código.
 const pedidosWeb = new Map();
-const pedidoWeb = { rechazo: null, condiciones: null };
-function condicionesDelPedido() {
+// `estado` y `tiempo` son lo que dice `GET …/pedidos/:id` (criterio 32) de cualquier pedido recibido; `consultas`
+// cuenta cuántas veces se preguntó. `/__control/pedido-estado/<estado>[/<minutos>]` los cambia (como el Cajero al
+// confirmar o rechazar), `/__control/pedido-consultas` los cuenta, y `/__control/pedido-sin-whatsapp` quita el
+// WhatsApp de la sucursal.
+const pedidoWeb = {
+  rechazo: null,
+  condiciones: null,
+  estado: 'PENDIENTE',
+  tiempo: null,
+  consultas: 0,
+  sinWhatsapp: false,
+};
+// `abre-pronto` (la empresa `turnos`) abre dentro de unas horas: su carta sale "Cerrado ahora" y `condiciones-pedido`
+// dice `FUERA_DE_HORARIO`, sin tocar `/__control/cerrado` (que es del modo mesa).
+function condicionesDelPedido(sucursalSlug = 'miraflores') {
+  const cerrado = simulacion.cerrado || sucursalSlug === 'abre-pronto';
   return {
-    recibePedidos: !simulacion.cerrado,
-    motivo: simulacion.cerrado ? 'FUERA_DE_HORARIO' : null,
+    recibePedidos: !cerrado,
+    motivo: cerrado ? 'FUERA_DE_HORARIO' : null,
     recojo: true,
     envio: true,
     costoEnvio: {
@@ -620,10 +635,21 @@ const servidor = createServer((req, res) => {
       pedidoWeb.condiciones = JSON.parse(decodeURIComponent(partes[2]));
       return json(res, 200, { ok: true });
     }
+    if (partes[1] === 'pedido-estado' && partes[2]) {
+      pedidoWeb.estado = partes[2];
+      pedidoWeb.tiempo = partes[3] === undefined ? null : Number(partes[3]);
+      return json(res, 200, { ok: true });
+    }
+    if (partes[1] === 'pedido-consultas') return json(res, 200, { consultas: pedidoWeb.consultas });
+    if (partes[1] === 'pedido-sin-whatsapp') {
+      pedidoWeb.sinWhatsapp = true;
+      return json(res, 200, { ok: true });
+    }
     if (partes[1] === 'reiniciar') {
       pedidosWeb.clear();
       pedidoWeb.rechazo = null;
       pedidoWeb.condiciones = null;
+      Object.assign(pedidoWeb, { estado: 'PENDIENTE', tiempo: null, consultas: 0, sinWhatsapp: false });
       llamados.clear();
       Object.assign(simulacion, {
         cerrado: false,
@@ -691,17 +717,38 @@ const servidor = createServer((req, res) => {
     if (
       partes.length === 5 &&
       partes[4] === 'condiciones-pedido' &&
-      sucursal.slug === 'miraflores'
+      (sucursal.slug === 'miraflores' || sucursal.slug === 'abre-pronto')
     ) {
       return conEtag(
         req,
         res,
-        condicionesPedidoSchema.parse(condicionesDelPedido()),
+        condicionesPedidoSchema.parse(condicionesDelPedido(sucursal.slug)),
         'public, max-age=0, s-maxage=30',
       );
     }
     if (partes.length === 5 && partes[4] === 'pedidos' && req.method === 'POST') {
       return crearPedidoWeb(req, res, empresa);
+    }
+    // El estado de un pedido (criterio 32): 404 si no existe o es de otra sucursal, como la API real.
+    if (partes.length === 6 && partes[4] === 'pedidos' && req.method === 'GET') {
+      const pedido = sucursal.slug === 'miraflores' ? pedidosWeb.get(partes[5].toLowerCase()) : undefined;
+      if (!pedido) return noEncontrado(res);
+      pedidoWeb.consultas += 1;
+      const cuerpo = estadoPedidoPublicoSchema.parse({
+        id: pedido.id,
+        numero: pedido.numero,
+        tipo: pedido.tipo,
+        estado: pedidoWeb.estado,
+        venceEn: pedido.venceEn,
+        total: pedido.total,
+        tiempoEstimadoMinutos: pedidoWeb.estado === 'CONFIRMADO' ? pedidoWeb.tiempo : null,
+        whatsapp: {
+          url: pedidoWeb.sinWhatsapp
+            ? ''
+            : `https://wa.me/51987654321?text=Hola%2C%20consulto%20por%20mi%20pedido%20${pedido.numero}`,
+        },
+      });
+      return json(res, 200, cuerpo, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     }
     if (partes.length === 5 && partes[4] === 'disponibilidad') {
       return conEtag(

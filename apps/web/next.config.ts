@@ -58,6 +58,18 @@ const config: NextConfig = {
           { key: 'Referrer-Policy', value: 'no-referrer' },
         ],
       },
+      {
+        // Pedir para llevar o delivery (008, criterio 101): `/<empresa>/<sucursal>/pedido` (los datos del cliente) y
+        // `/<empresa>/<sucursal>/pedido/<id>` (el estado de su pedido) se arman en cada petición, no se guardan, no
+        // se indexan y su dirección no sale en el `Referer` (el `id` del pedido va en ella). La regla de la carta
+        // de arriba solo cubre dos tramos, así que no las toca.
+        source: '/:empresa([a-zA-Z0-9-]+)/:sucursal([a-zA-Z0-9-]+)/pedido/:id*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+        ],
+      },
     ];
   },
 };

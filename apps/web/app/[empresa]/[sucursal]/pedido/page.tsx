@@ -9,7 +9,7 @@ import {
   type ProductoDeFormulario,
 } from '@/componentes/pedido/FormularioPedido';
 import { obtenerCarta, obtenerCondiciones } from '@/lib/api-servidor';
-import { estadoDeHorario } from '@/lib/horario';
+import { textoDeCerrado } from '@/lib/horario';
 
 // `/pedido` se arma en cada petición (criterio 101): decide si el local recibe pedidos ahora y lleva las
 // condiciones del momento. Sus cabeceras (`private, no-store`, `noindex`, `Referrer-Policy: no-referrer`) las fija
@@ -62,7 +62,7 @@ export default async function PaginaDePedido({ params }: Props) {
       ? {
           tono: 'info',
           icono: 'reloj',
-          titulo: estadoDeHorario(carta.sucursal.horario)?.texto ?? 'Cerrado ahora',
+          titulo: textoDeCerrado(carta.sucursal.horario),
         }
       : {
           tono: 'info',

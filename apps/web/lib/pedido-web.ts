@@ -6,10 +6,15 @@ import { ErrorApi, pedirApi, rutaCarta, urlApiPublica } from './api';
  * que se recuerda en `localStorage` por sucursal. Sin `zod`: el navegador solo comprueba la forma de lo que usa.
  */
 
-/** Lo que de la respuesta 201 usa esta pantalla: a dónde ir ahora. El resto lo trae la página del pedido (T38). */
+/**
+ * Lo que de la respuesta 201 usa esta pantalla: a dónde ir ahora y el enlace de WhatsApp con el resumen del pedido
+ * (criterio 99). Ese resumen solo viene en el 201: el estado público (`GET …/pedidos/:id`) trae un enlace distinto
+ * ("consulto por mi pedido N"), así que `/pedido` lo deja anotado para que la página del pedido lo abra.
+ */
 export interface PedidoCreado {
   id: string;
   numero: number;
+  whatsappUrl: string | null;
 }
 
 const objeto = (dato: unknown): dato is Record<string, unknown> =>
@@ -34,7 +39,12 @@ export async function crearPedidoWeb(
   if (!objeto(dato) || typeof dato.id !== 'string' || typeof dato.numero !== 'number') {
     throw new ErrorApi(502, 'Respuesta ilegible');
   }
-  return { id: dato.id, numero: dato.numero };
+  const whatsapp = objeto(dato.whatsapp) ? dato.whatsapp.url : null;
+  return {
+    id: dato.id,
+    numero: dato.numero,
+    whatsappUrl: typeof whatsapp === 'string' && whatsapp !== '' ? whatsapp : null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -80,7 +90,11 @@ export function leerCliente(empresa: string, sucursal: string): ClienteGuardado 
   const dato = leerJson(clave('cliente', empresa, sucursal));
   if (!objeto(dato)) return null;
   const texto = (v: unknown) => (typeof v === 'string' ? v : '');
-  return { nombre: texto(dato.nombre), celular: texto(dato.celular), direccion: texto(dato.direccion) };
+  return {
+    nombre: texto(dato.nombre),
+    celular: texto(dato.celular),
+    direccion: texto(dato.direccion),
+  };
 }
 
 export function guardarCliente(empresa: string, sucursal: string, cliente: ClienteGuardado): void {
@@ -145,4 +159,45 @@ export function leerUltimoPedido(empresa: string, sucursal: string): string | nu
 
 export function guardarUltimoPedido(empresa: string, sucursal: string, id: string): void {
   guardarJson(clave('pedido-enviado', empresa, sucursal), { id });
+}
+
+/**
+ * El enlace de WhatsApp con el resumen del pedido recién enviado (criterio 99). Lleva el nombre, el celular y la
+ * dirección del cliente, así que **no** va a `localStorage` (que sobreviviría sin que el cliente lo haya pedido, a
+ * diferencia de "Recordar mis datos"): solo a `sessionStorage`, que se borra al cerrar la pestaña. En otra pestaña o
+ * en otro celular la página del pedido usa el enlace del estado ("consulto por mi pedido N").
+ */
+const ENLACE_WHATSAPP_VALIDO = /^https:\/\/wa\.me\/\d{8,15}\?text=/;
+
+export function guardarResumenWhatsapp(
+  empresa: string,
+  sucursal: string,
+  id: string,
+  url: string | null,
+): void {
+  if (url === null || !ENLACE_WHATSAPP_VALIDO.test(url)) return;
+  try {
+    sessionStorage.setItem(
+      clave('pedido-whatsapp', empresa, sucursal),
+      JSON.stringify({ id, url }),
+    );
+  } catch {
+    // Sin almacenamiento: la página del pedido usa el enlace del estado.
+  }
+}
+
+/** Solo el enlace guardado para **ese** pedido, y solo si es de `wa.me`: lo guardado no se toma por bueno. */
+export function leerResumenWhatsapp(empresa: string, sucursal: string, id: string): string | null {
+  try {
+    const texto = sessionStorage.getItem(clave('pedido-whatsapp', empresa, sucursal));
+    const dato: unknown = texto === null ? null : JSON.parse(texto);
+    return objeto(dato) &&
+      dato.id === id &&
+      typeof dato.url === 'string' &&
+      ENLACE_WHATSAPP_VALIDO.test(dato.url)
+      ? dato.url
+      : null;
+  } catch {
+    return null;
+  }
 }

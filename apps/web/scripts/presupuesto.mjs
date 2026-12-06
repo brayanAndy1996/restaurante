@@ -18,8 +18,8 @@
 // - 008 (entrega 8b, criterio 102): `/pedido` y `/pedido/<id>` (T37, T38) tienen su propio límite de primera carga,
 //   igual al del modo mesa. El carrito (`PedidoEnCarta`, T36) se carga con `import()` desde la carta, después de la
 //   primera vista, igual que el modo mesa pero con su propio límite aparte (no se suma al margen de la carta ni al
-//   del modo mesa). Mientras esas piezas no existan, el script solo deja sus límites listos y no mide nada en falso:
-//   una ruta sin construir se informa como tal, nunca como "0 kB, ok".
+//   del modo mesa). Las dos páginas existen desde T37 y T38 y se miden de verdad; una ruta que algún día no esté
+//   construida se informa como tal, nunca como "0 kB, ok".
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';

@@ -185,3 +185,13 @@ export function resumenDeHorario(horario: readonly TramoHorario[]): string | nul
     })
     .join(' · ');
 }
+
+/**
+ * Lo que dice el aviso de la carta cuando `condiciones-pedido` ya dijo `FUERA_DE_HORARIO` (008, criterio 95): "Cerrado ahora
+ * · abre a las 12:00". Si el horario que trae la carta (que puede venir de la caché de 30 s) todavía dice "abierto", no se
+ * repite ese texto: el aviso diría "Abierto ahora" justo cuando el local no recibe pedidos.
+ */
+export function textoDeCerrado(horario: readonly TramoHorario[], ahora: Date = new Date()): string {
+  const estado = estadoDeHorario(horario, ahora);
+  return estado && !estado.abierto ? estado.texto : 'Cerrado ahora';
+}

@@ -6,7 +6,7 @@ import type { DisponibilidadPublica, TramoHorario } from '@restaurante/contratos
 import { MAXIMO_LINEAS_LLAMADO } from '@restaurante/dominio';
 import { faltaParaMinimo } from '@restaurante/dominio/delivery/montos';
 import { EVENTO_DISPONIBILIDAD } from '@/lib/disponibilidad';
-import { estadoDeHorario } from '@/lib/horario';
+import { textoDeCerrado } from '@/lib/horario';
 import { consultarCondicionesPedido, type CondicionesPedido } from '@/lib/condiciones';
 import {
   agregarLineaCarrito,
@@ -50,7 +50,7 @@ function avisoDeCondiciones(
     return {
       tono: 'info',
       icono: 'reloj',
-      titulo: estadoDeHorario(horario)?.texto ?? 'Cerrado ahora',
+      titulo: textoDeCerrado(horario),
     };
   }
   return {

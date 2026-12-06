@@ -42,6 +42,7 @@ import {
   crearPedidoWeb,
   guardarCliente,
   guardarEnvioPendiente,
+  guardarResumenWhatsapp,
   guardarUltimoPedido,
   leerCliente,
   leerEnvioPendiente,
@@ -397,6 +398,12 @@ export function FormularioPedido({
     if (resultado.tipo === 'creado') {
       borrarEnvioPendiente(empresaSlug, sucursalSlug);
       guardarUltimoPedido(empresaSlug, sucursalSlug, resultado.pedido.id);
+      guardarResumenWhatsapp(
+        empresaSlug,
+        sucursalSlug,
+        resultado.pedido.id,
+        resultado.pedido.whatsappUrl,
+      );
       if (recordar) guardarCliente(empresaSlug, sucursalSlug, aRecordar);
       else olvidarCliente(empresaSlug, sucursalSlug);
       guardarCarrito(empresaSlug, sucursalSlug, CARRITO_VACIO);

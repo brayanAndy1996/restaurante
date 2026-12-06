@@ -8,7 +8,8 @@ import { defineConfig } from '@playwright/test';
  *    PostgreSQL. Corren la carta, el modo mesa, el presupuesto, la compatibilidad y la accesibilidad (axe).
  * 2. **De punta a punta** (`E2E_API_URL=http://localhost:3000`): la API real con PostgreSQL, la PWA del personal y
  *    la carta web, con dos personas a la vez: el cliente en `apps/web` y el Mozo (y Cocina) en `apps/app`
- *    (`e2e/punta-a-punta.spec.ts`, criterio 92). Necesita la base preparada, migrada y con la semilla
+ *    (`e2e/punta-a-punta.spec.ts`, criterio 92) y, para pedir para llevar o delivery, el cliente y el Cajero
+ *    (`e2e/pedido-punta-a-punta.spec.ts`, 008, criterio 105). Necesita la base preparada, migrada y con la semilla
  *    (`pnpm db:preparar && pnpm db:migrar && pnpm db:semilla`) y las variables de la API, como la E2E de `apps/app`;
  *    además `ORIGENES_PERMITIDOS` debe incluir la PWA de esta corrida (puerto 5174).
  *
@@ -32,8 +33,8 @@ const SERVIDOR = {
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: DE_PUNTA_A_PUNTA ? '**/punta-a-punta.spec.ts' : '**/*.spec.ts',
-  testIgnore: DE_PUNTA_A_PUNTA ? [] : '**/punta-a-punta.spec.ts',
+  testMatch: DE_PUNTA_A_PUNTA ? '**/*punta-a-punta.spec.ts' : '**/*.spec.ts',
+  testIgnore: DE_PUNTA_A_PUNTA ? [] : '**/*punta-a-punta.spec.ts',
   workers: 1,
   fullyParallel: false,
   timeout: DE_PUNTA_A_PUNTA ? 180_000 : 60_000,

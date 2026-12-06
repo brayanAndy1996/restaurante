@@ -37,6 +37,9 @@ services:
       API_URL_INTERNA: ${WEB_API_URL_INTERNA:-http://host.docker.internal:3000}
       CARTA_WEB_URL: ${CARTA_WEB_URL:-http://localhost:3001}
       ARCHIVOS_URL_PUBLICA: ${ARCHIVOS_URL_PUBLICA:-http://localhost:3000/archivos}
+      # El enlace "política de privacidad" del consentimiento de `/pedido` (historia 008, criterio 106). Se lee al
+      # arrancar el contenedor, no al construir. Sin ella la frase sale igual, sin enlace.
+      POLITICA_PRIVACIDAD_URL: ${POLITICA_PRIVACIDAD_URL:-}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     ports:

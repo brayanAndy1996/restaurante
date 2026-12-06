@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { KB, esperarDescargas, suma, sumaCuerpos, vigilarDescargas } from './ayudas-web';
+import {
+  KB,
+  esDeLaPrimeraCarga,
+  esperarDescargas,
+  scriptsDeclarados,
+  suma,
+  sumaCuerpos,
+  vigilarDescargas,
+} from './ayudas-web';
 
 // Presupuesto de peso (criterio 88): lo que de verdad baja la primera vista a 360 × 740, medido en el navegador con
 // los bytes que pasaron por la red (cabeceras y cuerpo comprimido). `scripts/presupuesto.mjs` mide lo mismo en el build;
@@ -17,13 +25,15 @@ const esJs = (d: { tipo: string; url: string }) => d.tipo === 'script';
 
 test.describe('primera vista a 360 × 740', () => {
   for (const { nombre, ruta, limiteJsKb, productos } of [
-    { nombre: 'la carta', ruta: '/sabor-norteno/miraflores', limiteJsKb: 140, productos: 9 },
+    // 141 kB: el límite que el orquestador fijó en 008 (T36, `plan.md` y `scripts/presupuesto.mjs`) para el botón «Agregar»
+    // oculto, el ancla del aviso y el cargador del pedido.
+    { nombre: 'la carta', ruta: '/sabor-norteno/miraflores', limiteJsKb: 141, productos: 9 },
     { nombre: 'el modo mesa', ruta: `/m/${CODIGO_MESA}`, limiteJsKb: 150, productos: 9 },
     // Con 150 productos (criterio 88): el mismo techo de 400 kB en la primera vista y el HTML en 60 kB o menos.
     {
       nombre: 'la carta de 150 productos',
       ruta: CARTA_GRANDE,
-      limiteJsKb: 140,
+      limiteJsKb: 141,
       productos: PRODUCTOS_DE_LA_CARTA_GRANDE,
     },
     {
@@ -39,23 +49,32 @@ test.describe('primera vista a 360 × 740', () => {
       const descargas = vigilarDescargas(page);
       const respuesta = await page.goto(ruta);
       expect(respuesta?.status()).toBe(200);
+      const declarados = scriptsDeclarados((await respuesta?.text()) ?? '');
       await esperarDescargas(page);
       // La medida vale lo que vale la carta: la página trae todos los productos del catálogo de la prueba.
       await expect(page.locator('[data-producto-id]')).toHaveCount(productos);
 
       const total = suma(descargas);
-      const js = sumaCuerpos(descargas, esJs);
+      // La primera carga son los scripts que declara el HTML. Lo que la carta de la sucursal baja después, con `import()`
+      // (el carrito: barra, hojas y reglas de montos con `decimal.js`, 008), tiene su propio límite de 30 kB (criterio 102).
+      const primeraCarga = esDeLaPrimeraCarga(declarados);
+      const js = sumaCuerpos(descargas, primeraCarga);
+      const diferido = sumaCuerpos(descargas, (d) => esJs(d) && !primeraCarga(d));
       const css = sumaCuerpos(descargas, (d) => d.tipo === 'stylesheet');
       const html = sumaCuerpos(descargas, (d) => d.tipo === 'document');
       test.info().annotations.push({
         type: 'peso',
-        description: `${nombre}: total ${(total / KB).toFixed(1)} kB · JS ${(js / KB).toFixed(1)} kB · CSS ${(css / KB).toFixed(1)} kB · HTML ${(html / KB).toFixed(1)} kB · ${descargas.length} peticiones`,
+        description: `${nombre}: total ${(total / KB).toFixed(1)} kB · JS ${(js / KB).toFixed(1)} kB (más ${(diferido / KB).toFixed(1)} kB bajo demanda) · CSS ${(css / KB).toFixed(1)} kB · HTML ${(html / KB).toFixed(1)} kB · ${descargas.length} peticiones`,
       });
 
       expect(total, 'la primera vista transfiere 400 kB o menos').toBeLessThanOrEqual(400 * KB);
       expect(js, `JavaScript de la primera carga: ${limiteJsKb} kB o menos`).toBeLessThanOrEqual(
         limiteJsKb * KB,
       );
+      expect(
+        diferido,
+        'lo que baja después de la primera vista: 30 kB o menos',
+      ).toBeLessThanOrEqual(30 * KB);
       expect(css, 'CSS: 20 kB o menos').toBeLessThanOrEqual(20 * KB);
       expect(html, 'HTML (gzip): 60 kB o menos').toBeLessThanOrEqual(60 * KB);
       // La pila del sistema: ni un byte de tipografía.
@@ -99,7 +118,9 @@ test.describe('primera vista a 360 × 740', () => {
 
   test('la carta pública no baja nada del modo mesa', async ({ page }) => {
     const descargas = vigilarDescargas(page);
-    await page.goto('/sabor-norteno/miraflores');
+    const respuesta = await page.goto('/sabor-norteno/miraflores');
+    // El HTML que mandó el servidor, no el DOM: el navegador le suma los `<script>` de lo que baja con `import()`.
+    const declarados = scriptsDeclarados((await respuesta?.text()) ?? '');
     await esperarDescargas(page);
     await page.mouse.wheel(0, 600);
     await esperarDescargas(page);
@@ -107,6 +128,13 @@ test.describe('primera vista a 360 × 740', () => {
       descargas.filter(esJs).map((d) => page.request.get(d.url).then((r) => r.text())),
     );
     expect(cuerpos.some((texto) => texto.includes('Avisamos al mozo'))).toBe(false);
-    expect(cuerpos.some((texto) => texto.includes('DecimalError'))).toBe(false);
+    // Las reglas de montos con `decimal.js` solo llegan con el carrito, después de la primera vista (008): nunca en
+    // los scripts que declara el HTML.
+    const deLaPrimeraCarga = descargas.filter(esDeLaPrimeraCarga(declarados));
+    expect(deLaPrimeraCarga.length).toBeGreaterThan(0);
+    const cuerposPrimeraCarga = await Promise.all(
+      deLaPrimeraCarga.map((d) => page.request.get(d.url).then((r) => r.text())),
+    );
+    expect(cuerposPrimeraCarga.some((texto) => texto.includes('DecimalError'))).toBe(false);
   });
 });

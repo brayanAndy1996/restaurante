@@ -2,7 +2,7 @@ import type { TramoHorario } from '@restaurante/dominio';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DatoDeHorario } from '../componentes/DatoDeHorario';
-import { estadoDeHorario, resumenDeHorario, tablaDeHorario } from '../lib/horario';
+import { estadoDeHorario, resumenDeHorario, tablaDeHorario, textoDeCerrado } from '../lib/horario';
 import { actualizarHorario, filaVigente, type TablaDeHorario } from '../lib/horario-vivo';
 
 // Horario de la cabecera (criterio 81). Lima es UTC−5: el lunes 2 de noviembre de 2026 a las 18:00 en Lima son
@@ -16,6 +16,20 @@ const semana: TramoHorario[] = [
   { dia: 6, desde: '12:00', hasta: '02:00' },
   { dia: 7, desde: '12:00', hasta: '18:00' },
 ];
+
+describe('textoDeCerrado (el aviso de la carta sin pedidos, 008)', () => {
+  it('cerrado: dice a qué hora abre', () => {
+    expect(textoDeCerrado(semana, lima(LUNES, '09:30'))).toBe('Cerrado ahora · abre a las 12:00');
+  });
+
+  it('si el horario de la carta todavía dice abierto no repite «Abierto ahora» en un aviso de cerrado', () => {
+    expect(textoDeCerrado(semana, lima(LUNES, '18:00'))).toBe('Cerrado ahora');
+  });
+
+  it('sin horario cargado, solo «Cerrado ahora»', () => {
+    expect(textoDeCerrado([], lima(LUNES, '18:00'))).toBe('Cerrado ahora');
+  });
+});
 
 describe('estadoDeHorario', () => {
   it('sin horario cargado no dice nada', () => {

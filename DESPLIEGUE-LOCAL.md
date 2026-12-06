@@ -196,6 +196,12 @@ necesita platos disponibles.
    cliente ve el cambio en su pantalla en unos 10 segundos. **Nada llega a cocina hasta que el mozo pulsa
    _Enviar_ en la cuenta.**
 
+Para pedir para llevar o delivery desde la carta (sección 8b), `apps/web/.env.local` lleva además
+`POLITICA_PRIVACIDAD_URL`: la dirección (`https://…`) de la política de privacidad, que es el enlace del
+consentimiento en `/<empresa>/<sucursal>/pedido`. `apps/web/.env.example` ya trae una de ejemplo
+(`http://localhost:3001/privacidad`). Next la lee en cada petición, no al construir. Sin ella (o con algo que no
+sea `http` o `https`) la frase del consentimiento sale igual, sin enlace.
+
 Para ver las fotos de los platos con `pnpm dev`, `apps/web/.env.local` debe llevar `IMAGENES_PERMITIR_IP_LOCAL=1`:
 `pnpm local:preparar` la deja puesta al crear el archivo. Si lo copiaste a mano desde `apps/web/.env.example`, donde
 va comentada, quita el `#`. Esa variable es **solo para desarrollo y pruebas**: en producción no se define, y la carta
@@ -211,6 +217,8 @@ docker compose --profile web up -d --build web
 ```
 
 La carta web queda en http://localhost:3001 (si el 3001 está ocupado, cambia `WEB_PUERTO_LOCAL` en `.env`).
+Con Docker, `POLITICA_PRIVACIDAD_URL` se toma del `.env` de la raíz (está comentada en `.env.example`) y el contenedor
+la lee al arrancar; si no la defines, el consentimiento de `/pedido` sale sin enlace.
 El contenedor llega a la API de tu computadora por `host.docker.internal`; en Linux, Docker Compose ya lo
 configura. Construir la imagen tarda unos minutos la primera vez. Para detenerla: `docker compose --profile web stop web`.
 Con Docker, las fotos pueden no verse en la carta: el optimizador de imágenes corre dentro del contenedor y
