@@ -117,7 +117,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 ### Fase D · Ataque, revisión y cierre
 
 - [x] T34 · adversarial · Con `spec.md`, `plan.md` y el código de 7b: documentos repetidos, anulación doble, promedios negativos o infinitos, ingreso de porciones o de otra empresa, alertas en otra sucursal o empresa. Cada falla, una prueba nueva y vuelta a la fase C.
-- [ ] T35 · orquestador · `git diff`: ningún commit de implementación tocó P5 ni P6 (ni P1 a P4).
+- [x] T35 · orquestador · `git diff`: ningún commit de implementación tocó P5 ni P6 (ni P1 a P4).
 - [ ] T36 · revisor · Comparar con `spec.md` y `CLAUDE.md`.
 - [ ] T37 · documentador · Commit de cierre de 7b y README; el orquestador propone los "Cambios propuestos a los documentos compartidos" de `spec.md`.
 
