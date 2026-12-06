@@ -109,8 +109,8 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T27 · backend · `costos.ts` y `alertas.ts` con pruebas unitarias de cada ejemplo de los criterios 66 a 70 y 87 (no protegidas). (criterios 66 a 70, 87)
 - [x] T28 · backend · Migración 3 (`proveedor`, `ingreso_mercaderia`, `ingreso_mercaderia_linea`). (criterios 96, 97)
 - [x] T29 · backend · Proveedores con unicidad de nombre y RUC y su auditoría. (criterios 63 a 65)
-- [ ] T30 · backend · Ingresos: registro con documento, líneas, costo y promedio, réplicas, documento repetido, consultas; costos en todos los movimientos desde 7b; anulación de un ingreso. Pruebas de integración del desarrollador con el ejemplo de la Gaseosa del criterio 80 y la concurrencia del 76. (criterios 71 a 83)
-- [ ] T31 · backend · Kardex y stock con costos y valorizado; mínimos, alertas, `bajo_minimo_desde` y `inventario.alerta`; permisos y módulo de las rutas de 7b. (criterios 84 a 89, 93 a 95)
+- [x] T30 · backend · Ingresos: registro con documento, líneas, costo y promedio, réplicas, documento repetido, consultas; costos en todos los movimientos desde 7b; anulación de un ingreso. Pruebas de integración del desarrollador con el ejemplo de la Gaseosa del criterio 80 y la concurrencia del 76. (criterios 71 a 83)
+- [x] T31 · backend · Kardex y stock con costos y valorizado; mínimos, alertas, `bajo_minimo_desde` y `inventario.alerta`; permisos y módulo de las rutas de 7b. (criterios 84 a 89, 93 a 95)
 - [ ] T32 · frontend · Mercadería (Caja e Inventario), proveedores, lista de ingresos con anulación, columnas de costo, mínimos, alertas en el inicio de Supervisor y Administrador; E2E del criterio 100. (criterios 90 a 92, 100)
 - [ ] T33 · tester · Suite completa, lint, tipos, presupuesto y E2E; P5 y P6 en verde.
 

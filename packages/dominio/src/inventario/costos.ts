@@ -164,3 +164,24 @@ export function valorizado(saldo: number, costoPromedio: string | null): string 
   if (costoPromedio === null) return null;
   return total(new D(costoPromedio).mul(leido));
 }
+
+/** Un total ya calculado: un valorizado puede llegar a 16 cifras enteras (saldo × promedio máximos). */
+const FORMATO_TOTAL_SUMABLE = /^\d{1,16}(\.\d{1,2})?$/;
+
+/**
+ * Suma de totales (texto decimal con hasta 2 decimales) con 2 decimales: el `total` de un ingreso (suma de los
+ * `costoTotal` de sus líneas, criterio 71) y el `totalValorizado` de la sucursal (criterio 85). Una lista vacía suma
+ * `"0.00"`; un texto mal formado lanza `RangeError`.
+ */
+export function sumarTotales(totales: readonly string[]): string {
+  let suma = new D(0);
+  for (const valor of totales) {
+    if (typeof valor !== 'string' || !FORMATO_TOTAL_SUMABLE.test(valor)) {
+      throw new RangeError(
+        `El total no es válido: se esperaba un texto decimal con hasta 2 decimales (${String(valor)})`,
+      );
+    }
+    suma = suma.add(valor);
+  }
+  return total(suma);
+}

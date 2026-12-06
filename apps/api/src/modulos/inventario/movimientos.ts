@@ -1,9 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ACTOR_CIERRE,
+  bajoMinimo,
   cierrePendiente,
+  costoDeSalida,
   instanteDeCierre,
   LIMITE_SALDO,
+  promedioTrasAnularIngreso,
+  promedioTrasIngreso,
   type CierreDePorciones,
   type DestinoSobrantes,
   type OrigenMovimiento,
@@ -45,6 +49,12 @@ export interface MovimientoNuevo {
   /** La operación que lo causó; `null` solo en el cierre del día. */
   origenId: string | null;
   motivo?: string | null;
+  /**
+   * Solo en `INGRESO` y `ANULACION_INGRESO` (7b, criterios 71 y 82): lo que costó la línea (`costoTotal`, 2 decimales) y
+   * su costo unitario (6 decimales). Un ingreso cambia el promedio con ellos; una anulación sale al costo de su línea,
+   * no al promedio. Los demás movimientos salen o entran al promedio vigente (criterios 78 y 79).
+   */
+  costo?: { costoUnitario: string; costoTotal: string };
 }
 
 /** Un movimiento ya completo, listo para el `INSERT` (el cierre lleva su propia fecha y día). */
@@ -67,6 +77,12 @@ export interface EstadoDeProducto {
   ultimoNumero: number;
   /** El cierre pendiente de este producto, o `null`. */
   cierre: CierreDePorciones | null;
+  /** El costo promedio guardado (6 decimales), o `null` si nunca hubo un ingreso (7b, criterio 67). */
+  costoPromedio: string | null;
+  /** El stock mínimo de la fila, o `null` (7b, criterio 86). */
+  stockMinimo: number | null;
+  /** Desde cuándo está bajo su mínimo, o `null` si no lo está (7b, criterio 88). */
+  bajoMinimoDesde: Date | null;
 }
 
 /** Las filas tomadas de una operación y su día operativo: lo que `registrar` necesita para escribir. */
@@ -85,6 +101,14 @@ export interface ResultadoDeProducto {
   /** Saldo vigente antes de los movimientos de la operación (con el cierre pendiente ya aplicado). */
   saldoAntes: number;
   saldoDespues: number;
+  /** El costo promedio después de los movimientos de la operación (7b, criterio 80), o `null` si no hay. */
+  costoPromedioDespues: string | null;
+}
+
+/** Cambios que una operación hace a la fila de stock además de sus movimientos (7b). */
+export interface OpcionesDeRegistro {
+  /** El stock mínimo nuevo de cada producto que lo cambia (`null` lo quita; criterio 86). */
+  minimos?: ReadonlyMap<string, number | null>;
 }
 
 interface FilaStock {
@@ -92,6 +116,46 @@ interface FilaStock {
   saldo: number;
   dia_saldo: string | null;
   ultimo_numero: number;
+  costo_promedio: string | null;
+  stock_minimo: number | null;
+  bajo_minimo_desde: Date | null;
+}
+
+/** Las columnas de una fila de stock que toman `abrir` y `abrirVencidas`. */
+const COLUMNAS_STOCK = `producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo_numero,
+              costo_promedio::text AS costo_promedio, stock_minimo, bajo_minimo_desde`;
+
+/**
+ * Costo de un movimiento y el promedio que deja (criterios 66 a 69 y 78 a 81): un `INGRESO` fija su costo y cambia el
+ * promedio; una `ANULACION_INGRESO` sale al costo de su línea y recalcula el promedio; todo lo demás (ventas, mermas,
+ * devoluciones, cargas, ajustes y el cierre) entra o sale al promedio vigente y no lo cambia. Sin promedio, el costo
+ * de esos movimientos es `null`.
+ */
+function costosDe(
+  m: MovimientoNuevo,
+  saldoAntes: number,
+  promedio: string | null,
+): { costoUnitario: string | null; costoTotal: string | null; promedioDespues: string | null } {
+  if (m.tipo === 'INGRESO' || m.tipo === 'ANULACION_INGRESO') {
+    if (m.costo === undefined)
+      throw new Error(`El movimiento ${m.tipo} necesita el costo de su línea`);
+    const linea = { cantidad: Math.abs(m.cantidad), costoTotal: m.costo.costoTotal };
+    const estado = { saldo: saldoAntes, costoPromedio: promedio };
+    return {
+      costoUnitario: m.costo.costoUnitario,
+      costoTotal: m.costo.costoTotal,
+      promedioDespues:
+        m.tipo === 'INGRESO'
+          ? promedioTrasIngreso(estado, linea)
+          : promedioTrasAnularIngreso(estado, linea),
+    };
+  }
+  const salida = costoDeSalida(Math.abs(m.cantidad), promedio);
+  // `movimiento_kardex.costo_total` es `numeric(14, 2)`: un total de más de 12 cifras enteras (una cantidad enorme a un
+  // promedio absurdo) no cabe y sería un 500; es una cantidad fuera de rango, como un saldo fuera de ±9 999 999.
+  if (salida.costoTotal !== null && salida.costoTotal.indexOf('.') > 12)
+    throw cantidadFueraDeRango();
+  return { ...salida, promedioDespues: promedio };
 }
 
 /** Las restricciones únicas del kardex que una carrera puede violar: se traducen a 409 `CONFLICTO`. */
@@ -133,6 +197,30 @@ export function cierreDe(
 /** El saldo con el cierre pendiente aplicado: 0 si se mermea, el mismo saldo si no (criterio 5). */
 export function vigenteDe(saldo: number, cierre: CierreDePorciones | null): number {
   return cierre?.accion === 'MERMA' ? 0 : saldo;
+}
+
+/**
+ * La fecha del movimiento que dejó un producto bajo su mínimo (criterio 88): el último movimiento de la operación que
+ * lo hizo pasar de no estar bajo mínimo a estarlo y lo dejó así. Si ninguno (lo dejó así el cambio de mínimo), el
+ * instante de la operación.
+ */
+function desdeBajoMinimo(
+  saldoInicial: number,
+  movimientos: readonly { cantidad: number; fecha: Date }[],
+  minimo: number | null,
+  ahora: Date,
+): Date {
+  let saldo = saldoInicial;
+  let estabaBajo = bajoMinimo(saldo, minimo);
+  let desde: Date | null = null;
+  for (const m of movimientos) {
+    saldo += m.cantidad;
+    const bajo = bajoMinimo(saldo, minimo);
+    if (bajo && !estabaBajo) desde = m.fecha;
+    else if (!bajo) desde = null;
+    estabaBajo = bajo;
+  }
+  return desde ?? ahora;
 }
 
 /**
@@ -403,7 +491,7 @@ export class MovimientosDeStock {
       { bind: [empresaId, sucursalId, dia.ahora, ids], type: QueryTypes.INSERT },
     );
     const filas = await this.conexion.query<FilaStock>(
-      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo_numero
+      `SELECT ${COLUMNAS_STOCK}
          FROM stock_sucursal
         WHERE sucursal_id = $1 AND producto_id = ANY($2::uuid[])
         ORDER BY producto_id
@@ -445,7 +533,7 @@ export class MovimientosDeStock {
     const ids = candidatas.map((f) => f.producto_id);
     const destinos = await this.carta.bloquearYLeerControlDeStock(ids);
     const filas = await this.conexion.query<FilaStock>(
-      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo_numero
+      `SELECT ${COLUMNAS_STOCK}
          FROM stock_sucursal
         WHERE sucursal_id = $1 AND producto_id = ANY($3::uuid[]) AND dia_saldo < $2::date
         ORDER BY producto_id
@@ -483,6 +571,9 @@ export class MovimientosDeStock {
         diaSaldo: fila.dia_saldo,
         ultimoNumero: fila.ultimo_numero,
         cierre,
+        costoPromedio: fila.costo_promedio,
+        stockMinimo: fila.stock_minimo,
+        bajoMinimoDesde: fila.bajo_minimo_desde,
       });
     }
     return {
@@ -506,6 +597,7 @@ export class MovimientosDeStock {
   async registrar(
     lote: LoteDeStock,
     movimientos: readonly MovimientoNuevo[],
+    opciones: OpcionesDeRegistro = {},
   ): Promise<Map<string, ResultadoDeProducto>> {
     const ids = [...lote.productos.keys()].sort();
     const porProducto = new Map<string, MovimientoCompleto[]>();
@@ -541,6 +633,7 @@ export class MovimientosDeStock {
     const agotar: string[] = [];
     const reactivar: string[] = [];
     const tocados: string[] = [];
+    const alertas: { productoId: string; bajoMinimo: boolean }[] = [];
     // Productos cuyo agotado lo causó el cierre del día: el cierre dejó el saldo en 0 antes que cualquier movimiento de la
     // operación (historia 007, ronda 12, criterios 36, 56 y 57).
     const agotadoPorCierre = new Set<string>();
@@ -548,11 +641,16 @@ export class MovimientosDeStock {
       const estado = lote.productos.get(id)!;
       let saldo = estado.saldoGuardado;
       let numero = estado.ultimoNumero;
+      let promedio = estado.costoPromedio;
       const lista = porProducto.get(id) ?? [];
       for (const m of lista) {
+        const saldoAntes = saldo;
         saldo += m.cantidad;
         numero += 1;
         if (saldo < -LIMITE_SALDO || saldo > LIMITE_SALDO) throw cantidadFueraDeRango();
+        // Cada movimiento guarda su costo y el promedio de después (criterios 78 a 81).
+        const costos = costosDe(m, saldoAntes, promedio);
+        promedio = costos.promedioDespues;
         filasKardex.push({
           ord: filasKardex.length,
           producto_id: id,
@@ -566,9 +664,34 @@ export class MovimientosDeStock {
           origen_id: m.origenId,
           dia_cerrado: m.diaCerrado,
           motivo: m.motivo ?? null,
+          costo_unitario: costos.costoUnitario,
+          costo_total: costos.costoTotal,
+          costo_promedio: costos.promedioDespues,
         });
       }
-      resultados.set(id, { productoId: id, saldoAntes: estado.vigente, saldoDespues: saldo });
+      resultados.set(id, {
+        productoId: id,
+        saldoAntes: estado.vigente,
+        saldoDespues: saldo,
+        costoPromedioDespues: promedio,
+      });
+      // Stock mínimo y alertas (criterios 86 a 89): el producto "entra" o "sale" de estar bajo su mínimo comparando el
+      // estado guardado con el que deja la operación (con el mínimo nuevo si esta lo cambia). `bajo_minimo_desde`
+      // guarda la fecha del movimiento que lo dejó así (o la de esta operación si fue el cambio de mínimo).
+      const minimo = opciones.minimos?.has(id)
+        ? (opciones.minimos.get(id) ?? null)
+        : estado.stockMinimo;
+      const estabaBajo = bajoMinimo(estado.saldoGuardado, estado.stockMinimo);
+      const quedaBajo = bajoMinimo(saldo, minimo);
+      let bajoDesde: Date | null = null;
+      if (quedaBajo) {
+        bajoDesde = estabaBajo
+          ? (estado.bajoMinimoDesde ?? lote.ahora)
+          : desdeBajoMinimo(estado.saldoGuardado, lista, minimo, lote.ahora);
+      }
+      if (estabaBajo !== quedaBajo) alertas.push({ productoId: id, bajoMinimo: quedaBajo });
+      const cambioDeMinimo = minimo !== estado.stockMinimo;
+      const cambioDeBajo = bajoDesde?.getTime() !== estado.bajoMinimoDesde?.getTime();
       const esPorcion = estado.tipoControlStock === 'PORCIONES';
       // Una porción guarda el día de su saldo: si no lo tenía (era unidad, o la fila es nueva) o ya se cerró, es el día de
       // esta operación, sin merma retroactiva. Si el reloj retrocedió, el día no se adelanta ni se atrasa: no se cierra
@@ -579,8 +702,16 @@ export class MovimientosDeStock {
           ? lote.hoy
           : estado.diaSaldo
         : null;
-      if (lista.length > 0 || diaSaldo !== estado.diaSaldo) {
-        filasStock.push({ producto_id: id, saldo, ultimo_numero: numero, dia_saldo: diaSaldo });
+      if (lista.length > 0 || diaSaldo !== estado.diaSaldo || cambioDeMinimo || cambioDeBajo) {
+        filasStock.push({
+          producto_id: id,
+          saldo,
+          ultimo_numero: numero,
+          dia_saldo: diaSaldo,
+          costo_promedio: promedio,
+          stock_minimo: minimo,
+          bajo_minimo_desde: bajoDesde?.toISOString() ?? null,
+        });
       }
       if (lista.length > 0) tocados.push(id);
       if (esPorcion) {
@@ -605,9 +736,11 @@ export class MovimientosDeStock {
       await this.conexion.query(
         `UPDATE stock_sucursal s
             SET saldo = x.saldo, ultimo_numero = x.ultimo_numero, dia_saldo = x.dia_saldo,
-                actualizado_en = $3::timestamptz
+                costo_promedio = x.costo_promedio, stock_minimo = x.stock_minimo,
+                bajo_minimo_desde = x.bajo_minimo_desde, actualizado_en = $3::timestamptz
            FROM jsonb_to_recordset($1::jsonb)
-                  AS x(producto_id uuid, saldo int, ultimo_numero int, dia_saldo date)
+                  AS x(producto_id uuid, saldo int, ultimo_numero int, dia_saldo date,
+                       costo_promedio numeric, stock_minimo int, bajo_minimo_desde timestamptz)
           WHERE s.sucursal_id = $2::uuid AND s.producto_id = x.producto_id`,
         {
           bind: [JSON.stringify(filasStock), lote.sucursalId, lote.ahora],
@@ -637,6 +770,7 @@ export class MovimientosDeStock {
       }
     }
     this.eventos.stock(lote.sucursalId, tocados);
+    for (const a of alertas) this.eventos.alerta(lote.sucursalId, a.productoId, a.bajoMinimo);
     return resultados;
   }
 
@@ -648,14 +782,17 @@ export class MovimientosDeStock {
       await this.conexion.query(
         `INSERT INTO movimiento_kardex (empresa_id, sucursal_id, producto_id, numero, tipo, cantidad, saldo,
                                         fecha, dia_operativo, origen, origen_id, dia_cerrado, motivo,
+                                        costo_unitario, costo_total, costo_promedio,
                                         creado_en, actualizado_en)
          SELECT $2::uuid, $3::uuid, x.producto_id, x.numero, x.tipo, x.cantidad, x.saldo, x.fecha,
-                x.dia_operativo, x.origen, x.origen_id, x.dia_cerrado, x.motivo, $4::timestamptz,
+                x.dia_operativo, x.origen, x.origen_id, x.dia_cerrado, x.motivo,
+                x.costo_unitario, x.costo_total, x.costo_promedio, $4::timestamptz,
                 $4::timestamptz
            FROM jsonb_to_recordset($1::jsonb)
                   AS x(ord int, producto_id uuid, numero int, tipo text, cantidad int, saldo int,
                        fecha timestamptz, dia_operativo date, origen text, origen_id uuid,
-                       dia_cerrado date, motivo text)
+                       dia_cerrado date, motivo text, costo_unitario numeric, costo_total numeric,
+                       costo_promedio numeric)
           ORDER BY x.ord`,
         {
           bind: [JSON.stringify(filas), this.contexto.empresaActual(), lote.sucursalId, lote.ahora],

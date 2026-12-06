@@ -6,6 +6,7 @@ import {
   LIMITE_SALDO,
   promedioTrasAnularIngreso,
   promedioTrasIngreso,
+  sumarTotales,
   valorizado,
 } from '../../src/inventario';
 
@@ -357,5 +358,18 @@ describe('criterio 70 · valorizado', () => {
 
   it.each(['', '-1.000000', '1.0000001', 'abc'])('un promedio %j lanza RangeError', (promedio) => {
     expect(() => valorizado(1, promedio)).toThrow(RangeError);
+  });
+});
+
+describe('sumarTotales (el total de un ingreso y el valorizado de la sucursal, criterios 71 y 85)', () => {
+  it('suma con 2 decimales sin errores de coma flotante', () => {
+    expect(sumarTotales(['0.10', '0.20'])).toBe('0.30');
+    expect(sumarTotales(['60.00', '30.5', '1'])).toBe('91.50');
+    expect(sumarTotales([])).toBe('0.00');
+    expect(sumarTotales(['99999999.99', '99999999.99'])).toBe('199999999.98');
+  });
+
+  it.each(['', '-1.00', '1.001', 'abc', '1e3'])('un total %j lanza RangeError', (total) => {
+    expect(() => sumarTotales([total])).toThrow(RangeError);
   });
 });

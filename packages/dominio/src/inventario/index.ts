@@ -16,6 +16,7 @@ export {
   costoDeSalida,
   promedioTrasAnularIngreso,
   valorizado,
+  sumarTotales,
 } from './costos';
 export type { CostoDeSalida, EstadoDeCosto, LineaDeCosto } from './costos';
 export { bajoMinimo, cruzaMinimo } from './alertas';

@@ -448,15 +448,33 @@ export const anulacionIngresoEntradaSchema = z.strictObject({
 });
 
 /**
+ * El cursor de la lista de ingresos (`antesDe` y el `siguiente` de la respuesta): el `registradoEn` del último ingreso
+ * de la página y su id, `<instante>_<id>`, para que dos ingresos con el mismo instante no se pierdan ni se repitan
+ * entre páginas (la lista va ordenada por `(registradoEn, id)` descendente). Se acepta también un instante solo
+ * (`<instante>`): trae los registrados estrictamente antes. El cliente lo devuelve tal como lo recibió.
+ */
+export const cursorDeIngresosSchema = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z(?:_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$/,
+    'Debe ser el cursor que devolvió la lista anterior',
+  )
+  .refine(
+    (cursor) => !Number.isNaN(Date.parse(cursor.split('_')[0]!)),
+    'Debe ser el cursor que devolvió la lista anterior',
+  );
+
+/**
  * `GET /inventario/ingresos?desde&hasta&proveedorId&antesDe&limite` (criterio 75). `desde` y `hasta` son días
- * operativos del registro (inclusive); `antesDe` es el `registradoEn` desde el que sigue la lista (el `siguiente` de
- * la respuesta); `limite` de 1 a 200, por defecto 50.
+ * operativos del registro (inclusive); `antesDe` es el cursor desde el que sigue la lista (el `siguiente` de la
+ * respuesta, `cursorDeIngresosSchema`); `limite` de 1 a 200, por defecto 50. Un `proveedorId` de otra empresa o
+ * inexistente es solo un filtro: lista vacía.
  */
 export const ingresosConsultaSchema = z.strictObject({
   desde: fechaSchema.optional(),
   hasta: fechaSchema.optional(),
   proveedorId: uuidSchema.optional(),
-  antesDe: instanteSchema.optional(),
+  antesDe: cursorDeIngresosSchema.optional(),
   limite: numeroEnUrlSchema(1, MAXIMO_LIMITE_INGRESOS).default(LIMITE_INGRESOS_POR_DEFECTO),
 });
 
@@ -503,8 +521,8 @@ export const ingresoMercaderiaRespuestaSchema = z.object({
 export const ingresosRespuestaSchema = z.object({
   sucursalId: uuidSchema,
   ingresos: z.array(ingresoMercaderiaRespuestaSchema),
-  /** El `registradoEn` desde el que sigue la lista (`antesDe`), o `null` si no hay más. */
-  siguiente: instanteSchema.nullable(),
+  /** El cursor desde el que sigue la lista (`antesDe`, `cursorDeIngresosSchema`), o `null` si no hay más. */
+  siguiente: cursorDeIngresosSchema.nullable(),
 });
 
 // ---------------------------------------------------------------------------------------------------

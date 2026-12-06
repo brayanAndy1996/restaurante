@@ -3,6 +3,8 @@ import {
   CODIGOS_ERROR,
   ajusteEntradaSchema,
   cargaEntradaSchema,
+  cursorDeIngresosSchema,
+  ingresosConsultaSchema,
   errorRespuestaSchema,
   eventoInventarioStockSchema,
   kardexConsultaSchema,
@@ -494,4 +496,23 @@ describe('evento inventario.stock (criterio 53)', () => {
         .success,
     ).toBe(false);
   });
+});
+
+describe('el cursor de la lista de ingresos (7b, criterio 75)', () => {
+  it('acepta un instante o un instante con el id del último ingreso, y se usa en la consulta', () => {
+    const instante = '2026-11-03T15:00:00.000Z';
+    expect(cursorDeIngresosSchema.safeParse(instante).success).toBe(true);
+    expect(cursorDeIngresosSchema.safeParse(`${instante}_${ID_1}`).success).toBe(true);
+    expect(ingresosConsultaSchema.parse({ antesDe: `${instante}_${ID_1}` })).toEqual({
+      antesDe: `${instante}_${ID_1}`,
+      limite: 50,
+    });
+  });
+
+  it.each(['ayer', '2026-11-03', '2026-13-45T10:00:00.000Z', '2026-11-03T15:00:00.000Z_abc', ''])(
+    'rechaza %j',
+    (cursor) => {
+      expect(cursorDeIngresosSchema.safeParse(cursor).success).toBe(false);
+    },
+  );
 });

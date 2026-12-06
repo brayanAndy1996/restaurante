@@ -8,7 +8,13 @@ import type {
   StockProducto,
   StockSucursalRespuesta,
 } from '@restaurante/contratos';
-import { instanteDeCierre } from '@restaurante/dominio/inventario';
+import {
+  bajoMinimo,
+  costoDeSalida,
+  instanteDeCierre,
+  sumarTotales,
+  valorizado,
+} from '@restaurante/dominio/inventario';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { CartaConsultaService, CartaDisponibilidadService } from '../carta';
@@ -21,6 +27,18 @@ interface FilaStock {
   producto_id: string;
   saldo: number;
   dia_saldo: string | null;
+  costo_promedio: string | null;
+  stock_minimo: number | null;
+}
+
+/** El detalle de origen de un movimiento `INGRESO` (criterio 84): proveedor y documento del ingreso. */
+interface FilaOrigenIngreso {
+  id: string;
+  proveedor_id: string;
+  proveedor_nombre: string;
+  proveedor_ruc: string | null;
+  documento_tipo: NonNullable<MovimientoKardex['origen']['detalle']>['documento']['tipo'];
+  documento_numero: string | null;
 }
 
 interface FilaUltimoMovimiento {
@@ -44,6 +62,9 @@ interface FilaKardex extends AutorDeFila {
   cantidad: number;
   saldo: number;
   motivo: string | null;
+  costo_unitario: string | null;
+  costo_total: string | null;
+  costo_promedio: string | null;
 }
 
 /**
@@ -97,7 +118,7 @@ export class InventarioConsultaService {
 
   /**
    * Criterio 46: los productos con control activos y disponibles en la sucursal, más los que tienen saldo distinto de 0
-   * aunque estén inactivos, por familia y nombre. En 7a no hay costos ni mínimos (la entrega 7b los llena).
+   * aunque estén inactivos, por familia y nombre, con su costo promedio, su valorizado y su mínimo (entrega 7b).
    */
   async stock(consulta: StockConsulta): Promise<StockSucursalRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
@@ -130,35 +151,72 @@ export class InventarioConsultaService {
       sucursalId,
       productos.map((p) => p.productoId),
     );
+    const filasDeLista = productos.map((p): StockProducto => {
+      const fila = filas.get(p.productoId);
+      return this.productoDeStock(p, fila, dia.hoy, ultimos.get(p.productoId));
+    });
     return {
       sucursalId,
       diaOperativo: dia.hoy,
-      productos: productos.map((p): StockProducto => {
-        const fila = filas.get(p.productoId);
-        const tipo = p.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
-        const saldo =
-          fila === undefined
-            ? 0
-            : vigenteDe(
-                fila.saldo,
-                cierreDe(tipo, p.destinoSobrantes, fila.saldo, fila.dia_saldo, dia.hoy),
-              );
-        return {
-          productoId: p.productoId,
-          nombre: p.nombre,
-          familia: p.familia,
-          tipoControlStock: p.tipoControlStock,
-          activo: p.activo,
-          saldo,
-          costoPromedio: null,
-          valorizado: null,
-          stockMinimo: null,
-          bajoMinimo: false,
-          ultimoMovimientoEn: ultimos.get(p.productoId)?.toISOString() ?? null,
-        };
-      }),
-      // En 7a ningún `valorizado` existe: la suma es 0 (la 7b la calcula, criterio 85).
-      totalValorizado: '0.00',
+      productos: filasDeLista,
+      // La suma de los valorizados de la lista (los productos sin promedio no suman; criterio 85).
+      totalValorizado: sumarTotales(
+        filasDeLista.flatMap((p) => (p.valorizado === null ? [] : [p.valorizado])),
+      ),
+    };
+  }
+
+  /**
+   * El `stockProducto` de un producto con control en la sucursal activa (criterios 46 y 86): lo que devuelve fijar un
+   * mínimo. 404 si el producto es de otra empresa o no existe; uno sin control (`SIN_CONTROL`) sin saldo previo es una
+   * referencia inválida que decide quien llama.
+   */
+  async stockDeProducto(productoId: string, sucursalId: string): Promise<StockProducto> {
+    const id = productoId.toLowerCase();
+    const control = (await this.carta.controlDeStock([id])).get(id);
+    if (control === undefined) throw noEncontrado('El producto');
+    const dia = await this.movimientos.diaDe(sucursalId);
+    const fila = (await this.filasDeStock(sucursalId, [id])).get(id);
+    const ultimo = (await this.ultimosMovimientos(sucursalId, [id])).get(id);
+    return this.productoDeStock({ productoId: id, ...control }, fila, dia.hoy, ultimo);
+  }
+
+  /** Una fila de la lista de stock: saldo vigente, costo, valorizado y mínimo (criterios 46, 70, 85 y 87). */
+  private productoDeStock(
+    p: {
+      productoId: string;
+      nombre: string;
+      familia: StockProducto['familia'];
+      tipoControlStock: StockProducto['tipoControlStock'];
+      activo: boolean;
+      destinoSobrantes: Parameters<typeof cierreDe>[1];
+    },
+    fila: FilaStock | undefined,
+    hoy: string,
+    ultimo: Date | undefined,
+  ): StockProducto {
+    const tipo = p.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
+    const saldo =
+      fila === undefined
+        ? 0
+        : vigenteDe(
+            fila.saldo,
+            cierreDe(tipo, p.destinoSobrantes, fila.saldo, fila.dia_saldo, hoy),
+          );
+    const costoPromedio = fila?.costo_promedio ?? null;
+    const stockMinimo = fila?.stock_minimo ?? null;
+    return {
+      productoId: p.productoId,
+      nombre: p.nombre,
+      familia: p.familia,
+      tipoControlStock: p.tipoControlStock,
+      activo: p.activo,
+      saldo,
+      costoPromedio,
+      valorizado: valorizado(saldo, costoPromedio),
+      stockMinimo,
+      bajoMinimo: bajoMinimo(saldo, stockMinimo),
+      ultimoMovimientoEn: ultimo?.toISOString() ?? null,
     };
   }
 
@@ -189,7 +247,9 @@ export class InventarioConsultaService {
     const limite = consulta.limite;
     const filas = await this.conexion.query<FilaKardex>(
       `SELECT numero, fecha, dia_operativo::text AS dia_operativo, tipo, origen, origen_id, cantidad, saldo,
-              motivo, creado_por_usuario_id, creado_por_superadministrador_id, creado_por_sistema
+              motivo, costo_unitario::text AS costo_unitario, costo_total::text AS costo_total,
+              costo_promedio::text AS costo_promedio, creado_por_usuario_id,
+              creado_por_superadministrador_id, creado_por_sistema
          FROM movimiento_kardex
         WHERE sucursal_id = $1 AND producto_id = $2
           AND ($3::date IS NULL OR dia_operativo >= $3::date)
@@ -212,24 +272,47 @@ export class InventarioConsultaService {
     const hayMas = filas.length > limite;
     const pagina = hayMas ? filas.slice(0, limite) : filas;
     const nombres = await nombresDeAutores(this.usuarios, pagina);
+    const ingresos = await this.origenesDeIngreso(
+      pagina.flatMap((f) => (f.tipo === 'INGRESO' && f.origen_id !== null ? [f.origen_id] : [])),
+    );
 
-    const movimientos: MovimientoKardex[] = pagina.map((f) => ({
-      numero: f.numero,
-      pendiente: false,
-      fecha: f.fecha.toISOString(),
-      diaOperativo: f.dia_operativo,
-      tipo: f.tipo,
-      origen: { tipo: f.origen, id: f.origen_id },
-      cantidad: f.cantidad,
-      saldo: f.saldo,
-      costoUnitario: null,
-      costoTotal: null,
-      costoPromedio: null,
-      motivo: f.motivo,
-      autor: autorDe(f, nombres),
-    }));
+    const movimientos: MovimientoKardex[] = pagina.map((f) => {
+      const ingreso =
+        f.tipo === 'INGRESO' && f.origen_id !== null ? ingresos.get(f.origen_id) : undefined;
+      return {
+        numero: f.numero,
+        pendiente: false,
+        fecha: f.fecha.toISOString(),
+        diaOperativo: f.dia_operativo,
+        tipo: f.tipo,
+        origen: {
+          tipo: f.origen,
+          id: f.origen_id,
+          ...(ingreso === undefined
+            ? {}
+            : {
+                detalle: {
+                  proveedor: {
+                    id: ingreso.proveedor_id,
+                    nombre: ingreso.proveedor_nombre,
+                    ruc: ingreso.proveedor_ruc,
+                  },
+                  documento: { tipo: ingreso.documento_tipo, numero: ingreso.documento_numero },
+                },
+              }),
+        },
+        cantidad: f.cantidad,
+        saldo: f.saldo,
+        costoUnitario: f.costo_unitario,
+        costoTotal: f.costo_total,
+        costoPromedio: f.costo_promedio,
+        motivo: f.motivo,
+        autor: autorDe(f, nombres),
+      };
+    });
 
     // El cierre que todavía nadie registró se muestra como el movimiento que será, arriba de todo (criterio 47).
+    const costoPromedio = fila?.costo_promedio ?? null;
     if (
       cierre?.accion === 'MERMA' &&
       consulta.antesDe === undefined &&
@@ -245,9 +328,8 @@ export class InventarioConsultaService {
         origen: { tipo: 'CIERRE_DIA', id: null },
         cantidad: -cierre.cantidad,
         saldo: 0,
-        costoUnitario: null,
-        costoTotal: null,
-        costoPromedio: null,
+        // Como todo movimiento que sale: al promedio vigente (las porciones no tienen promedio: `null`).
+        ...costosDelCierre(cierre.cantidad, costoPromedio),
         motivo: `Sobrantes del día ${cierre.diaCerrado}`,
         autor: { tipo: 'SISTEMA' },
       });
@@ -257,11 +339,25 @@ export class InventarioConsultaService {
       producto: { id, nombre: control.nombre, tipoControlStock: control.tipoControlStock },
       sucursalId,
       saldo,
-      costoPromedio: null,
-      valorizado: null,
+      costoPromedio,
+      valorizado: valorizado(saldo, costoPromedio),
       movimientos,
       siguiente: hayMas ? (pagina[pagina.length - 1]?.numero ?? null) : null,
     };
+  }
+
+  /** El proveedor y el documento de cada ingreso pedido (criterio 84), en una sola consulta. */
+  private async origenesDeIngreso(ids: readonly string[]): Promise<Map<string, FilaOrigenIngreso>> {
+    if (ids.length === 0) return new Map();
+    const filas = await this.conexion.query<FilaOrigenIngreso>(
+      `SELECT i.id, p.id AS proveedor_id, p.nombre AS proveedor_nombre, p.ruc AS proveedor_ruc,
+              i.documento_tipo, i.documento_numero
+         FROM ingreso_mercaderia i
+         JOIN proveedor p ON p.id = i.proveedor_id AND p.empresa_id = i.empresa_id
+        WHERE i.id = ANY($1::uuid[])`,
+      { bind: [[...new Set(ids)]], type: QueryTypes.SELECT },
+    );
+    return new Map(filas.map((f) => [f.id, f]));
   }
 
   /** Las filas de stock de la sucursal (todas, o las de los productos pedidos) por producto, sin bloquearlas. */
@@ -270,7 +366,8 @@ export class InventarioConsultaService {
     productoIds?: readonly string[],
   ): Promise<Map<string, FilaStock>> {
     const filas = await this.conexion.query<FilaStock>(
-      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo
+      `SELECT producto_id, saldo, dia_saldo::text AS dia_saldo, costo_promedio::text AS costo_promedio,
+              stock_minimo
          FROM stock_sucursal
         WHERE sucursal_id = $1 AND ($2::uuid[] IS NULL OR producto_id = ANY($2::uuid[]))`,
       { bind: [sucursalId, productoIds ?? null], type: QueryTypes.SELECT },
@@ -317,4 +414,12 @@ export class InventarioConsultaService {
       filas.map((f) => [f.producto_id, { cargadas: f.cargadas, vendidas: f.vendidas }]),
     );
   }
+}
+
+/** El costo del cierre pendiente, que sale como toda salida: al promedio vigente (criterio 78). */
+function costosDelCierre(
+  cantidad: number,
+  costoPromedio: string | null,
+): { costoUnitario: string | null; costoTotal: string | null; costoPromedio: string | null } {
+  return { ...costoDeSalida(cantidad, costoPromedio), costoPromedio };
 }
