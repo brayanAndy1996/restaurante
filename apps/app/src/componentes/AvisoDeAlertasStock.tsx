@@ -24,15 +24,18 @@ export function esPantallaDeInicio(ruta: string): boolean {
 /** Cuánto dura el aviso corto de un producto que bajó de su mínimo. */
 export const SEGUNDOS_DEL_AVISO = 10;
 
-/** Cuánto se espera la lista renovada para decir el nombre del producto; pasado esto, el aviso sale sin detalle. */
-const ESPERA_DEL_DETALLE_MS = 4000;
+/** Cuánto se espera la lista renovada; pasado esto se deja de esperar y no sale aviso (el contador sigue la lista). */
+const ESPERA_DE_LA_LISTA_MS = 15_000;
 
 /**
  * Las alertas de stock en el marco de la app, para quien ajusta el stock (007, 7b, criterio 90): en su pantalla de inicio,
  * "3 productos bajo su mínimo" con un enlace a la lista; y, al llegar `inventario.alerta` con `bajoMinimo: true`, un
  * aviso corto ("Inca Kola 500 ml bajó de su mínimo: quedan 3, mínimo 12") que se retira solo a los
  * 10 segundos y ocupa su lugar en la franja de avisos, sin tapar lo que se está haciendo. La lista se vuelve a pedir al
- * entrar y con cada aviso; si el tiempo real está caído, cada 30 s. Se carga bajo demanda y solo para quien las ve
+ * entrar, con cada aviso (`inventario.alerta` invalida `['inventario']`) y al reconectar el tiempo real; si está caído,
+ * cada 30 s. La lista (`GET /inventario/alertas`) es la fuente de verdad: el contador sale siempre de ella y el aviso
+ * corto solo sale si el producto del evento figura en la lista recién pedida (el evento puede nombrar a un producto que
+ * la lista no muestra, como uno inactivo o no disponible en la sucursal); si no figura, no se dice nada. Se carga bajo demanda y solo para quien las ve
  * (`AppLayout` lo importa con `lazy`): no cuenta en el paquete inicial.
  */
 export function AvisoDeAlertasStock() {
@@ -55,7 +58,7 @@ function Alertas({ sucursalId }: { sucursalId: string }) {
     refetchInterval: sondeo,
   });
 
-  // El producto que acaba de bajar, y desde cuándo se espera su detalle: el nombre, lo que queda y el mínimo salen de
+  // El producto que acaba de bajar, y desde cuándo se espera la lista: el nombre, lo que queda y el mínimo salen de
   // la lista ya renovada (el evento trae solo ids). La renovación la pide el propio aviso de tiempo real; aquí solo se
   // espera a que llegue, sin pedir otra que cancelaría esa.
   const [esperando, setEsperando] = useState<{ productoId: string; desde: number } | null>(null);
@@ -85,22 +88,21 @@ function Alertas({ sucursalId }: { sucursalId: string }) {
 
   useEffect(() => {
     if (esperando === null) return;
-    const alerta =
-      alertas.dataUpdatedAt >= esperando.desde
-        ? alertas.data?.alertas.find((a) => a.productoId === esperando.productoId)
-        : undefined;
-    if (alerta) {
+    // Solo cuenta una lista pedida después del evento (o su fallo): una anterior pudo no incluir al producto.
+    if (alertas.dataUpdatedAt >= esperando.desde) {
+      const alerta = alertas.data?.alertas.find((a) => a.productoId === esperando.productoId);
       setEsperando(null);
-      mostrar(textoDeAlerta(alerta));
+      // Si la lista no lo trae (inactivo, no disponible en la sucursal), no hay aviso ni texto a medias.
+      if (alerta) mostrar(textoDeAlerta(alerta));
       return;
     }
-    // Si la lista no llega o no lo trae, el aviso sale igual, sin el detalle.
-    const limite = window.setTimeout(() => {
+    if (alertas.errorUpdatedAt >= esperando.desde) {
       setEsperando(null);
-      mostrar('Un producto bajó de su mínimo');
-    }, ESPERA_DEL_DETALLE_MS);
+      return;
+    }
+    const limite = window.setTimeout(() => setEsperando(null), ESPERA_DE_LA_LISTA_MS);
     return () => window.clearTimeout(limite);
-  }, [esperando, alertas.data, alertas.dataUpdatedAt, mostrar]);
+  }, [esperando, alertas.data, alertas.dataUpdatedAt, alertas.errorUpdatedAt, mostrar]);
 
   const enLaLista = pathname.startsWith(RUTA_DE_ALERTAS);
   const cuantas = alertas.data?.alertas.length ?? 0;
