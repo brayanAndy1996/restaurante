@@ -198,6 +198,10 @@ describe('PedidoEnCarta: cuando el local recibe pedidos (criterios 95 y 96)', ()
   });
 
   it('cada producto gana "Agregar" y no hay ningún aviso', async () => {
+    // Lima (UTC−5) 18:00, dentro del horario: sin esto la cabecera (criterio 81) dice "Cerrado ahora" cuando la
+    // prueba corre fuera de 12:00 a 23:00. Solo se fija `Date`; los temporizadores siguen reales para `findBy*`.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T23:00:00Z'));
     montar();
     expect(
       await screen.findByRole('button', { name: /^Lomo saltado, 36 soles/ }),
