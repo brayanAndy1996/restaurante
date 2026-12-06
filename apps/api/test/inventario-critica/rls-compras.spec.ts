@@ -288,7 +288,7 @@ describe.each(TABLAS_COMPRAS)('criterio 96 · %s', (tabla) => {
     const copiar = `INSERT INTO ${tabla}
       SELECT (jsonb_populate_record(NULL::${tabla},
                to_jsonb(x) || jsonb_build_object('id', gen_random_uuid()::text, 'empresa_id', $1::text))).*
-        FROM ${tabla} x WHERE x.empresa_id = $2 LIMIT 1`;
+        FROM ${tabla} x WHERE x.empresa_id = $2 ORDER BY x.id LIMIT 1`;
     await comoApi(A().empresaId, async () => {
       const error = await errorDe(apiCliente.query(copiar, [B().empresaId, A().empresaId]));
       expect(error.code, error.message).toBe('42501');
@@ -349,20 +349,40 @@ const destinoDeB = (objetivo: Referencia['objetivo']): string => {
   }
 };
 
-/** Inserta una copia de una fila de A con la columna apuntando a `valor` y devuelve el error de PostgreSQL. */
-async function copiarCon(ref: Referencia, valor: string) {
-  const cambios = { id: randomUUID(), [ref.columna]: valor };
+/**
+ * La fila de A que se copia en cada caso, elegida de forma determinista (nunca "la primera que salga") y sin nada que
+ * choque con otra restricción legítima: solo la referencia cruzada puede hacer fallar la copia.
+ * - `ingreso_mercaderia`: el ingreso SIN_DOCUMENTO. Una factura repetiría empresa, proveedor, tipo y número y chocaría
+ *   con el único parcial del criterio 72 (`ingreso_mercaderia_documento_unico`, 23505) antes de evaluarse la llave
+ *   foránea de la sucursal; con `SIN_DOCUMENTO` ese índice no aplica ("`SIN_DOCUMENTO` no se compara").
+ * - `ingreso_mercaderia_linea`: la primera línea (por `posicion`) de la factura de A. Cambiar el ingreso o el producto
+ *   no choca con `(empresa_id, ingreso_id, producto_id)`, porque ese trío no existe en A.
+ * En las dos, el `id` nuevo evita la clave primaria.
+ */
+function origenDe(tabla: Referencia['tabla']): { filtro: string; valor: string } {
+  return tabla === 'ingreso_mercaderia'
+    ? { filtro: 'x.id = $3 ORDER BY x.id', valor: semilla.A.ingresoSinDocumento }
+    : { filtro: 'x.ingreso_id = $3 ORDER BY x.posicion, x.id', valor: semilla.A.ingresoFactura };
+}
+
+/** Inserta una copia de la fila de A de `origenDe(tabla)` con los `cambios` y devuelve el error de PostgreSQL. */
+async function copiarFila(tabla: Referencia['tabla'], cambios: Record<string, string>) {
+  const { filtro, valor } = origenDe(tabla);
   return errorDe(
     comoApi(A().empresaId, () =>
       apiCliente.query(
-        `INSERT INTO ${ref.tabla}
-         SELECT (jsonb_populate_record(NULL::${ref.tabla}, to_jsonb(x) || $1::jsonb)).*
-           FROM ${ref.tabla} x WHERE x.empresa_id = $2 LIMIT 1`,
-        [JSON.stringify(cambios), A().empresaId],
+        `INSERT INTO ${tabla}
+         SELECT (jsonb_populate_record(NULL::${tabla}, to_jsonb(x) || $1::jsonb)).*
+           FROM ${tabla} x WHERE x.empresa_id = $2 AND ${filtro} LIMIT 1`,
+        [JSON.stringify({ id: randomUUID(), ...cambios }), A().empresaId, valor],
       ),
     ),
   );
 }
+
+/** Inserta una copia de una fila de A con la columna apuntando a `valor` y devuelve el error de PostgreSQL. */
+const copiarCon = (ref: Referencia, valor: string) =>
+  copiarFila(ref.tabla, { [ref.columna]: valor });
 
 describe('criterio 97 · una fila de A que apunta a una de B falla por la llave foránea compuesta, igual que un id inexistente', () => {
   beforeEach(listo);
@@ -384,23 +404,7 @@ describe('criterio 97 · una fila de A que apunta a una de B falla por la llave 
 
   it('un ingreso de A con el proveedor Y la sucursal de B falla por la llave foránea, igual que con ids inexistentes', async () => {
     const copiar = (proveedorId: string, sucursalId: string) =>
-      errorDe(
-        comoApi(A().empresaId, () =>
-          apiCliente.query(
-            `INSERT INTO ingreso_mercaderia
-             SELECT (jsonb_populate_record(NULL::ingreso_mercaderia, to_jsonb(x) || $1::jsonb)).*
-               FROM ingreso_mercaderia x WHERE x.empresa_id = $2 LIMIT 1`,
-            [
-              JSON.stringify({
-                id: randomUUID(),
-                proveedor_id: proveedorId,
-                sucursal_id: sucursalId,
-              }),
-              A().empresaId,
-            ],
-          ),
-        ),
-      );
+      copiarFila('ingreso_mercaderia', { proveedor_id: proveedorId, sucursal_id: sucursalId });
     const deB = await copiar(semilla.B.proveedorConRuc, B().S1);
     const inexistente = await copiar(randomUUID(), randomUUID());
     expect(deB.code, deB.message).toBe('23503');
@@ -410,19 +414,7 @@ describe('criterio 97 · una fila de A que apunta a una de B falla por la llave 
 
   it('una línea de A con el ingreso Y el producto de B falla por la llave foránea, igual que con ids inexistentes', async () => {
     const copiar = (ingresoId: string, productoId: string) =>
-      errorDe(
-        comoApi(A().empresaId, () =>
-          apiCliente.query(
-            `INSERT INTO ingreso_mercaderia_linea
-             SELECT (jsonb_populate_record(NULL::ingreso_mercaderia_linea, to_jsonb(x) || $1::jsonb)).*
-               FROM ingreso_mercaderia_linea x WHERE x.empresa_id = $2 LIMIT 1`,
-            [
-              JSON.stringify({ id: randomUUID(), ingreso_id: ingresoId, producto_id: productoId }),
-              A().empresaId,
-            ],
-          ),
-        ),
-      );
+      copiarFila('ingreso_mercaderia_linea', { ingreso_id: ingresoId, producto_id: productoId });
     const deB = await copiar(semilla.B.ingresoFactura, B().carta.gaseosa);
     const inexistente = await copiar(randomUUID(), randomUUID());
     expect(deB.code, deB.message).toBe('23503');
@@ -444,7 +436,7 @@ describe('criterio 97 · una fila de A que apunta a una de B falla por la llave 
         `INSERT INTO ingreso_mercaderia_linea
          SELECT (jsonb_populate_record(NULL::ingreso_mercaderia_linea,
                   to_jsonb(x) || jsonb_build_object('id', gen_random_uuid()::text, 'producto_id', $1::text))).*
-           FROM ingreso_mercaderia_linea x WHERE x.empresa_id = $2 AND x.ingreso_id = $3 LIMIT 1`,
+           FROM ingreso_mercaderia_linea x WHERE x.empresa_id = $2 AND x.ingreso_id = $3 ORDER BY x.posicion LIMIT 1`,
         [A().carta.huevoFrito, A().empresaId, semilla.A.ingresoFactura],
       );
       expect(linea.rowCount).toBe(1);
