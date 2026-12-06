@@ -6,6 +6,7 @@ import {
   costoDeSalida,
   instanteDeCierre,
   LIMITE_SALDO,
+  promedioCabe,
   promedioTrasAnularIngreso,
   promedioTrasIngreso,
   type CierreDePorciones,
@@ -21,7 +22,11 @@ import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { CartaConsultaService, CartaDisponibilidadService } from '../carta';
 import type { ControlDeStock } from '../carta';
 import { SucursalesConsultaService, SuscripcionService } from '../plataforma';
-import { cantidadFueraDeRango, movimientoConcurrente } from './errores-inventario';
+import {
+  cantidadFueraDeRango,
+  costoFueraDeRango,
+  movimientoConcurrente,
+} from './errores-inventario';
 import { EventosInventario } from './eventos-inventario';
 
 /**
@@ -77,8 +82,13 @@ export interface EstadoDeProducto {
   ultimoNumero: number;
   /** El cierre pendiente de este producto, o `null`. */
   cierre: CierreDePorciones | null;
-  /** El costo promedio guardado (6 decimales), o `null` si nunca hubo un ingreso (7b, criterio 67). */
+  /** El costo promedio guardado (6 decimales), o `null` si nunca hubo un ingreso o si es una porción (7b, criterios 67 y 79). */
   costoPromedio: string | null;
+  /**
+   * El producto hoy es `SIN_CONTROL` (tipo vigente de la carta): nunca está bajo mínimo ni avisa (7b, criterio 87). Su
+   * `tipoControlStock` es `UNIDADES` porque esa es la forma en que se trata una fila sin cierre pendiente.
+   */
+  sinControl: boolean;
   /** El stock mínimo de la fila, o `null` (7b, criterio 86). */
   stockMinimo: number | null;
   /** Desde cuándo está bajo su mínimo, o `null` si no lo está (7b, criterio 88). */
@@ -129,33 +139,37 @@ const COLUMNAS_STOCK = `producto_id, saldo, dia_saldo::text AS dia_saldo, ultimo
  * Costo de un movimiento y el promedio que deja (criterios 66 a 69 y 78 a 81): un `INGRESO` fija su costo y cambia el
  * promedio; una `ANULACION_INGRESO` sale al costo de su línea y recalcula el promedio; todo lo demás (ventas, mermas,
  * devoluciones, cargas, ajustes y el cierre) entra o sale al promedio vigente y no lo cambia. Sin promedio, el costo
- * de esos movimientos es `null`.
+ * de esos movimientos es `null`. Una porción nunca tiene costo ni promedio (criterio 79): `sinCosto` deja los tres en
+ * `null`.
+ *
+ * El costo nunca rechaza una operación que el saldo admite: las columnas de costo caben el peor caso real (migración
+ * `202612060002-inventario-costos-anchos`). Solo una anulación puede dar un promedio que no cabe (más de 16 enteros): es
+ * 422 `CANTIDAD_FUERA_DE_RANGO` y no se guarda nada.
  */
 function costosDe(
   m: MovimientoNuevo,
   saldoAntes: number,
   promedio: string | null,
+  sinCosto: boolean,
 ): { costoUnitario: string | null; costoTotal: string | null; promedioDespues: string | null } {
   if (m.tipo === 'INGRESO' || m.tipo === 'ANULACION_INGRESO') {
     if (m.costo === undefined)
       throw new Error(`El movimiento ${m.tipo} necesita el costo de su línea`);
     const linea = { cantidad: Math.abs(m.cantidad), costoTotal: m.costo.costoTotal };
     const estado = { saldo: saldoAntes, costoPromedio: promedio };
+    const promedioDespues =
+      m.tipo === 'INGRESO'
+        ? promedioTrasIngreso(estado, linea)
+        : promedioTrasAnularIngreso(estado, linea);
+    if (!promedioCabe(promedioDespues)) throw costoFueraDeRango();
     return {
       costoUnitario: m.costo.costoUnitario,
       costoTotal: m.costo.costoTotal,
-      promedioDespues:
-        m.tipo === 'INGRESO'
-          ? promedioTrasIngreso(estado, linea)
-          : promedioTrasAnularIngreso(estado, linea),
+      promedioDespues,
     };
   }
-  const salida = costoDeSalida(Math.abs(m.cantidad), promedio);
-  // `movimiento_kardex.costo_total` es `numeric(14, 2)`: un total de más de 12 cifras enteras (una cantidad enorme a un
-  // promedio absurdo) no cabe y sería un 500; es una cantidad fuera de rango, como un saldo fuera de ±9 999 999.
-  if (salida.costoTotal !== null && salida.costoTotal.indexOf('.') > 12)
-    throw cantidadFueraDeRango();
-  return { ...salida, promedioDespues: promedio };
+  if (sinCosto) return { costoUnitario: null, costoTotal: null, promedioDespues: null };
+  return { ...costoDeSalida(Math.abs(m.cantidad), promedio), promedioDespues: promedio };
 }
 
 /** Las restricciones únicas del kardex que una carrera puede violar: se traducen a 409 `CONFLICTO`. */
@@ -572,6 +586,7 @@ export class MovimientosDeStock {
         ultimoNumero: fila.ultimo_numero,
         cierre,
         costoPromedio: fila.costo_promedio,
+        sinControl: destinos.get(fila.producto_id)?.tipoControlStock === 'SIN_CONTROL',
         stockMinimo: fila.stock_minimo,
         bajoMinimoDesde: fila.bajo_minimo_desde,
       });
@@ -641,7 +656,10 @@ export class MovimientosDeStock {
       const estado = lote.productos.get(id)!;
       let saldo = estado.saldoGuardado;
       let numero = estado.ultimoNumero;
-      let promedio = estado.costoPromedio;
+      // Una porción nunca tiene promedio (criterio 79): mientras el tipo vigente es `PORCIONES`, lo guardado se pone en `null`
+      // y ningún movimiento nuevo lleva costo. Si vuelve a `UNIDADES`, el primer ingreso fija el promedio (criterio 67).
+      const esPorcionAhora = estado.tipoControlStock === 'PORCIONES';
+      let promedio = esPorcionAhora ? null : estado.costoPromedio;
       const lista = porProducto.get(id) ?? [];
       for (const m of lista) {
         const saldoAntes = saldo;
@@ -649,7 +667,12 @@ export class MovimientosDeStock {
         numero += 1;
         if (saldo < -LIMITE_SALDO || saldo > LIMITE_SALDO) throw cantidadFueraDeRango();
         // Cada movimiento guarda su costo y el promedio de después (criterios 78 a 81).
-        const costos = costosDe(m, saldoAntes, promedio);
+        const costos = costosDe(
+          m,
+          saldoAntes,
+          promedio,
+          esPorcionAhora || m.origen === 'CIERRE_DIA',
+        );
         promedio = costos.promedioDespues;
         filasKardex.push({
           ord: filasKardex.length,
@@ -689,10 +712,14 @@ export class MovimientosDeStock {
           ? (estado.bajoMinimoDesde ?? lote.ahora)
           : desdeBajoMinimo(estado.saldoGuardado, lista, minimo, lote.ahora);
       }
-      if (estabaBajo !== quedaBajo) alertas.push({ productoId: id, bajoMinimo: quedaBajo });
+      // Un `SIN_CONTROL` nunca está bajo mínimo (criterio 87): no avisa; `bajo_minimo_desde` sigue el estado "latente" para que,
+      // si vuelve a tener control con el mismo saldo y mínimo, vuelva a estar bajo mínimo con su fecha.
+      if (!estado.sinControl && estabaBajo !== quedaBajo) {
+        alertas.push({ productoId: id, bajoMinimo: quedaBajo });
+      }
       const cambioDeMinimo = minimo !== estado.stockMinimo;
       const cambioDeBajo = bajoDesde?.getTime() !== estado.bajoMinimoDesde?.getTime();
-      const esPorcion = estado.tipoControlStock === 'PORCIONES';
+      const esPorcion = esPorcionAhora;
       // Una porción guarda el día de su saldo: si no lo tenía (era unidad, o la fila es nueva) o ya se cerró, es el día de
       // esta operación, sin merma retroactiva. Si el reloj retrocedió, el día no se adelanta ni se atrasa: no se cierra
       // nada (criterio 38). Lo que hoy no es una porción nunca guarda día: vuelve a `NULL` en cualquier escritura.

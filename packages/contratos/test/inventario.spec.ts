@@ -509,10 +509,28 @@ describe('el cursor de la lista de ingresos (7b, criterio 75)', () => {
     });
   });
 
-  it.each(['ayer', '2026-11-03', '2026-13-45T10:00:00.000Z', '2026-11-03T15:00:00.000Z_abc', ''])(
-    'rechaza %j',
+  it.each([
+    'ayer',
+    '2026-11-03',
+    '2026-13-45T10:00:00.000Z',
+    '2026-11-03T15:00:00.000Z_abc',
+    '',
+    // Horas que no existen y fechas que `Date.parse` "corrige" (ronda 1, falla F2).
+    '2026-11-03T24:00:00Z',
+    '2026-11-03T12:60:00Z',
+    '2026-11-03T12:00:60Z',
+    '1900-02-29T00:00:00Z',
+    '2026-00-10T00:00:00Z',
+    '2026-11-00T00:00:00Z',
+  ])('rechaza %j', (cursor) => {
+    expect(cursorDeIngresosSchema.safeParse(cursor).success).toBe(false);
+  });
+
+  it.each(['2000-02-29T00:00:00Z', '0001-01-01T00:00:00Z', '9999-12-31T23:59:59.999999Z'])(
+    'acepta el extremo real %j',
     (cursor) => {
-      expect(cursorDeIngresosSchema.safeParse(cursor).success).toBe(false);
+      expect(cursorDeIngresosSchema.safeParse(cursor).success).toBe(true);
+      expect(cursorDeIngresosSchema.safeParse(`${cursor}_${ID_1}`).success).toBe(true);
     },
   );
 });

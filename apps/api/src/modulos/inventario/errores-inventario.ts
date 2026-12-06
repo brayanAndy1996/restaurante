@@ -40,6 +40,17 @@ export const cantidadFueraDeRango = (): ErrorAplicacion =>
   );
 
 /**
+ * 422 `CANTIDAD_FUERA_DE_RANGO` por el costo (falla F1, ronda 1 de 7b): el costo promedio que dejaría anular un ingreso (criterio
+ * 69) no cabe en lo que se guarda (16 enteros). El saldo no es el problema.
+ */
+export const costoFueraDeRango = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    422,
+    'CANTIDAD_FUERA_DE_RANGO',
+    'El costo promedio que resultaría de la anulación supera el máximo permitido',
+  );
+
+/**
  * Exige que una entrada de `cantidad` quepa en el saldo `saldo` (criterios 26 y 29). `evaluarEntrada` lanza `RangeError`
  * cuando la cantidad pasa de 2 × `LIMITE_SALDO` (una devolución acumulada de muchos envíos puede llegar ahí): eso es un
  * 422 `CANTIDAD_FUERA_DE_RANGO` para el cliente, nunca un 500. La transacción se revierte sin guardar nada.

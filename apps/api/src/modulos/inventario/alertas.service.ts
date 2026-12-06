@@ -65,6 +65,11 @@ export class AlertasService {
       );
     }
 
+    // Quitar el mínimo de un producto que no tiene fila de stock no cambia nada: no se crea la fila (`abrir` la crea en 0) ni se
+    // escribe nada (ronda 1, falla C3). Sin la fila no hay mínimo ni saldo; con ella, `abrir` la toma y compara.
+    if (nuevo === null && !(await this.movimientos.conFilaDeStock(sucursalId, [id])).has(id)) {
+      return this.consultas.stockDeProducto(id, sucursalId);
+    }
     const dia = await this.movimientos.diaDe(sucursalId);
     const lote = await this.movimientos.abrir(
       sucursalId,
@@ -94,7 +99,7 @@ export class AlertasService {
   /**
    * Criterio 88: los productos bajo mínimo de la sucursal activa, del que bajó hace más tiempo al más reciente. Se
    * miden con el saldo vigente (con el cierre pendiente aplicado, criterio 36), igual que `bajoMinimo` de
-   * `GET /inventario/stock`. Un producto inactivo o que hoy es `SIN_CONTROL` no se avisa.
+   * `GET /inventario/stock`. Un producto inactivo se avisa igual que uno activo; uno que hoy es `SIN_CONTROL` nunca está bajo mínimo y no se avisa.
    */
   async alertas(): Promise<AlertasStockRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
@@ -108,9 +113,9 @@ export class AlertasService {
     const controles = await this.carta.controlDeStock(filas.map((f) => f.producto_id));
     const alertas = filas.flatMap((fila) => {
       const control = controles.get(fila.producto_id);
-      if (control === undefined || !control.activo || control.tipoControlStock === 'SIN_CONTROL') {
-        return [];
-      }
+      // Un producto inactivo bajo su mínimo sí se avisa (coincide con `bajoMinimo` del stock y con el aviso en tiempo real); uno
+      // que hoy es `SIN_CONTROL` nunca está bajo mínimo.
+      if (control === undefined || control.tipoControlStock === 'SIN_CONTROL') return [];
       const tipo = control.tipoControlStock === 'PORCIONES' ? 'PORCIONES' : 'UNIDADES';
       const cierre = cierreDe(tipo, control.destinoSobrantes, fila.saldo, fila.dia_saldo, dia.hoy);
       const saldo = cierre?.accion === 'MERMA' ? 0 : fila.saldo;

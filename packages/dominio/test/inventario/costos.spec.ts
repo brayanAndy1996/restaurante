@@ -4,6 +4,7 @@ import {
   costoDeSalida,
   costoUnitarioDeLinea,
   LIMITE_SALDO,
+  promedioCabe,
   promedioTrasAnularIngreso,
   promedioTrasIngreso,
   sumarTotales,
@@ -219,7 +220,7 @@ describe('criterio 68 · costoDeSalida', () => {
     },
   );
 
-  it.each(['', '-1.000000', '1.0000001', 'abc', '123456789.000000'])(
+  it.each(['', '-1.000000', '1.0000001', 'abc', '12345678901234567.000000'])(
     'un promedio %j lanza RangeError',
     (promedio) => {
       expect(() => costoDeSalida(1, promedio)).toThrow(RangeError);
@@ -371,5 +372,42 @@ describe('sumarTotales (el total de un ingreso y el valorizado de la sucursal, c
 
   it.each(['', '-1.00', '1.001', 'abc', '1e3'])('un total %j lanza RangeError', (total) => {
     expect(() => sumarTotales([total])).toThrow(RangeError);
+  });
+});
+
+describe('promedios de hasta 16 enteros (ronda 1 de 7b, falla F4: el costo nunca rechaza lo que el saldo admite)', () => {
+  it('una salida de dos veces el límite del saldo a un promedio de 16 enteros es exacta', () => {
+    // 19 999 998 × (10^16 − 10^-6) = 199 999 980 000 000 000 000 000 − 19.999998 = …980.000002
+    expect(costoDeSalida(2 * LIMITE_SALDO, '9999999999999999.999999')).toEqual({
+      costoUnitario: '9999999999999999.999999',
+      costoTotal: '199999979999999999999980.00',
+    });
+  });
+
+  it('el mayor saldo con un promedio de 16 enteros se valoriza sin lanzar', () => {
+    expect(valorizado(LIMITE_SALDO, '9999999999999999.999999')).toBe('99999989999999999999990.00');
+  });
+
+  it('anular un ingreso puede dar un promedio de más de 8 enteros: el ejemplo de la prueba protegida', () => {
+    // (2 × 99999999.99 − 0.00) / (2 − 1)
+    expect(
+      promedioTrasAnularIngreso(
+        { saldo: 2, costoPromedio: '99999999.990000' },
+        { cantidad: 1, costoTotal: '0.00' },
+      ),
+    ).toBe('199999999.980000');
+  });
+
+  it('promedioCabe: hasta 16 enteros y 6 decimales, o null', () => {
+    expect(promedioCabe(null)).toBe(true);
+    expect(promedioCabe('0.000000')).toBe(true);
+    expect(promedioCabe('9999999999999999.999999')).toBe(true);
+    expect(promedioCabe('10000000000000000.000000')).toBe(false);
+  });
+
+  it('la suma de valorizados enormes no lanza', () => {
+    expect(sumarTotales(['99999989999999999999990.00', '99999989999999999999990.00'])).toBe(
+      '199999979999999999999980.00',
+    );
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Costo promedio de las compras (criterios 66 a 70 de 007, entrega 7b). Reglas puras con `decimal.js` (una copia
  * propia de `Decimal`, `precision: 40`, `ROUND_HALF_UP`). Los costos viajan como texto decimal: de entrada
- * `^\d{1,8}(\.\d{1,2})?$` (totales), los unitarios y promedios salen con 6 decimales y los totales con 2. Una entrada
+ * `^\d{1,8}(\.\d{1,2})?$` (totales), los unitarios y promedios salen con 6 decimales (hasta 16 enteros: una anulación
+ * puede dejar un promedio de más de 8) y los totales con 2. Una entrada
  * mal formada lanza `RangeError`; nunca se usa coma flotante.
  */
 import Decimal from 'decimal.js';
@@ -47,7 +48,17 @@ export interface CostoDeSalida {
 }
 
 const FORMATO_TOTAL = /^\d{1,8}(\.\d{1,2})?$/;
-const FORMATO_PROMEDIO = /^\d{1,8}(\.\d{1,6})?$/;
+/** Enteros que caben en un costo promedio guardado (`numeric(22, 6)`): una anulación puede dejar uno de más de 8. */
+export const ENTEROS_MAXIMOS_PROMEDIO = 16;
+const FORMATO_PROMEDIO = new RegExp(`^\\d{1,${ENTEROS_MAXIMOS_PROMEDIO}}(\\.\\d{1,6})?$`);
+
+/**
+ * `true` si el promedio (texto con 6 decimales, o `null`) cabe en lo que se guarda: hasta 16 enteros. Una anulación de
+ * ingreso (criterio 69) puede dar uno que no; quien la registra responde entonces 422 en vez de guardarlo.
+ */
+export function promedioCabe(promedio: string | null): boolean {
+  return promedio === null || FORMATO_PROMEDIO.test(promedio);
+}
 
 function leerTotal(valor: unknown, nombre: string): Decimal {
   if (typeof valor !== 'string' || !FORMATO_TOTAL.test(valor)) {
@@ -165,8 +176,11 @@ export function valorizado(saldo: number, costoPromedio: string | null): string 
   return total(new D(costoPromedio).mul(leido));
 }
 
-/** Un total ya calculado: un valorizado puede llegar a 16 cifras enteras (saldo × promedio máximos). */
-const FORMATO_TOTAL_SUMABLE = /^\d{1,16}(\.\d{1,2})?$/;
+/**
+ * Un total ya calculado: un valorizado puede llegar a 24 cifras enteras (el saldo máximo por un promedio de 16 enteros), y
+ * la suma de los de una sucursal a unas pocas más.
+ */
+const FORMATO_TOTAL_SUMABLE = /^\d{1,30}(\.\d{1,2})?$/;
 
 /**
  * Suma de totales (texto decimal con hasta 2 decimales) con 2 decimales: el `total` de un ingreso (suma de los

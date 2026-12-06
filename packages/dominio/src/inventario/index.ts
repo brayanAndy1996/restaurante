@@ -17,6 +17,8 @@ export {
   promedioTrasAnularIngreso,
   valorizado,
   sumarTotales,
+  promedioCabe,
+  ENTEROS_MAXIMOS_PROMEDIO,
 } from './costos';
 export type { CostoDeSalida, EstadoDeCosto, LineaDeCosto } from './costos';
 export { bajoMinimo, cruzaMinimo } from './alertas';

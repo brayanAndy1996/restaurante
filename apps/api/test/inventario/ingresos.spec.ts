@@ -10,6 +10,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { promedioTrasIngreso } from '@restaurante/dominio/inventario';
 import { crearPersona, sesionContrasena } from '../carta-critica/fabrica-permisos-carta';
+import { crearEnCarta, simpleNuevo } from '../salon-critica/fabrica-p2';
 import { abrirCliente } from '../utilidades';
 import {
   ajustarCrudo,
@@ -941,16 +942,72 @@ describe('un ingreso con el mínimo fijado mantiene el estado de alerta de la fi
   });
 });
 
-describe('un costo que no cabe en el kardex es una cantidad fuera de rango, no un error del servidor', () => {
-  it('un ajuste cuyo costo total pasa de 12 cifras enteras responde 422 CANTIDAD_FUERA_DE_RANGO y no guarda nada', async () => {
+describe('el costo nunca rechaza una operación que el saldo admite (ronda 1, falla F4)', () => {
+  it('un ajuste de 19 999 unidades a un promedio de 8 enteros responde 201 y guarda su costo total exacto', async () => {
     const cerveza = c().cervezaPilsen;
     await fijarSaldos(A(), { [cerveza]: 0 });
     await ingresarOk(ctx, A().t.cajero, proveedorId, [linea(cerveza, 1, '99999999.99')]);
-    const antes = await huella(admin, A().empresaId);
     const res = await ajustarCrudo(ctx, A().t.supervisor, [
       { productoId: cerveza, cantidadContada: 20_000 },
     ]);
-    esperarError(res, 422, 'CANTIDAD_FUERA_DE_RANGO');
-    expect(await huella(admin, A().empresaId)).toEqual(antes);
+    exigirEstado(res, 201, 'POST /inventario/ajustes');
+    const kardex = await kardexConCostos(admin, A().S1, cerveza);
+    expect(kardex[kardex.length - 1]).toMatchObject({
+      tipo: 'AJUSTE',
+      cantidad: 19_999,
+      costo_unitario: '99999999.990000',
+      costo_total: '1999899999800.01',
+      costo_promedio: '99999999.990000',
+    });
+    expect(await fallasDelKardex(admin, A().empresaId)).toEqual([]);
+  });
+});
+
+describe('anular un ingreso nunca da 500 con un promedio enorme (ronda 1, falla F1)', () => {
+  async function productoNuevo(): Promise<string> {
+    return (
+      await crearEnCarta(
+        ctx,
+        A().t.admin,
+        '/carta/productos',
+        simpleNuevo(A().carta, {
+          nombre: `Enorme ${randomUUID().slice(0, 8)}`,
+          precio: '3.00',
+          tipoControlStock: 'UNIDADES',
+        }),
+      )
+    ).id;
+  }
+
+  it('un promedio de más de 16 enteros responde 422 CANTIDAD_FUERA_DE_RANGO sin cambios y es repetible; uno de 14 enteros se guarda exacto', async () => {
+    const p = await productoNuevo();
+    // Dos ingresos de 99 999 unidades por 0.00 que se vendieron y un ingreso de 1 por "99999999.99" (promedio 99999999.99).
+    const z1 = await ingresarOk(ctx, A().t.cajero, proveedorId, [linea(p, 99_999, '0.00')]);
+    const z2 = await ingresarOk(ctx, A().t.cajero, proveedorId, [linea(p, 99_999, '0.00')]);
+    await mermarOk(ctx, A().t.supervisor, [{ productoId: p, cantidad: 99_999 }]);
+    await mermarOk(ctx, A().t.supervisor, [{ productoId: p, cantidad: 99_999 }]);
+    await ingresarOk(ctx, A().t.cajero, proveedorId, [linea(p, 1, '99999999.99')]);
+    // Sube el saldo a 100 000 sin tocar el promedio y anula el primero: (100 000 × 99999999.99 − 0) / 1.
+    await ajustarOk(ctx, A().t.supervisor, [{ productoId: p, cantidadContada: 100_000 }]);
+    await anularIngresoOk(ctx, A().t.supervisor, z1.id as string, 'Mal digitado');
+    expect(await stockConCostos(admin, A().S1, p)).toMatchObject({
+      saldo: 1,
+      costo_promedio: '9999999999000.000000',
+    });
+
+    // Otra vez a 100 000 y anula el segundo: 100 000 × 9 999 999 999 000 = 999 999 999 900 000 000 (18 enteros).
+    await ajustarOk(ctx, A().t.supervisor, [{ productoId: p, cantidadContada: 100_000 }]);
+    const antes = await huella(admin, A().empresaId);
+    const kardexAntes = await kardexConCostos(admin, A().S1, p);
+    for (const _intento of [1, 2]) {
+      const res = await anularIngresoCrudo(ctx, A().t.supervisor, z2.id as string, 'Mal digitado');
+      esperarError(res, 422, 'CANTIDAD_FUERA_DE_RANGO');
+      expect(res.body.mensaje).not.toMatch(/saldo/i);
+      expect(await huella(admin, A().empresaId)).toEqual(antes);
+      expect(await kardexConCostos(admin, A().S1, p)).toEqual(kardexAntes);
+    }
+    const visto = await obtenerIngresoCrudo(ctx, A().t.supervisor, z2.id as string);
+    expect(visto.body.anulacion).toBeNull();
+    expect(await fallasDelKardex(admin, A().empresaId)).toEqual([]);
   });
 });

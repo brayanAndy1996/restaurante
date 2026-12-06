@@ -93,6 +93,17 @@ const documentoRepetido = (): ErrorAplicacion =>
 const yaAnulado = (): ErrorAplicacion =>
   new ErrorAplicacion(409, 'CONFLICTO', 'El ingreso ya está anulado');
 
+/**
+ * 409 `CONFLICTO` (criterio 82, ronda 1 de 7b, C2): un producto del ingreso hoy se controla por porciones, que no admiten
+ * un saldo negativo ni un promedio; el ingreso no se anula (todo o nada) hasta que vuelva a `UNIDADES`.
+ */
+const productoPorPorciones = (): ErrorAplicacion =>
+  new ErrorAplicacion(
+    409,
+    'CONFLICTO',
+    'El ingreso no se puede anular: uno de sus productos ahora se controla por porciones',
+  );
+
 /** 422 `REFERENCIA_INVALIDA` con `campos` (criterio 73): el mismo cuerpo para una referencia de otra empresa y una inexistente. */
 const referenciasInvalidas = (
   campos: readonly { campo: string; mensaje: string }[],
@@ -365,7 +376,9 @@ export class IngresosService {
   /**
    * Criterio 82: 200 con `anulacion`; 409 `CONFLICTO` si ya estaba anulado; audita `anular_ingreso`. Por cada línea sale
    * la misma cantidad al costo unitario de esa línea (no al promedio) y el promedio se recalcula (criterio 69). El saldo
-   * puede quedar negativo. Libera el documento (el índice único solo cuenta los no anulados).
+   * puede quedar negativo. Libera el documento (el índice único solo cuenta los no anulados). Si un producto del ingreso hoy
+   * es `PORCIONES`: 409 `CONFLICTO` sin cambios (uno `SIN_CONTROL` se anula igual). Un promedio nuevo que no cabe en lo que
+   * se guarda (16 enteros): 422 `CANTIDAD_FUERA_DE_RANGO` sin cambios.
    */
   async anular(id: string, entrada: AnulacionIngresoEntrada): Promise<IngresoMercaderiaRespuesta> {
     const sucursalId = this.sesion.sucursalActiva();
@@ -397,6 +410,10 @@ export class IngresosService {
     const controles = await this.carta.bloquearYLeerControlDeStock(
       lineas.map((l) => l.producto_id),
     );
+    // El tipo se lee con los candados ya tomados: un producto que hoy es `PORCIONES` impide la anulación entera.
+    if (lineas.some((l) => controles.get(l.producto_id)?.tipoControlStock === 'PORCIONES')) {
+      throw productoPorPorciones();
+    }
     const dia = await this.movimientos.diaDe(sucursalId);
     const lote = await this.movimientos.abrir(
       sucursalId,

@@ -203,7 +203,9 @@ export class InventarioConsultaService {
             fila.saldo,
             cierreDe(tipo, p.destinoSobrantes, fila.saldo, fila.dia_saldo, hoy),
           );
-    const costoPromedio = fila?.costo_promedio ?? null;
+    // Una porción nunca tiene promedio ni valorizado (criterio 79); un `SIN_CONTROL` nunca está bajo mínimo (criterio 87).
+    const esPorcion = p.tipoControlStock === 'PORCIONES';
+    const costoPromedio = esPorcion ? null : (fila?.costo_promedio ?? null);
     const stockMinimo = fila?.stock_minimo ?? null;
     return {
       productoId: p.productoId,
@@ -213,9 +215,9 @@ export class InventarioConsultaService {
       activo: p.activo,
       saldo,
       costoPromedio,
-      valorizado: valorizado(saldo, costoPromedio),
+      valorizado: esPorcion ? null : valorizado(saldo, costoPromedio),
       stockMinimo,
-      bajoMinimo: bajoMinimo(saldo, stockMinimo),
+      bajoMinimo: p.tipoControlStock !== 'SIN_CONTROL' && bajoMinimo(saldo, stockMinimo),
       ultimoMovimientoEn: ultimo?.toISOString() ?? null,
     };
   }
@@ -312,7 +314,8 @@ export class InventarioConsultaService {
     });
 
     // El cierre que todavía nadie registró se muestra como el movimiento que será, arriba de todo (criterio 47).
-    const costoPromedio = fila?.costo_promedio ?? null;
+    const esPorcion = control.tipoControlStock === 'PORCIONES';
+    const costoPromedio = esPorcion ? null : (fila?.costo_promedio ?? null);
     if (
       cierre?.accion === 'MERMA' &&
       consulta.antesDe === undefined &&
@@ -340,7 +343,7 @@ export class InventarioConsultaService {
       sucursalId,
       saldo,
       costoPromedio,
-      valorizado: valorizado(saldo, costoPromedio),
+      valorizado: esPorcion ? null : valorizado(saldo, costoPromedio),
       movimientos,
       siguiente: hayMas ? (pagina[pagina.length - 1]?.numero ?? null) : null,
     };

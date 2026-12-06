@@ -209,13 +209,18 @@ export const stockProductoSchema = z.object({
   activo: z.boolean(),
   /** El saldo vigente. */
   saldo: saldoSchema,
-  /** Con 6 decimales; `null` si nunca hubo un ingreso (en 7a siempre `null`; la 7b lo llena, criterio 85). */
+  /**
+   * Con 6 decimales (hasta 16 enteros: una anulación puede dejar un promedio de más de 8); `null` si nunca hubo un
+   * ingreso o si el producto es por porciones, que nunca tienen promedio (criterios 79 y 85).
+   */
   costoPromedio: z.string().nullable(),
-  /** Saldo × promedio con 2 decimales, `"0.00"` si el saldo es ≤ 0, `null` sin promedio (criterio 70). */
+  /**
+   * Saldo × promedio con 2 decimales, `"0.00"` si el saldo es ≤ 0, `null` sin promedio y en una porción (criterio 70).
+   */
   valorizado: z.string().nullable(),
   /** Entero de 1 a `LIMITE_SALDO`, o `null` si no tiene (criterio 86). */
   stockMinimo: cantidadEnteraSchema.nonnegative().nullable(),
-  /** Saldo vigente menor que el mínimo (criterio 87). */
+  /** Saldo vigente menor que el mínimo (criterio 87); un producto `SIN_CONTROL` nunca está bajo mínimo. */
   bajoMinimo: z.boolean(),
   ultimoMovimientoEn: instanteSchema.nullable(),
 });
@@ -448,6 +453,28 @@ export const anulacionIngresoEntradaSchema = z.strictObject({
 });
 
 /**
+ * `AAAA-MM-DDTHH:MM:SS[.f…]Z` con una fecha y una hora que existen: año de 1 a 9999, el día cabe en el mes (con los
+ * bisiestos) y la hora va de 00:00:00 a 23:59:59. `Date.parse` de V8 no sirve: "corrige" el 30 de febrero al 2 de
+ * marzo y PostgreSQL, que no lo corrige, lo rechazaría con un 500.
+ */
+function instanteExiste(instante: string): boolean {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(instante);
+  if (partes === null) return false;
+  const [anio, mes, dia, hora, minuto, segundo] = partes.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  if (anio < 1 || mes < 1 || mes > 12 || dia < 1) return false;
+  const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
+  const diasDelMes = [31, bisiesto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1]!;
+  return dia <= diasDelMes && hora <= 23 && minuto <= 59 && segundo <= 59;
+}
+
+/**
  * El cursor de la lista de ingresos (`antesDe` y el `siguiente` de la respuesta): el `registradoEn` del último ingreso
  * de la página y su id, `<instante>_<id>`, para que dos ingresos con el mismo instante no se pierdan ni se repitan
  * entre páginas (la lista va ordenada por `(registradoEn, id)` descendente). Se acepta también un instante solo
@@ -460,7 +487,7 @@ export const cursorDeIngresosSchema = z
     'Debe ser el cursor que devolvió la lista anterior',
   )
   .refine(
-    (cursor) => !Number.isNaN(Date.parse(cursor.split('_')[0]!)),
+    (cursor) => instanteExiste(cursor.split('_')[0]!),
     'Debe ser el cursor que devolvió la lista anterior',
   );
 
