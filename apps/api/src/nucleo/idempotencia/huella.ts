@@ -31,7 +31,12 @@ export function derivarClaveHuella(pinPepperBase64: string | undefined): Buffer 
 export const PROFUNDIDAD_MAXIMA_JSON_CANONICO = 64;
 
 /** JSON canónico: claves ordenadas, así el mismo cuerpo escrito en otro orden da la misma huella. */
-export function jsonCanonico(valor: unknown, profundidad = 0): string {
+export function jsonCanonico(valor: unknown): string {
+  return canonico(valor, 0);
+}
+
+/** El recorrido, con la profundidad aparte: `jsonCanonico` no la expone (un `.map(jsonCanonico)` pasaría el índice). */
+function canonico(valor: unknown, profundidad: number): string {
   if (valor === null || typeof valor !== 'object') return JSON.stringify(valor ?? null);
   if (profundidad >= PROFUNDIDAD_MAXIMA_JSON_CANONICO) {
     // 400 y no 500: es un cuerpo del cliente, y se rechaza antes de reservar la clave de idempotencia.
@@ -40,12 +45,12 @@ export function jsonCanonico(valor: unknown, profundidad = 0): string {
     ]);
   }
   const siguiente = profundidad + 1;
-  if (Array.isArray(valor)) return `[${valor.map((v) => jsonCanonico(v, siguiente)).join(',')}]`;
+  if (Array.isArray(valor)) return `[${valor.map((v) => canonico(v, siguiente)).join(',')}]`;
   const objeto = valor as Record<string, unknown>;
   const claves = Object.keys(objeto)
     .filter((clave) => objeto[clave] !== undefined)
     .sort();
-  return `{${claves.map((clave) => `${JSON.stringify(clave)}:${jsonCanonico(objeto[clave], siguiente)}`).join(',')}}`;
+  return `{${claves.map((clave) => `${JSON.stringify(clave)}:${canonico(objeto[clave], siguiente)}`).join(',')}}`;
 }
 
 /**
