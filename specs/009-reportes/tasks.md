@@ -37,7 +37,7 @@ Las escribe test-writer a partir de `spec.md` y de los contratos públicos, sin 
   - `packages/dominio/test/reportes/control.spec.ts`: acción → tipo, `montoDeDetalle`, `cantidadDeDetalle` y `descripcionDeDetalle` para cada acción, y `null` con un `detalle` incompleto (36).
   - `apps/api/test/reportes-critica/control.spec.ts`: forma (33); secuencia al azar de acciones con y sin clave, réplicas y rechazos: el conjunto de ids de todas las páginas igual al de las filas de auditoría (34); solicitante, autorizador, `conClave`, soporte y equipo, con el ejemplo de Ana y Carlos (35); montos, descripciones, destino y `totales` de todo el filtro (36); el borde de las 02:00 con la hora de corte (37); filtros de usuario como solicitante o autorizador, tipo, `usuarios` (38); usuario de B, inexistente o sin eventos con el mismo cuerpo (39); paginado sin repetir ni perder con eventos nuevos en medio, cursor alterado (40); el rol o el nombre cambiados después no cambian el evento (41).
   (criterios 33 a 41)
-- [ ] R1 · tester · Confirmar que P1a a P4a fallan por la razón esperada ("No implementado", rutas sin guarda que responden 200 o 500 en lugar de 403) y no por importación, sintaxis, configuración o tiempo de espera; y que las pruebas de 001 a 008 siguen en verde. La fase B se commitea entera.
+- [x] R1 · tester · Confirmar que P1a a P4a fallan por la razón esperada ("No implementado", rutas sin guarda que responden 200 o 500 en lugar de 403) y no por importación, sintaxis, configuración o tiempo de espera; y que las pruebas de 001 a 008 siguen en verde. La fase B se commitea entera.
 
 ### Fase C · Implementación por grupo
 
