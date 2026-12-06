@@ -6,8 +6,10 @@ import { FacturacionModule } from '../facturacion';
 import { PedidosModule } from '../pedidos';
 import { PlataformaModule } from '../plataforma';
 import { SeguridadModule } from '../seguridad';
+import { AlcanceDeReporteService } from './alcance';
 import { ControlReporteController } from './control.controller';
 import { ReporteControlService } from './control.service';
+import { CursorDeReportes } from './cursor';
 import { ReporteMozosService } from './mozos.service';
 import { ReporteProductosService } from './productos.service';
 import { ReporteTurnosService } from './turnos.service';
@@ -19,9 +21,9 @@ import { ReporteVentasService } from './ventas.service';
  * caja, pedidos, carta, auditoría, plataforma y seguridad). No consulta tablas ajenas ni escribe SQL: todo corre en la
  * transacción de la petición con la empresa fijada (criterios 42 a 45). Ningún módulo lo importa.
  *
- * Entrega 9a (ventas y control): `GET /reportes/ventas/(resumen|turnos|productos|mozos)` y `GET /reportes/control`. En la
- * fase A las rutas no llevan todavía `@RequiereModulo` ni `@AlcanceDeReportes` y los servicios lanzan `Error('No
- * implementado')`. En 9b se suman inventario (`InventarioModule`) y comprobantes con la exportación a Excel.
+ * Entrega 9a (ventas y control): `GET /reportes/ventas/(resumen|turnos|productos|mozos)` y `GET /reportes/control`. Todas
+ * las rutas llevan `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('SUCURSAL')` (T7); los servicios de ventas y control se
+ * implementan en C2 y C3 (hasta entonces lanzan `Error('No implementado')`). En 9b se suman inventario (`InventarioModule`) y comprobantes con la exportación a Excel.
  */
 @Module({
   imports: [
@@ -35,6 +37,8 @@ import { ReporteVentasService } from './ventas.service';
   ],
   controllers: [VentasReporteController, ControlReporteController],
   providers: [
+    AlcanceDeReporteService,
+    CursorDeReportes,
     ReporteVentasService,
     ReporteTurnosService,
     ReporteProductosService,

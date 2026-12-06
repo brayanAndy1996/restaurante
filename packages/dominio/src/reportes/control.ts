@@ -72,15 +72,52 @@ export function accionesDeTipos(tipos: readonly TipoEventoControl[]): AccionDeCo
   );
 }
 
+type Detalle = Record<string, unknown>;
+
+function comoObjeto(detalle: unknown): Detalle | null {
+  return typeof detalle === 'object' && detalle !== null && !Array.isArray(detalle)
+    ? (detalle as Detalle)
+    : null;
+}
+
+const MONTO_DE_ACCION: Readonly<Record<AccionDeControl, string>> = {
+  anular_item: 'totalAnulado',
+  anular_orden: 'totalAnulado',
+  aplicar_descuento: 'monto',
+  quitar_descuento: 'monto',
+  aplicar_cortesia: 'valorReferencial',
+  quitar_cortesia: 'valorReferencial',
+  emitir_nota_credito: 'total',
+};
+
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+
+/** Normaliza un monto guardado como texto decimal a 2 decimales sin pasar por coma flotante. */
+function aDosDecimales(texto: string): string {
+  const negativo = texto.startsWith('-');
+  const [enteros = '0', fraccion = ''] = (negativo ? texto.slice(1) : texto).split('.');
+  const redondeable = fraccion.padEnd(3, '0');
+  const dosDecimales = redondeable.slice(0, 2);
+  // Los montos guardados ya traen 2 decimales; si traen más, se redondea hacia arriba desde el tercero (mitad hacia arriba).
+  let centimos = BigInt(`${enteros}${dosDecimales}`);
+  if (redondeable.charCodeAt(2) >= 53) centimos += 1n;
+  const digitos = centimos.toString().padStart(3, '0');
+  const resultado = `${digitos.slice(0, -2)}.${digitos.slice(-2)}`;
+  return negativo && centimos !== 0n ? `-${resultado}` : resultado;
+}
+
 /**
  * El monto del evento, tal como lo guardó la auditoría en el `detalle` (criterio 36): `totalAnulado` en las anulaciones,
  * `monto` en los descuentos, `valorReferencial` en las cortesías y `total` en las notas de crédito. Texto decimal con 2
  * decimales, o `null` si la acción no es de control o el `detalle` no trae el monto (filas viejas).
  */
 export function montoDeDetalle(accion: string, detalle: unknown): string | null {
-  void accion;
-  void detalle;
-  throw new Error('No implementado');
+  if (!esAccionDeControl(accion)) return null;
+  const objeto = comoObjeto(detalle);
+  if (!objeto) return null;
+  const valor = objeto[MONTO_DE_ACCION[accion]];
+  if (typeof valor !== 'string' || !DECIMAL.test(valor)) return null;
+  return aDosDecimales(valor);
 }
 
 /**
@@ -88,9 +125,18 @@ export function montoDeDetalle(accion: string, detalle: unknown): string | null 
  * `null` en los descuentos, la anulación de una orden y las notas de crédito, o si el `detalle` está incompleto.
  */
 export function cantidadDeDetalle(accion: string, detalle: unknown): number | null {
-  void accion;
-  void detalle;
-  throw new Error('No implementado');
+  let campo: string;
+  if (accion === 'anular_item') campo = 'cantidadAnulada';
+  else if (accion === 'aplicar_cortesia' || accion === 'quitar_cortesia') campo = 'cantidad';
+  else return null;
+  const objeto = comoObjeto(detalle);
+  if (!objeto) return null;
+  const valor = objeto[campo];
+  return typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
+}
+
+function textoNoVacio(valor: unknown): string | null {
+  return typeof valor === 'string' && valor.trim() !== '' ? valor : null;
 }
 
 /**
@@ -99,7 +145,27 @@ export function cantidadDeDetalle(accion: string, detalle: unknown): number | nu
  * (`BC01-00000003`) en una nota de crédito. `null` si el `detalle` está incompleto.
  */
 export function descripcionDeDetalle(accion: string, detalle: unknown): string | null {
-  void accion;
-  void detalle;
-  throw new Error('No implementado');
+  if (!esAccionDeControl(accion)) return null;
+  const objeto = comoObjeto(detalle);
+  if (!objeto) return null;
+  switch (accion) {
+    case 'anular_item':
+    case 'aplicar_cortesia':
+    case 'quitar_cortesia':
+      return textoNoVacio(objeto.nombre);
+    case 'aplicar_descuento':
+    case 'quitar_descuento':
+      return objeto.itemId === null ? 'Toda la cuenta' : textoNoVacio(objeto.nombre);
+    case 'anular_orden': {
+      const mesas = objeto.mesas;
+      if (!Array.isArray(mesas)) return null;
+      if (mesas.length === 0) return 'Venta de mostrador';
+      const nombres = mesas
+        .map((mesa) => textoNoVacio(comoObjeto(mesa)?.nombre))
+        .filter((nombre): nombre is string => nombre !== null);
+      return nombres.length > 0 ? `Orden de Mesa ${nombres.join(', ')}` : 'Orden de Mesa';
+    }
+    case 'emitir_nota_credito':
+      return textoNoVacio(objeto.numero);
+  }
 }

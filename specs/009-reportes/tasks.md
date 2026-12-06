@@ -45,9 +45,9 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C1 · Reglas puras, índices, alcance (matriz, fila Reportes)
 
-- [ ] T5 · backend · Implementar `cuadre.ts` y `control.ts` hasta que pasen las pruebas de dominio de P3a y P4a. (criterio 36)
-- [ ] T6 · backend · Migración 1 de `plan.md` (índices), con el ciclo subir, revertir y subir y las pruebas de catálogo de 001 y 002 en verde.
-- [ ] T7 · backend · `@AlcanceDeReportes` con su interceptor y `ResolutorDeAlcanceDeReportes` en seguridad; `alcance.ts` de reportes; guardas en todas las rutas de 9a; cursor firmado. (criterios 1 a 8)
+- [x] T5 · backend · Implementar `cuadre.ts` y `control.ts` hasta que pasen las pruebas de dominio de P3a y P4a. (criterio 36)
+- [x] T6 · backend · Migración 1 de `plan.md` (índices), con el ciclo subir, revertir y subir y las pruebas de catálogo de 001 y 002 en verde.
+- [x] T7 · backend · `@AlcanceDeReportes` con su interceptor y `ResolutorDeAlcanceDeReportes` en seguridad; `alcance.ts` de reportes; guardas en todas las rutas de 9a; cursor firmado. (criterios 1 a 8)
 - [ ] T8 · tester · Suite, lint y tipos; P2a y las pruebas de dominio en verde; las demás de P1a, P3a y P4a pueden seguir en rojo.
 
 #### C2 · Ventas (HU-35, RF-79)

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ControlReporteEntradaValidada, ReporteControl } from '@restaurante/contratos';
+import type { AlcanceDeReporte } from './alcance';
 
 /**
  * Reporte de control (historia 009, criterios 33 a 41): eventos de la auditoría con los nombres de personas, equipos y
@@ -8,7 +9,10 @@ import type { ControlReporteEntradaValidada, ReporteControl } from '@restaurante
 @Injectable()
 export class ReporteControlService {
   /** `GET /reportes/control`. */
-  async control(_consulta: ControlReporteEntradaValidada): Promise<ReporteControl> {
+  async control(
+    _consulta: ControlReporteEntradaValidada,
+    _alcance: AlcanceDeReporte,
+  ): Promise<ReporteControl> {
     throw new Error('No implementado');
   }
 }

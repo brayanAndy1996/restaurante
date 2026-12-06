@@ -17,7 +17,12 @@ export {
   SOLO_ADMINISTRADOR,
   SoloAdministrador,
 } from './decoradores';
-export { AlcanceReportesInterceptor } from './alcance-reportes.interceptor';
+export {
+  AlcanceReportesInterceptor,
+  CACHE_CONTROL_DE_REPORTES,
+} from './alcance-reportes.interceptor';
+export { ResolutorDeAlcanceDeReportes } from './alcance-de-reportes';
+export type { AlcanceResuelto, SucursalDeAlcance } from './alcance-de-reportes';
 export type { AlcanceMinimoDeReportes } from './alcance-reportes.interceptor';
 export { IDEMPOTENTE, Idempotente } from '../../nucleo/idempotencia';
 export { AutenticacionGuard } from './autenticacion.guard';
