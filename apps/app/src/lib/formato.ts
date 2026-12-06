@@ -75,7 +75,7 @@ export function fechaDeLima(instante: string): string {
 }
 
 /** Fecha (AAAA-MM-DD) de un instante, en hora de Lima. */
-function diaDeLima(instante: Date): string {
+export function diaDeLima(instante: Date): string {
   const partes = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Lima',
     year: 'numeric',

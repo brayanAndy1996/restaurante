@@ -1,4 +1,5 @@
 import type { MovimientoKardex } from '@restaurante/contratos';
+import { bajoMinimo } from '@restaurante/dominio/inventario';
 import {
   Aviso,
   Boton,
@@ -7,22 +8,28 @@ import {
   EsqueletoDeLista,
   EstadoVacio,
   EtiquetaDeEstado,
+  IconoAlerta,
   IconoHistorial,
   IconoReloj,
   TablaResponsiva,
   claseFila,
   clases,
 } from '@restaurante/ui';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { Pagina } from '../../componentes/Pagina';
 import { ErrorApi, mensajeDeError } from '../../lib/errores';
 import { useSesionActiva } from '../acceso/sesion';
+import { costoEnSoles, textoDeDocumento, totalEnSoles } from './compras';
+import { MinimoHoja } from './MinimoHoja';
+import { rutaDeIngresoEnInventario } from './rutas';
 import {
   CLAVES_INVENTARIO,
   ETIQUETA_DE_TIPO,
   cantidadConSigno,
   consultarKardex,
+  consultarStock,
   detalleDeMovimiento,
   fechaDeMovimiento,
   textoDeAutor,
@@ -54,8 +61,18 @@ export function KardexPagina() {
     staleTime: 0,
   });
 
+  // El mínimo no viene en el kardex: sale de la lista de stock, que ya está en caché si se llegó desde ella.
+  const stock = useQuery({
+    queryKey: CLAVES_INVENTARIO.stock(sucursalId, 'todos', ''),
+    enabled: sucursalId !== '' && productoId !== '',
+    queryFn: ({ signal }) => consultarStock({ control: 'todos', buscar: '' }, signal),
+    staleTime: 0,
+  });
+  const [fijandoMinimo, setFijandoMinimo] = useState(false);
+
   const paginas = consulta.data?.pages;
   const primera = paginas?.[0];
+  const delStock = stock.data?.productos.find((p) => p.productoId === productoId);
   const movimientos = paginas?.flatMap((p) => p.movimientos) ?? [];
 
   let contenido;
@@ -103,6 +120,34 @@ export function KardexPagina() {
             {ETIQUETA_DE_CONTROL[primera.producto.tipoControlStock]}
             {primera.saldo < 0 ? ' · Se vendió de más' : primera.saldo === 0 ? ' · Sin stock' : ''}
           </span>
+          <dl className="kardex__valores">
+            <div>
+              <dt>Costo promedio</dt>
+              <dd>{costoEnSoles(primera.costoPromedio)}</dd>
+            </div>
+            <div>
+              <dt>Valorizado</dt>
+              <dd>{totalEnSoles(primera.valorizado)}</dd>
+            </div>
+            {delStock ? (
+              <div>
+                <dt>Mínimo</dt>
+                <dd>{delStock.stockMinimo ?? 'Sin mínimo'}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {delStock && delStock.tipoControlStock !== 'SIN_CONTROL' ? (
+            <div className="kardex__minimo">
+              {bajoMinimo(primera.saldo, delStock.stockMinimo) ? (
+                <EtiquetaDeEstado tono="alerta" icono={IconoAlerta}>
+                  Bajo su mínimo
+                </EtiquetaDeEstado>
+              ) : null}
+              <Boton onClick={() => setFijandoMinimo(true)}>
+                {delStock.stockMinimo === null ? 'Fijar mínimo' : 'Cambiar mínimo'}
+              </Boton>
+            </div>
+          ) : null}
         </section>
 
         {movimientos.length === 0 ? (
@@ -132,6 +177,8 @@ export function KardexPagina() {
                     {detalleDeMovimiento(m) ? (
                       <span className="texto-ayuda">{detalleDeMovimiento(m)}</span>
                     ) : null}
+                    <span className="texto-ayuda">{textoDeAutor(m.autor)}</span>
+                    <EnlaceAlIngreso movimiento={m} />
                   </span>
                 ),
               },
@@ -149,7 +196,26 @@ export function KardexPagina() {
                 sinSaltos: true,
                 celda: (m) => <span className="kardex__cifra">{m.saldo}</span>,
               },
-              { id: 'autor', encabezado: 'Autor', celda: (m) => textoDeAutor(m.autor) },
+              {
+                id: 'costo',
+                encabezado: 'Costo unitario',
+                alinear: 'derecha',
+                sinSaltos: true,
+                celda: (m) => (
+                  <span className="kardex__costo-celda">
+                    {costoEnSoles(m.costoUnitario)}
+                    {m.costoTotal !== null ? (
+                      <span className="texto-ayuda">total {totalEnSoles(m.costoTotal)}</span>
+                    ) : null}
+                  </span>
+                ),
+              },
+              {
+                id: 'promedio',
+                encabezado: 'Promedio después',
+                alinear: 'derecha',
+                celda: (m) => costoEnSoles(m.costoPromedio),
+              },
             ]}
           />
         )}
@@ -175,7 +241,44 @@ export function KardexPagina() {
       ancho="ancho"
     >
       {contenido}
+      {fijandoMinimo && delStock ? (
+        <MinimoHoja abierta onCerrar={() => setFijandoMinimo(false)} producto={delStock} />
+      ) : null}
     </Pagina>
+  );
+}
+
+/**
+ * De dónde viene un ingreso y a dónde lleva (007, criterio 84): el proveedor y el documento de un `INGRESO`, y el
+ * enlace al ingreso de un `INGRESO` y de su `ANULACION_INGRESO`.
+ */
+function EnlaceAlIngreso({ movimiento: m }: { movimiento: MovimientoKardex }) {
+  if ((m.tipo !== 'INGRESO' && m.tipo !== 'ANULACION_INGRESO') || m.origen.id === null) return null;
+  const detalle = m.origen.detalle;
+  return (
+    <Link to={rutaDeIngresoEnInventario(m.origen.id)} className="enlace-texto kardex__ingreso">
+      {detalle
+        ? `${detalle.proveedor.nombre} · ${textoDeDocumento(detalle.documento)}`
+        : 'Ver el ingreso'}
+    </Link>
+  );
+}
+
+/** El costo de un movimiento en celular: lo que valió cada unidad, el total y cómo quedó el promedio. */
+function CostoDeMovimiento({ movimiento: m }: { movimiento: MovimientoKardex }) {
+  const conCosto = m.costoUnitario !== null;
+  const enlace = m.tipo === 'INGRESO' || m.tipo === 'ANULACION_INGRESO';
+  if (!conCosto && !enlace) return null;
+  return (
+    <span className="kardex__costos">
+      {conCosto ? (
+        <span>
+          Costo {costoEnSoles(m.costoUnitario)} c/u · {totalEnSoles(m.costoTotal)} · Promedio{' '}
+          {costoEnSoles(m.costoPromedio)}
+        </span>
+      ) : null}
+      <EnlaceAlIngreso movimiento={m} />
+    </span>
   );
 }
 
@@ -227,6 +330,7 @@ function FilaDeMovimiento({ movimiento: m }: { movimiento: MovimientoKardex }) {
             <span className="kardex__saldo-chico">Saldo {m.saldo}</span>
           </span>
         }
+        extra={<CostoDeMovimiento movimiento={m} />}
       />
     </div>
   );

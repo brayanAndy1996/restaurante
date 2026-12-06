@@ -38,6 +38,7 @@ const producto = (
 const stock = (productos: ReturnType<typeof producto>[]) => ({
   sucursalId: ID.sucursalA,
   diaOperativo: '2026-11-30',
+  totalValorizado: '0.00',
   productos,
 });
 

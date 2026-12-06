@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Pagina } from '../../componentes/Pagina';
 import { EnlaceAComprobantes } from '../facturacion/EnlaceAComprobantes';
+import { EnlaceAMercaderia } from './EnlaceAMercaderia';
 import { AvisoPendiente } from '../../componentes/PendienteDeEnvio';
 import { veLosPedidos } from '../acceso/navegacion';
 import { usePermiso } from '../acceso/permisos';
@@ -144,6 +145,7 @@ export function MiTurno({ turno, aperturaImpresa, onCerrada }: Props) {
         ) : null}
 
         <EnlaceAComprobantes />
+        <EnlaceAMercaderia />
 
         <Segmentos<Segmento>
           etiqueta="Secciones de tu turno"

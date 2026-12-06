@@ -18,6 +18,7 @@ import { VigilanteDeInactividad } from '../modulos/acceso/inactividad';
 import {
   destinosDeNavegacion,
   veElSalon,
+  veLasAlertasDeStock,
   veLosPedidos,
   type IdDeDestino,
 } from '../modulos/acceso/navegacion';
@@ -41,6 +42,11 @@ const AvisosDeLlamados = lazy(() =>
 // El aviso global de pedidos web (008, criterio 87) se baja aparte, igual que el de los llamados.
 const AvisosDePedidos = lazy(() =>
   import('./AvisosDePedidos').then((m) => ({ default: m.AvisosDePedidos })),
+);
+
+// Las alertas de stock bajo mínimo (007, 7b) se bajan aparte y solo para el Supervisor y el Administrador.
+const AvisoDeAlertasStock = lazy(() =>
+  import('./AvisoDeAlertasStock').then((m) => ({ default: m.AvisoDeAlertasStock })),
 );
 
 const ICONO_DE_DESTINO: Record<IdDeDestino, LucideIcon> = {
@@ -89,6 +95,11 @@ export function AppLayout() {
         {veLosPedidos(sesion) ? (
           <Suspense fallback={null}>
             <AvisosDePedidos />
+          </Suspense>
+        ) : null}
+        {veLasAlertasDeStock(sesion) ? (
+          <Suspense fallback={null}>
+            <AvisoDeAlertasStock />
           </Suspense>
         ) : null}
         <VigilanteDeInactividad />

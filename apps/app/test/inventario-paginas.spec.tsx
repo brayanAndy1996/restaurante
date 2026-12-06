@@ -17,6 +17,7 @@ const MODULOS = ['SALON', 'COCINA', 'CAJA', 'INVENTARIO'] as const;
 const stock = (saldoCerveza: number) => ({
   sucursalId: ID.sucursalA,
   diaOperativo: '2026-11-29',
+  totalValorizado: '0.00',
   productos: [
     {
       productoId: CERVEZA,

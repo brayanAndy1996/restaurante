@@ -1,6 +1,7 @@
 import type { StockProducto } from '@restaurante/contratos';
 import {
   Aviso,
+  Boton,
   CampoTexto,
   ContenidoDeFila,
   ErrorDeCarga,
@@ -26,6 +27,9 @@ import { Pagina } from '../../componentes/Pagina';
 import { ErrorApi, mensajeDeError } from '../../lib/errores';
 import { fechaHoraDeLima } from '../../lib/formato';
 import { useSesionActiva } from '../acceso/sesion';
+import { costoEnSoles, totalEnSoles } from './compras';
+import { MinimoHoja } from './MinimoHoja';
+import { SeccionesDeInventario } from './SeccionesDeInventario';
 import {
   CLAVES_INVENTARIO,
   consultarStock,
@@ -68,6 +72,8 @@ export function InventarioPagina() {
 
   const [control, setControl] = useState<ControlDeStock>('todos');
   const [texto, setTexto] = useState('');
+  // El producto cuyo mínimo se está fijando (la hoja «Mínimo», 007 criterio 86).
+  const [conMinimo, setConMinimo] = useState<StockProducto | null>(null);
 
   // Se pide todo el stock de la sucursal y se filtra en la pantalla: son decenas de productos y la búsqueda responde al instante.
   const consulta = useQuery({
@@ -183,6 +189,12 @@ export function InventarioPagina() {
           </p>
           {actualizada ? <p className="texto-ayuda">Actualizado: {actualizada}</p> : null}
         </div>
+        {consulta.data && consulta.data.totalValorizado !== '0.00' ? (
+          <p className="inventario__valorizado">
+            <span>Valorizado al costo promedio</span>
+            <b>{totalEnSoles(consulta.data.totalValorizado)}</b>
+          </p>
+        ) : null}
 
         {visibles.length === 0 ? (
           <EstadoVacio icono={IconoBuscar} titulo="No encontramos productos">
@@ -207,6 +219,7 @@ export function InventarioPagina() {
                   ayuda={ayudaDeProducto(p)}
                   apagada={!p.activo}
                   derecha={<Saldo producto={p} />}
+                  extra={<CostosDeProducto producto={p} />}
                 />
               </Link>
             )}
@@ -215,25 +228,26 @@ export function InventarioPagina() {
                 id: 'nombre',
                 encabezado: 'Producto',
                 celda: (p) => (
-                  <Link
-                    to={`/inventario/${p.productoId}`}
-                    className="enlace-texto inventario__nombre"
-                  >
-                    {p.nombre}
-                  </Link>
+                  <span className="inventario__producto">
+                    <Link
+                      to={`/inventario/${p.productoId}`}
+                      className="enlace-texto inventario__nombre"
+                    >
+                      {p.nombre}
+                    </Link>
+                    <span className="texto-ayuda">
+                      {[
+                        p.familia.nombre,
+                        ETIQUETA_DE_CONTROL[p.tipoControlStock],
+                        p.ultimoMovimientoEn
+                          ? `último movimiento ${fechaHoraDeLima(p.ultimoMovimientoEn)}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </span>
                 ),
-              },
-              { id: 'familia', encabezado: 'Familia', celda: (p) => p.familia.nombre },
-              {
-                id: 'control',
-                encabezado: 'Control',
-                celda: (p) => ETIQUETA_DE_CONTROL[p.tipoControlStock],
-              },
-              {
-                id: 'movimiento',
-                encabezado: 'Último movimiento',
-                celda: (p) => (p.ultimoMovimientoEn ? fechaHoraDeLima(p.ultimoMovimientoEn) : '—'),
-                sinSaltos: true,
               },
               {
                 id: 'saldo',
@@ -241,6 +255,44 @@ export function InventarioPagina() {
                 alinear: 'derecha',
                 sinSaltos: true,
                 celda: (p) => <Saldo producto={p} />,
+              },
+              {
+                id: 'costo',
+                encabezado: 'Costo promedio',
+                alinear: 'derecha',
+                sinSaltos: true,
+                celda: (p) => costoEnSoles(p.costoPromedio),
+              },
+              {
+                id: 'valorizado',
+                encabezado: 'Valorizado',
+                alinear: 'derecha',
+                sinSaltos: true,
+                celda: (p) => totalEnSoles(p.valorizado),
+              },
+              {
+                id: 'minimo',
+                encabezado: 'Mínimo',
+                alinear: 'derecha',
+                celda: (p) =>
+                  p.tipoControlStock === 'SIN_CONTROL' ? (
+                    '—'
+                  ) : (
+                    <span className="inventario__minimo">
+                      {p.bajoMinimo ? (
+                        <EtiquetaDeEstado tono="alerta" icono={IconoAlerta}>
+                          Bajo mínimo
+                        </EtiquetaDeEstado>
+                      ) : null}
+                      <Boton
+                        variante="texto"
+                        onClick={() => setConMinimo(p)}
+                        aria-label={`Mínimo de ${p.nombre}: ${p.stockMinimo ?? 'sin mínimo'}. Cambiar`}
+                      >
+                        {p.stockMinimo ?? 'Fijar'}
+                      </Boton>
+                    </span>
+                  ),
               },
             ]}
           />
@@ -251,12 +303,16 @@ export function InventarioPagina() {
 
   return (
     <Pagina titulo="Inventario" ancho="ancho" {...(sucursalId !== '' ? { pie } : {})}>
+      {sucursalId !== '' ? <SeccionesDeInventario actual="stock" /> : null}
       {hecho ? (
         <Aviso tipo="ok" titulo={hecho}>
           El kardex de cada producto ya lo muestra.
         </Aviso>
       ) : null}
       {contenido}
+      {conMinimo ? (
+        <MinimoHoja abierta onCerrar={() => setConMinimo(null)} producto={conMinimo} />
+      ) : null}
     </Pagina>
   );
 }
@@ -269,6 +325,27 @@ function ayudaDeProducto(p: StockProducto): string {
   const partes = [p.familia.nombre, ETIQUETA_DE_CONTROL[p.tipoControlStock]];
   if (!p.activo) partes.push('Dado de baja');
   return partes.join(' · ');
+}
+
+/** Lo que cuesta y vale lo que hay, y si está bajo su mínimo: la segunda línea de una fila en celular. */
+function CostosDeProducto({ producto: p }: { producto: StockProducto }) {
+  const conCosto = p.costoPromedio !== null;
+  if (!conCosto && p.stockMinimo === null) return null;
+  return (
+    <span className="inventario__costos">
+      {conCosto ? (
+        <span>
+          Costo {costoEnSoles(p.costoPromedio)} · Valor {totalEnSoles(p.valorizado)}
+        </span>
+      ) : null}
+      {p.stockMinimo !== null ? <span>Mínimo {p.stockMinimo}</span> : null}
+      {p.bajoMinimo ? (
+        <EtiquetaDeEstado tono="alerta" icono={IconoAlerta}>
+          Bajo su mínimo
+        </EtiquetaDeEstado>
+      ) : null}
+    </span>
+  );
 }
 
 /** El saldo en grande y, si no hay, lo dicho con palabras: nunca solo el color. */

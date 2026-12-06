@@ -14,6 +14,7 @@ import {
   veElInventario,
   veElSalon,
   veLaCaja,
+  veLaMercaderiaEnCaja,
   veLaCocina,
   veLaCuenta,
   veLosComprobantes,
@@ -112,6 +113,26 @@ const MermaPagina = lazy(() =>
 );
 const KardexPagina = lazy(() =>
   import('./modulos/inventario/KardexPagina').then((m) => ({ default: m.KardexPagina })),
+);
+// La mercadería (7b): ingresos, proveedores, alertas. Las mismas pantallas viven en Inventario y, para el Cajero, en Caja.
+const IngresosPagina = lazy(() =>
+  import('./modulos/inventario/IngresosPagina').then((m) => ({ default: m.IngresosPagina })),
+);
+const IngresoDeMercaderiaPagina = lazy(() =>
+  import('./modulos/inventario/IngresoDeMercaderiaPagina').then((m) => ({
+    default: m.IngresoDeMercaderiaPagina,
+  })),
+);
+const IngresoDetallePagina = lazy(() =>
+  import('./modulos/inventario/IngresoDetallePagina').then((m) => ({
+    default: m.IngresoDetallePagina,
+  })),
+);
+const ProveedoresPagina = lazy(() =>
+  import('./modulos/inventario/ProveedoresPagina').then((m) => ({ default: m.ProveedoresPagina })),
+);
+const AlertasLista = lazy(() =>
+  import('./modulos/inventario/AlertasLista').then((m) => ({ default: m.AlertasLista })),
 );
 const ReglasInventarioPagina = lazy(() =>
   import('./modulos/administracion/inventario/ReglasInventario').then((m) => ({
@@ -339,6 +360,16 @@ function RutaDeInventario() {
 }
 
 /**
+ * "Mercadería" en Caja (007, 7b, criterio 91) es del Cajero: quien registra ingresos y no tiene "Inventario". El
+ * Supervisor y el Administrador usan las mismas pantallas desde Inventario. La guarda solo ordena la pantalla: la API decide.
+ */
+function RutaDeMercaderiaEnCaja() {
+  const { sesion } = useSesion();
+  if (!veLaMercaderiaEnCaja(sesion)) return <Navigate to="/caja" replace />;
+  return <Outlet />;
+}
+
+/**
  * El salón lo ve quien tiene `ATENDER_MESA` con su rol en la sucursal activa y el módulo de Salón en su plan
  * (criterio 87 de 004). La guarda solo ordena la pantalla: la API decide.
  */
@@ -448,6 +479,18 @@ export function App() {
                   <Route path="/caja/pedidos/:id" element={<PedidoDetallePagina />} />
                 </Route>
               </Route>
+              <Route element={<RutaDeMercaderiaEnCaja />}>
+                <Route path="/caja/mercaderia" element={<IngresosPagina lugar="caja" />} />
+                <Route path="/caja/mercaderia/nueva" element={<IngresoDeMercaderiaPagina lugar="caja" />} />
+                <Route
+                  path="/caja/mercaderia/proveedores"
+                  element={<ProveedoresPagina lugar="caja" />}
+                />
+                <Route
+                  path="/caja/mercaderia/:id"
+                  element={<IngresoDetallePagina lugar="caja" />}
+                />
+              </Route>
               <Route element={<RutaDeComprobantes />}>
                 <Route path="/caja/comprobantes" element={<ComprobantesEnCajaPagina />} />
                 <Route path="/caja/comprobantes/:id" element={<ComprobanteDetalleEnCajaPagina />} />
@@ -472,6 +515,23 @@ export function App() {
                 <Route path="/inventario" element={<InventarioPagina />} />
                 <Route path="/inventario/contar" element={<ContarPagina />} />
                 <Route path="/inventario/merma" element={<MermaPagina />} />
+                <Route
+                  path="/inventario/mercaderia"
+                  element={<IngresosPagina lugar="inventario" />}
+                />
+                <Route
+                  path="/inventario/mercaderia/nueva"
+                  element={<IngresoDeMercaderiaPagina lugar="inventario" />}
+                />
+                <Route
+                  path="/inventario/mercaderia/:id"
+                  element={<IngresoDetallePagina lugar="inventario" />}
+                />
+                <Route path="/inventario/alertas" element={<AlertasLista />} />
+                <Route
+                  path="/inventario/proveedores"
+                  element={<ProveedoresPagina lugar="inventario" />}
+                />
                 <Route path="/inventario/:productoId" element={<KardexPagina />} />
               </Route>
               <Route element={<RutaDeAdministrador />}>

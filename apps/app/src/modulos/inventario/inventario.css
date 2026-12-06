@@ -559,3 +559,497 @@
 .reglas-inventario__opciones li[data-vigente='true'] b {
   color: var(--color-accion-oscuro);
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Entrega 7b · compras y costo promedio (007, criterios 90 a 92): secciones, ingresos, proveedores, mínimo y alertas
+   --------------------------------------------------------------------------------------------------------------- */
+
+/* Stock, Mercadería, Alertas y Proveedores: cuatro baldosas que pasan a otra fila en celular */
+.inventario__secciones .ui-segmentos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .inventario__secciones .ui-segmentos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 40rem;
+  }
+}
+
+/* Lo que cuesta y vale lo que hay */
+.inventario__valorizado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espacio-xs) var(--espacio-md);
+  margin: 0;
+  padding: var(--espacio-md) var(--espacio-lg);
+  border: 1px solid var(--color-junta);
+  border-radius: var(--radio-baldosa);
+  background: var(--color-baldosa);
+  color: var(--color-tinta-suave);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.inventario__valorizado b {
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta);
+}
+.inventario__costos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-xs) var(--espacio-md);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.inventario__minimo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--espacio-sm);
+}
+
+/* Lista de ingresos */
+.ingresos__total {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--espacio-xs);
+}
+.ingresos__total b {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta);
+}
+.ingresos__filtros {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+.ingresos__fechas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--espacio-md);
+}
+
+/* El formulario de un ingreso: proveedor, documento, productos */
+.ingreso__seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+.ingreso__seccion > .texto-ayuda {
+  margin: 0;
+}
+.ingreso__titulo {
+  margin: var(--espacio-sm) 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+  color: var(--color-tinta);
+}
+@media (min-width: 768px) {
+  .ingreso__seccion {
+    max-width: 40rem;
+  }
+}
+.ingreso__selector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+}
+.ingreso__selector > .texto-ayuda {
+  margin: 0;
+}
+.ingreso__elegido {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+  padding: var(--espacio-md) var(--espacio-lg);
+  border: 1px solid var(--color-accion-borde);
+  border-radius: var(--radio-baldosa);
+  background: var(--color-accion-suave);
+}
+.ingreso__elegido-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ingreso__elegido-texto b {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+.ingreso__elegido-texto .texto-ayuda {
+  color: var(--color-accion-oscuro);
+}
+.ingreso__opciones {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-baldosa);
+  background: var(--color-baldosa);
+  overflow: hidden;
+}
+.ingreso__opciones > li + li {
+  border-top: 1px solid var(--color-junta);
+}
+.ingreso__opcion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs) var(--espacio-md);
+  width: 100%;
+  min-height: var(--alto-control);
+  padding: var(--espacio-sm) var(--espacio-lg);
+  border: 0;
+  background: transparent;
+  color: var(--color-tinta);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ingreso__opcion:active {
+  background: var(--color-accion-suave);
+}
+.ingreso__opcion-nombre {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ingreso__opcion-detalle {
+  flex: 0 1 auto;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.ingreso__opcion--crear {
+  color: var(--color-accion);
+}
+.ingreso__opcion--crear .ingreso__opcion-nombre {
+  color: var(--color-accion);
+}
+.ingreso__sin-resultados {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-sm);
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--color-tinta-suave);
+}
+
+/* Cada producto del ingreso: cantidad, lo que se pagó y lo que cuesta cada unidad */
+.ingreso__lineas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ingreso__linea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+  padding: var(--espacio-md) var(--espacio-lg) var(--espacio-lg);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-baldosa);
+  background: var(--color-baldosa);
+}
+.ingreso__linea--problema {
+  border: 2px solid var(--color-peligro);
+}
+.ingreso__linea-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+}
+.ingreso__linea-nombre {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ingreso__linea-nombre b {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+.ingreso__linea-nombre .texto-ayuda {
+  margin: 0;
+}
+.ingreso__quitar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--alto-control);
+  height: var(--alto-control);
+  margin: calc(var(--espacio-sm) * -1) calc(var(--espacio-sm) * -1) 0 0;
+  border: 0;
+  border-radius: var(--radio-baldosa);
+  background: transparent;
+  color: var(--color-peligro);
+  cursor: pointer;
+}
+.ingreso__quitar:active {
+  background: var(--color-peligro-suave);
+}
+.ingreso__linea-campos {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--espacio-md);
+  align-items: start;
+}
+.ingreso__linea-campos .ui-campo__control {
+  font-variant-numeric: tabular-nums;
+}
+.ingreso__unitario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-xs) var(--espacio-sm);
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--color-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.ingreso__unitario b {
+  font-size: 1.0625rem;
+  color: var(--color-tinta);
+}
+.ingreso__unitario .ui-etiqueta {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+}
+.operacion__resumen--falta {
+  color: var(--color-tinta-suave);
+}
+
+/* La hoja de confirmación y el detalle de un ingreso */
+.ingreso__datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  margin: 0;
+}
+.ingreso__datos > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espacio-xs) var(--espacio-md);
+}
+.ingreso__datos dt {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-tinta-suave);
+}
+.ingreso__datos dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ingreso__datos-total dd {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ingreso__total-hoja {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+  margin: 0;
+  font-weight: 600;
+}
+.ingreso__total-hoja b {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.ingreso__repetido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+}
+.ingreso__cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+  padding: var(--espacio-md) var(--espacio-lg);
+  border: 1px solid var(--color-junta);
+  border-radius: var(--radio-baldosa);
+  background: var(--color-baldosa);
+}
+.ingreso__cabecera-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+}
+.ingreso__proveedor {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ingreso__saldo {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.ingreso__saldo b {
+  font-size: 1.75rem;
+  line-height: 2rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta);
+}
+.ingreso__saldo .texto-ayuda {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.ingreso__acciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+@media (min-width: 768px) {
+  .ingreso__acciones {
+    max-width: 24rem;
+  }
+}
+
+/* Proveedores, mínimo */
+.proveedor__formulario,
+.minimo__formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+  padding-bottom: var(--espacio-sm);
+}
+.proveedor__estado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+.proveedor__estado .texto-ayuda {
+  margin: 0;
+}
+.minimo__saldo {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.minimo__efecto {
+  margin: 0;
+}
+.minimo__efecto .ui-etiqueta {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+}
+
+/* Kardex con costos */
+.kardex__valores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-sm) var(--espacio-xl);
+  margin: var(--espacio-sm) 0 0;
+}
+.kardex__valores > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kardex__valores dt {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 700;
+  color: var(--color-tinta-suave);
+}
+.kardex__valores dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kardex__minimo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-sm) var(--espacio-md);
+  margin-top: var(--espacio-sm);
+}
+.kardex__costos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.kardex__ingreso {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Stock en tableta: la familia, el control y el último movimiento van bajo el nombre, para que las cifras quepan. */
+.inventario__producto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Kardex en tableta: el autor va bajo el tipo y el costo total bajo el unitario, para que las cifras quepan. */
+.kardex__tipo {
+  min-width: 9rem;
+}
+.kardex__costo-celda {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* Ingresos en tableta: el registro va bajo la fecha y el documento bajo el proveedor, para que quepan las cifras. */
+.ingresos__celda {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ingresos__fecha {
+  white-space: nowrap;
+}
