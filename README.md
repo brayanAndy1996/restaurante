@@ -956,7 +956,7 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   `/plataforma/empresas/:id/emisores` y `/sucursales`, los pagos de suscripción y `POST /autorizaciones`) aceptan la
   cabecera `Idempotency-Key` (un UUID): repetir la petición con la misma clave y el mismo cuerpo devuelve la
   misma respuesta sin repetir el efecto; la misma clave con otro cuerpo, ruta o usuario responde 422
-  `CLAVE_IDEMPOTENCIA_REUTILIZADA`. Las claves se guardan 24 horas, por empresa.
+  `CLAVE_IDEMPOTENCIA_REUTILIZADA`. Las claves se guardan 24 horas, por empresa. Con `Idempotency-Key`, un cuerpo de más de 64 niveles de objetos o arreglos anidados responde 400 `DATOS_INVALIDOS` antes de reservar la clave.
 
 ### Convención para una tabla nueva con datos de clientes
 

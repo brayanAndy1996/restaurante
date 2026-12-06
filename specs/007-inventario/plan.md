@@ -311,6 +311,23 @@ Al revisar el cierre de 7a, `especificador` encontró un caso sin decisión escr
 
 **Precisión de `test-writer` al escribir la prueba** (`apps/api/test/inventario-critica/ronda-cierre-saldo-negativo.spec.ts`): el camino solo dispara un cierre pendiente real si, después del `PATCH` a `PORCIONES`, alguna operación toca la fila como porción (fija `dia_saldo`) antes de la hora de corte. Un `PATCH` por sí solo no fija `dia_saldo`: una fila que viene de `UNIDADES` nunca lo tuvo, y `cierrePendiente` devuelve `null` sin él, así que el recorte a 0 nunca entra en juego hasta que eso pase. No contradice la decisión anterior, solo precisa cuándo se vuelve alcanzable. La prueba queda en verde con esa preparación (una carga chica el mismo día del `PATCH`, con el saldo aún negativo).
 
+## Decisiones tras el ataque adversarial de 7b: cuerpo JSON muy anidado (2026-12-06)
+
+El ataque de la entrega 7b encontró una falla fuera de inventario, en el núcleo. `jsonCanonico` (`apps/api/src/nucleo/idempotencia/huella.ts`) recorría el cuerpo sin límite antes de que `PipeZod` lo validara, y las rutas con `Idempotency-Key` calculan esa huella antes de reservar la clave. Un cuerpo JSON muy anidado desbordaba la pila y la API respondía 500 `ERROR_INTERNO` en toda ruta con idempotencia. Solo lo provocaba un usuario autenticado con permiso, y no dejaba datos.
+
+| Decisión | Alternativa descartada | Motivo |
+| --- | --- | --- |
+| La huella admite hasta 64 niveles de objetos o arreglos (`PROFUNDIDAD_MAXIMA_JSON_CANONICO = 64`). Más de 64 responde 400 `DATOS_INVALIDOS` antes de reservar la clave. Los cuerpos dentro del límite dan el mismo texto y la misma huella de siempre. | Volver iterativo el recorrido de `jsonCanonico` | El mismo cuerpo seguiría hacia zod y `JSON.stringify`, que también son recursivos. Los contratos reales anidan unos 6 niveles (orden, líneas, modificadores, componentes), así que 64 es holgado. El 400 es un error del cliente, y al rechazarlo antes de reservar no queda ninguna clave `en_curso`. |
+| El recorrido con profundidad es una función interna, `canonico(valor, profundidad)`; `jsonCanonico(valor)` no expone la profundidad (`4eab9ae`). | Un segundo parámetro público con valor por defecto | Con el parámetro público, un `.map(jsonCanonico)` pasaría el índice como profundidad y rechazaría listas legítimas (hallazgo menor del revisor). |
+
+**Pruebas.** La protegida, `apps/api/test/nucleo-critica/idempotencia-cuerpo-anidado.spec.ts` (`POST /inventario/ajustes`, con idempotencia obligatoria, y `POST /sucursales/:sucursalId/zonas`, opcional), exige 400 `DATOS_INVALIDOS`, sin 500, sin datos y con la clave libre. La del desarrollador, `apps/api/test/nucleo/huella-json-canonico.spec.ts`, fija que el texto es el mismo de antes, que se admite el 64.º nivel y se rechaza el 65.º, y que los cuerpos de miles de niveles dan 400 y no `RangeError`.
+
+**Observación, sin cambio.** Una clave ya completada que se reenvía con un cuerpo de más de 64 niveles responde 400 por anidación, no 422 `CLAVE_IDEMPOTENCIA_REUTILIZADA`: el límite se aplica al calcular la huella, antes de compararla con la guardada.
+
+**Deuda, sin cambio.** `apps/api/src/nucleo/http/etag.ts` tiene otra `jsonCanonico` recursiva sin límite. Solo recibe vistas generadas por el servidor (la ETag de la carta), así que no hay una petición de cliente que la alcance.
+
+**Verificación sobre `4eab9ae`.** Suite de la API en verde (356 archivos, 7 140 pruebas) y resto del monorepo en verde (3 981 pruebas); typecheck y lint limpios. El revisor aprobó. El segundo ataque sobre el arreglo no encontró fallas: 2 475 peticiones en las 116 rutas de escritura, sin ningún 5xx.
+
 ## Migraciones
 
 1. `202611290001-carta-destino-sobrantes.ts` (7a): `ALTER TABLE producto ADD COLUMN destino_sobrantes text NOT NULL DEFAULT 'MERMA' CHECK (…)`. Sin datos que mover (el valor por defecto rellena).

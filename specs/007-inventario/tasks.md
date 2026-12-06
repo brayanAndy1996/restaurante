@@ -127,4 +127,11 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [ ] Pruebas en verde tras la implementación (T33)
 - [ ] Ataque adversarial sin fallas abiertas (T34)
 
+**Falla del ataque adversarial de 7b (2026-12-06, fuera de inventario)**
+
+- `jsonCanonico` (`apps/api/src/nucleo/idempotencia/huella.ts`) recorría el cuerpo sin límite antes de `PipeZod`. Un cuerpo JSON muy anidado con `Idempotency-Key` desbordaba la pila y daba 500 `ERROR_INTERNO`. Solo lo provocaba un usuario autenticado con permiso, y no dejaba datos.
+  - Prueba protegida: `apps/api/test/nucleo-critica/idempotencia-cuerpo-anidado.spec.ts`. Prueba del desarrollador: `apps/api/test/nucleo/huella-json-canonico.spec.ts`.
+  - Arreglo (`3579445` prueba, `57042f0` arreglo, `4eab9ae` refactor): la huella de idempotencia admite hasta 64 niveles de objetos o arreglos; más de 64 responde 400 `DATOS_INVALIDOS` antes de reservar la clave. Las huellas dentro del límite no cambian. El segundo ataque sobre el arreglo no encontró fallas.
+  - Decisiones y observaciones: `specs/007-inventario/plan.md`, "Decisiones tras el ataque adversarial de 7b".
+
 **Totales de 7b.** 37 criterios (63 a 98 y 100) y 15 tareas (T26 a T37, P5, P6 y R2).
