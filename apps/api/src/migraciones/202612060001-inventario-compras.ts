@@ -104,7 +104,7 @@ CREATE TABLE ingreso_mercaderia (
 );
 CREATE INDEX ingreso_mercaderia_empresa_id_idx ON ingreso_mercaderia (empresa_id);
 -- La lista de la sucursal, del más nuevo al más viejo y por día operativo.
-CREATE INDEX ingreso_mercaderia_sucursal_idx ON ingreso_mercaderia (sucursal_id, creado_en DESC, id);
+CREATE INDEX ingreso_mercaderia_sucursal_idx ON ingreso_mercaderia (sucursal_id, creado_en DESC, id DESC);
 CREATE INDEX ingreso_mercaderia_sucursal_dia_idx ON ingreso_mercaderia (sucursal_id, dia_operativo);
 CREATE INDEX ingreso_mercaderia_proveedor_idx ON ingreso_mercaderia (proveedor_id);
 -- El mismo documento de un proveedor se registra una sola vez mientras no se anule (criterio 72).

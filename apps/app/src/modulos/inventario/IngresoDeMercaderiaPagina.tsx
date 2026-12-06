@@ -817,7 +817,7 @@ function LineaDeIngresoCampos({
 }) {
   const c = calcularLinea(linea);
   const problema = c.problema ?? errorDelServidor;
-  const esRegalo = c.costoTotal !== null && Number(c.costoTotal) === 0;
+  const esRegalo = c.costoTotal !== null && /^0+(\.0+)?$/.test(c.costoTotal);
   return (
     <div
       className={problema ? 'ingreso__linea ingreso__linea--problema' : 'ingreso__linea'}
