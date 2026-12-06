@@ -392,12 +392,16 @@ export const proveedoresRespuestaSchema = z.array(proveedorRespuestaSchema);
 /**
  * Número del documento: de 1 a 30 caracteres, solo letras ASCII, dígitos y guiones; se acepta en minúsculas y se
  * guarda en mayúsculas (criterio 72). Se valida ANTES de pasar a mayúsculas para que `ß`, `ı`, `ﬁ` o `ſ` se rechacen
- * en vez de transliterarse a ASCII.
+ * en vez de transliterarse a ASCII. Necesita al menos una letra o un dígito: solo guiones no identifica ningún documento
+ * (ronda 3, observación C4).
  */
 const numeroDocumentoSchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9-]{1,30}$/, 'Debe tener de 1 a 30 caracteres: letras ASCII, dígitos y guiones')
+  .regex(
+    /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]{1,30}$/,
+    'Debe tener de 1 a 30 caracteres: letras ASCII, dígitos y guiones, con al menos una letra o un dígito',
+  )
   .transform((numero) => numero.toUpperCase());
 
 /**

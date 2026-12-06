@@ -5,6 +5,12 @@ export interface CambioDeControlDeStock {
   productoId: string;
   desde: string;
   hacia: string;
+  /**
+   * El destino de los sobrantes que tenía el producto ANTES del `PATCH` y el que tiene ahora (puede cambiar en el mismo
+   * `PATCH` que el tipo). Quien mide cómo se veía el producto antes del cambio necesita el par anterior (ronda 3, falla 1).
+   */
+  destinoDesde: string;
+  destinoHacia: string;
 }
 
 type AlCambiarControl = (cambio: CambioDeControlDeStock) => Promise<void>;

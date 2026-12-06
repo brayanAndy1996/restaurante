@@ -119,6 +119,11 @@ export interface ResultadoDeProducto {
 export interface OpcionesDeRegistro {
   /** El stock mínimo nuevo de cada producto que lo cambia (`null` lo quita; criterio 86). */
   minimos?: ReadonlyMap<string, number | null>;
+  /**
+   * No registra `inventario.alerta`: quien llama avisa él mismo (el `PATCH` de tipo de la carta mide el antes y el después
+   * de lo que ven el stock y las alertas, historia 007, ronda 3, falla 1).
+   */
+  sinAvisoDeAlertas?: boolean;
 }
 
 interface FilaStock {
@@ -422,7 +427,8 @@ export class MovimientosDeStock {
         new Map<string, ControlConStock>([[id, 'PORCIONES']]),
       );
       for (const estado of lote.productos.values()) estado.tipoControlStock = 'UNIDADES';
-      await this.registrar(lote, []);
+      // El aviso de alerta lo da el gancho de la carta, con el antes y el después de lo que ven el stock y las alertas.
+      await this.registrar(lote, [], { sinAvisoDeAlertas: true });
     }
   }
 
@@ -432,10 +438,14 @@ export class MovimientosDeStock {
    * que el `PATCH` de la carta necesita para avisar cuando el cambio de tipo saca al producto de las alertas o lo devuelve
    * a ellas (historia 007, ronda 2, falla 2; criterios 87 a 89). Solo lee, sin bloquear: el `PATCH` ya tiene el producto
    * `FOR UPDATE` y ninguna operación del producto puede estar en curso. Léase antes de registrar el cierre pendiente.
+   *
+   * `destinoSobrantes` es el destino con el que se mide el cierre pendiente: para el "antes" de un `PATCH` que cambia el
+   * destino junto con el tipo, el anterior (ronda 3, falla 1); sin él, el vigente de la carta.
    */
   async bajoMinimoPorSucursal(
     productoId: string,
     tipo: ControlConStock,
+    destinoSobrantes?: DestinoSobrantes,
   ): Promise<Map<string, boolean>> {
     const id = productoId.toLowerCase();
     const filas = await this.conexion.query<{
@@ -452,7 +462,10 @@ export class MovimientosDeStock {
     );
     const resultado = new Map<string, boolean>();
     if (filas.length === 0) return resultado;
-    const destino = (await this.carta.controlDeStock([id])).get(id)?.destinoSobrantes ?? 'MERMA';
+    const destino =
+      destinoSobrantes ??
+      (await this.carta.controlDeStock([id])).get(id)?.destinoSobrantes ??
+      'MERMA';
     for (const fila of filas) {
       if (!(await this.suscripciones.modulosDeSucursal(fila.sucursal_id)).includes('INVENTARIO'))
         continue;
@@ -743,6 +756,10 @@ export class MovimientosDeStock {
         : estado.stockMinimo;
       const estabaBajo = bajoMinimo(estado.saldoGuardado, estado.stockMinimo);
       const quedaBajo = bajoMinimo(saldo, minimo);
+      // El aviso se mide con lo que muestran el stock y las alertas, que ya tienen el cierre pendiente aplicado (ronda 3,
+      // fallas 1 y 2): el "antes" es el saldo vigente. Si el cierre de esta misma operación cruza el mínimo con el saldo
+      // guardado (el barrido de una porción que queda en 0), eso también se avisa, antes del cruce propio de la operación.
+      const bajoTrasElCierre = bajoMinimo(estado.vigente, estado.stockMinimo);
       let bajoDesde: Date | null = null;
       if (quedaBajo) {
         bajoDesde = estabaBajo
@@ -751,20 +768,31 @@ export class MovimientosDeStock {
       }
       // Un `SIN_CONTROL` nunca está bajo mínimo (criterio 87): no avisa; `bajo_minimo_desde` sigue el estado "latente" para que,
       // si vuelve a tener control con el mismo saldo y mínimo, vuelva a estar bajo mínimo con su fecha.
-      if (!estado.sinControl && estabaBajo !== quedaBajo) {
-        alertas.push({ productoId: id, bajoMinimo: quedaBajo });
+      if (!estado.sinControl) {
+        let previo = estabaBajo;
+        if (bajoTrasElCierre !== previo) {
+          alertas.push({ productoId: id, bajoMinimo: bajoTrasElCierre });
+          previo = bajoTrasElCierre;
+        }
+        if (quedaBajo !== previo) alertas.push({ productoId: id, bajoMinimo: quedaBajo });
       }
       const cambioDeMinimo = minimo !== estado.stockMinimo;
       const cambioDeBajo = bajoDesde?.getTime() !== estado.bajoMinimoDesde?.getTime();
       const esPorcion = esPorcionAhora;
-      // Una porción guarda el día de su saldo: si no lo tenía (era unidad, o la fila es nueva) o ya se cerró, es el día de
-      // esta operación, sin merma retroactiva. Si el reloj retrocedió, el día no se adelanta ni se atrasa: no se cierra
-      // nada (criterio 38). Lo que hoy no es una porción nunca guarda día: vuelve a `NULL` en cualquier escritura.
+      // Una porción guarda el día de su saldo: si no lo tenía (era unidad, o la fila es nueva) lo fija el primer MOVIMIENTO
+      // en el día de ese movimiento, sin merma retroactiva; una operación sin movimientos (fijar o quitar el mínimo) no lo
+      // fija (ronda 3, falla 3). Si ya se cerró (cierre pendiente), pasa al día de esta operación: el cierre es el
+      // movimiento o el paso que la operación registra. Si el reloj retrocedió, el día no se adelanta ni se atrasa: no se
+      // cierra nada (criterio 38). Lo que hoy no es una porción nunca guarda día: vuelve a `NULL` en cualquier escritura.
       const vencido = estado.diaSaldo !== null && estado.diaSaldo < lote.hoy;
       const diaSaldo = esPorcion
-        ? estado.diaSaldo === null || vencido
-          ? lote.hoy
-          : estado.diaSaldo
+        ? estado.diaSaldo === null
+          ? lista.length > 0
+            ? lote.hoy
+            : null
+          : vencido
+            ? lote.hoy
+            : estado.diaSaldo
         : null;
       if (lista.length > 0 || diaSaldo !== estado.diaSaldo || cambioDeMinimo || cambioDeBajo) {
         filasStock.push({
@@ -836,7 +864,9 @@ export class MovimientosDeStock {
       }
     }
     this.eventos.stock(lote.sucursalId, tocados);
-    for (const a of alertas) this.eventos.alerta(lote.sucursalId, a.productoId, a.bajoMinimo);
+    if (opciones.sinAvisoDeAlertas !== true) {
+      for (const a of alertas) this.eventos.alerta(lote.sucursalId, a.productoId, a.bajoMinimo);
+    }
     return resultados;
   }
 

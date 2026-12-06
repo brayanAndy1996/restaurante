@@ -633,6 +633,8 @@ export class ProductosService {
         productoId: id,
         desde: antes.tipoControlStock,
         hacia: despues.tipoControlStock,
+        destinoDesde: antes.destinoSobrantes,
+        destinoHacia: despues.destinoSobrantes,
       });
     }
     await this.auditoria.registrar({
