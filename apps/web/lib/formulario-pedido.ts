@@ -244,9 +244,16 @@ export function cuerpoDelPedido(
   return { tipo: 'RECOJO', ...comun };
 }
 
-/** Dos cuerpos que piden lo mismo tienen la misma firma: así un reintento conserva el `id` y un cambio lo renueva. */
-export function firmaDelPedido(cuerpo: CuerpoDelPedido): string {
-  return JSON.stringify(cuerpo);
+/**
+ * Dos cuerpos que piden lo mismo tienen la misma firma: así un reintento conserva el `id` y un cambio lo renueva.
+ * Un hash (`SHA-256`, criterio 97): la firma se guarda en `localStorage` mientras el envío no termina (`lib/pedido-web.ts`,
+ * `guardarEnvioPendiente`), y esa pantalla no tiene el consentimiento de "Recordar mis datos" para guardar nombre,
+ * celular o dirección en claro — solo compararla por igualdad, nunca leerla de vuelta.
+ */
+export async function firmaDelPedido(cuerpo: CuerpoDelPedido): Promise<string> {
+  const datos = new TextEncoder().encode(JSON.stringify(cuerpo));
+  const hash = await crypto.subtle.digest('SHA-256', datos);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // ---------------------------------------------------------------------------------------------------

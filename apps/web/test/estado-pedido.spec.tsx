@@ -336,6 +336,20 @@ describe('la consulta del estado (criterio 100)', () => {
     expect(screen.queryByText('Sin conexión. Seguimos intentando.')).not.toBeInTheDocument();
   });
 
+  it('un 404 no es una falla de red: lo dice distinto y deja de reintentar', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ codigo: 'NO_ENCONTRADO' }), { status: 404 })),
+    );
+    montar();
+    await asentar();
+    expect(screen.getByText('No encontramos tu pedido. Escríbele al local por WhatsApp.')).toBeInTheDocument();
+    expect(screen.queryByText('Sin conexión. Seguimos intentando.')).not.toBeInTheDocument();
+
+    const llamadasTrasEl404 = llamadas();
+    await avanzar(INTERVALO_ESTADO_PEDIDO_MS * 4);
+    expect(llamadas()).toBe(llamadasTrasEl404);
+  });
+
   it('una respuesta ilegible no cambia lo que se ve', async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response(JSON.stringify({ estado: 'OTRA_COSA' }), { status: 200 })),

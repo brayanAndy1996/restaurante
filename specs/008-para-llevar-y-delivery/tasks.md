@@ -111,7 +111,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase D · Revisión y cierre
 
-- [ ] T40 · revisor · Comparar 8b con `spec.md`, `plan.md` y los contratos de 8a (sin tocarlos).
+- [x] T40 · revisor · Comparar 8b con `spec.md`, `plan.md` y los contratos de 8a (sin tocarlos). — 4 hallazgos importantes y 10 menores; remediación del orquestador en `plan.md`, sección "C9 (carta web)".
 - [ ] T41 · tester · Suite completa del monorepo, lint, tipos, presupuestos y E2E.
 - [ ] T42 · documentador · Commit de cierre de 8b; guía de uso (pedir desde la carta) y README.
 

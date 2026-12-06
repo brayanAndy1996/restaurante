@@ -344,4 +344,21 @@ describe('PedidoEnCarta: el carrito sobrevive a una recarga (criterio 96)', () =
     expect(barra).toHaveTextContent('Tu pedido · 1');
     expect(barra).toHaveTextContent(soles('72.00'));
   });
+
+  it('montar sin tocar nada no renueva las 24 horas de vigencia (decisión 19 de 008)', async () => {
+    condiciones = { recibePedidos: true, motivo: null, recojo: true, envio: true, pedidoMinimo: null };
+    const hace12Horas = Date.now() - 12 * 60 * 60 * 1000;
+    guardarCarrito(
+      'sabor-norteno',
+      'miraflores',
+      { lineas: [{ clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 1, observacion: '' }] },
+      hace12Horas,
+    );
+    montar();
+    await screen.findByRole('button', { name: /Tu pedido/ });
+    const guardado: unknown = JSON.parse(
+      localStorage.getItem('pedido:sabor-norteno/miraflores') ?? 'null',
+    );
+    expect((guardado as { actualizadoEn: number }).actualizadoEn).toBe(hace12Horas);
+  });
 });

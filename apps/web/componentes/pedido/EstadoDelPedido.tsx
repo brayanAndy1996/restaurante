@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ErrorApi } from '@/lib/api';
 import {
   consultarEstadoPedido,
   esEstadoFinal,
@@ -96,6 +97,9 @@ export function EstadoDelPedido({
   const [pedido, setPedido] = useState(inicial);
   const [ahora, setAhora] = useState(ahoraDelServidor);
   const [sinConexion, setSinConexion] = useState(false);
+  // Un 404 (el local despublicó la carta, o el pedido ya no existe) no es una falla de red: no vale la pena
+  // seguir reintentando cada 15 segundos.
+  const [noEncontrado, setNoEncontrado] = useState(false);
   const [resumenUrl, setResumenUrl] = useState<string | null>(null);
 
   // El resumen del pedido viene en la respuesta 201 y `/pedido` lo dejó anotado en esta pestaña (después de montar,
@@ -110,9 +114,10 @@ export function EstadoDelPedido({
     if (esEstadoFinal(estado) && estado !== 'CONFIRMADO') return;
     const control = new AbortController();
     let enVuelo = false;
+    let detenido = false;
 
     async function consultar(): Promise<void> {
-      if (enVuelo) return;
+      if (enVuelo || detenido) return;
       enVuelo = true;
       try {
         const nuevo = await consultarEstadoPedido(
@@ -124,9 +129,19 @@ export function EstadoDelPedido({
         setPedido(nuevo);
         setAhora(Date.now());
         setSinConexion(false);
-      } catch {
-        // Sin red o una respuesta rota: se queda lo último, se avisa y se vuelve a preguntar en el turno siguiente.
-        if (!control.signal.aborted) setSinConexion(true);
+      } catch (error) {
+        if (control.signal.aborted) {
+          // cae al finally sin tocar el estado
+        } else if (error instanceof ErrorApi && error.estado === 404) {
+          // El pedido ya no existe en el servidor (o la carta se despublicó): no es una falla de red, así que no
+          // tiene sentido seguir preguntando cada 15 segundos.
+          detenido = true;
+          setNoEncontrado(true);
+          clearInterval(temporizador);
+        } else {
+          // Sin red o una respuesta rota: se queda lo último, se avisa y se vuelve a preguntar en el turno siguiente.
+          setSinConexion(true);
+        }
       } finally {
         enVuelo = false;
       }
@@ -159,7 +174,12 @@ export function EstadoDelPedido({
           <p className="aviso__titulo">{vista.titulo}</p>
         </div>
       </div>
-      {sinConexion && estado === 'PENDIENTE' ? (
+      {noEncontrado && estado === 'PENDIENTE' ? (
+        <p className="aviso-lineal" role="status">
+          <Icono nombre="alerta" pequeno />
+          No encontramos tu pedido. Escríbele al local por WhatsApp.
+        </p>
+      ) : sinConexion && estado === 'PENDIENTE' ? (
         <p className="aviso-lineal" role="status">
           <Icono nombre="sin-red" pequeno />
           Sin conexión. Seguimos intentando.

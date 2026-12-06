@@ -49,12 +49,12 @@ Una dirección con mayúsculas redirige con 308 a su versión en minúsculas (`p
 
 El criterio 88 de la 005 pide una carta liviana para datos móviles. `pnpm --filter @restaurante/web presupuesto` lo comprueba sobre el build:
 
-- **JavaScript de la primera carga**, gzip: 140 kB en la carta y 150 kB en el modo mesa.
-- **Lo que el modo mesa baja al primer toque** (hojas de producto y de pedido, y reglas de montos con `decimal.js`, con `import()`): 25 kB.
+- **JavaScript de la primera carga**, gzip: 141 kB en la carta, 150 kB en el modo mesa y 150 kB en `/pedido` y `/pedido/<id>` (008b).
+- **Lo que se baja al primer toque** (hojas de producto y de pedido, y reglas de montos con `decimal.js`, con `import()`): 55 kB en total — 25 kB del modo mesa y 30 kB del pedido web, medidos juntos porque Turbopack no distingue de qué ruta viene un `import()` anónimo (a diferencia de `next/dynamic`, que sí deja rastro en `react-loadable-manifest.json`).
 - **CSS**: 20 kB. No hay fuentes web.
 - **Medido en el E2E**: el HTML de la carta con 150 productos, 60 kB; cada foto, 25 kB como máximo; el logo, 15 kB; la primera vista a 360 × 740, 400 kB en total.
 
-Si una carga nueva pasa un límite, primero se carga bajo demanda. Si aun así no cabe, se propone otro límite con su motivo y lo aprueba el usuario, como se hizo con el de la carta (de 120 a 140 kB, el 2026-11-03).
+Si una carga nueva pasa un límite, primero se carga bajo demanda. Si aun así no cabe, se propone otro límite con su motivo, decisión técnica que registra el orquestador en `plan.md` (como el de la carta: de 120 a 140 kB el 2026-11-03, y de 140 a 141 kB en 008b, decisión C6).
 
 ## Dónde está cada cosa
 

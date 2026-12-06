@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DisponibilidadPublica, TramoHorario } from '@restaurante/contratos';
-import { MAXIMO_LINEAS_LLAMADO } from '@restaurante/dominio';
+import { MAXIMO_LINEAS_PEDIDO_WEB } from '@restaurante/dominio/delivery';
 import { faltaParaMinimo } from '@restaurante/dominio/delivery/montos';
 import { EVENTO_DISPONIBILIDAD } from '@/lib/disponibilidad';
 import { textoDeCerrado } from '@/lib/horario';
@@ -76,13 +76,19 @@ export function Pedido({ empresaSlug, sucursalSlug, productos, horario }: Props)
   const barra = useRef<HTMLDivElement>(null);
   const [anclaAviso, setAnclaAviso] = useState<HTMLElement | null>(null);
 
-  // --- El carrito del navegador (criterio 96): se lee después de montar y sobrevive a una recarga ---
+  // --- El carrito del navegador (criterio 96): se lee después de montar y sobrevive a una recarga. Solo se guarda
+  //     de nuevo cuando de verdad cambia (agregar, editar, quitar): abrir la carta sin tocar nada no debe renovar
+  //     las 24 horas de vigencia (criterio 96, decisión 19 de 008 — "24 horas después de su último cambio"). ---
+  const leidoAlMontar = useRef<CarritoGuardado | null>(null);
   useEffect(() => {
-    setCarrito(leerCarrito(empresaSlug, sucursalSlug));
+    const leido = leerCarrito(empresaSlug, sucursalSlug);
+    leidoAlMontar.current = leido;
+    setCarrito(leido);
     setCargado(true);
   }, [empresaSlug, sucursalSlug]);
   useEffect(() => {
-    if (cargado) guardarCarrito(empresaSlug, sucursalSlug, carrito);
+    if (!cargado || carrito === leidoAlMontar.current) return;
+    guardarCarrito(empresaSlug, sucursalSlug, carrito);
   }, [empresaSlug, sucursalSlug, carrito, cargado]);
 
   // --- Dónde va el aviso de "no recibe pedidos" (criterio 95): la ancla que pintó `CartaWeb` ---
@@ -237,7 +243,7 @@ export function Pedido({ empresaSlug, sucursalSlug, productos, horario }: Props)
           producto={producto}
           noDisponibles={disponibles?.get(producto.id) ?? SIN_NO_DISPONIBLES}
           linea={lineaEnEdicion}
-          lleno={carrito.lineas.length >= MAXIMO_LINEAS_LLAMADO}
+          lleno={carrito.lineas.length >= MAXIMO_LINEAS_PEDIDO_WEB}
           alGuardar={(linea) => {
             alGuardarLinea(hoja.clave, linea);
             setHoja(volverAl(hoja.desdePedido));

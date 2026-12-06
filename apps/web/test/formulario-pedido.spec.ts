@@ -246,10 +246,19 @@ describe('cuerpoDelPedido', () => {
     expect((cuerpo as { entrega: object }).entrega).not.toHaveProperty('distrito');
   });
 
-  it('la firma cambia si cambia el pedido y no si es el mismo: de ahí sale el `id` del reintento', () => {
+  it('la firma cambia si cambia el pedido y no si es el mismo: de ahí sale el `id` del reintento', async () => {
     const a = cuerpoDelPedido(ROSA, LINEAS, CONDICIONES);
-    expect(firmaDelPedido(cuerpoDelPedido(ROSA, LINEAS, CONDICIONES))).toBe(firmaDelPedido(a));
-    expect(firmaDelPedido(cuerpoDelPedido({ ...ROSA, nombre: 'Rosa' }, LINEAS, CONDICIONES))).not.toBe(firmaDelPedido(a));
+    expect(await firmaDelPedido(cuerpoDelPedido(ROSA, LINEAS, CONDICIONES))).toBe(await firmaDelPedido(a));
+    expect(await firmaDelPedido(cuerpoDelPedido({ ...ROSA, nombre: 'Rosa' }, LINEAS, CONDICIONES))).not.toBe(
+      await firmaDelPedido(a),
+    );
+  });
+
+  it('la firma es un hash, no el pedido en claro: no debe poder leerse la dirección o el celular de ella', async () => {
+    const firma = await firmaDelPedido(cuerpoDelPedido(ROSA, LINEAS, CONDICIONES));
+    expect(firma).toMatch(/^[0-9a-f]{64}$/);
+    expect(firma).not.toContain(ROSA.celular);
+    expect(firma).not.toContain(ROSA.direccion);
   });
 });
 

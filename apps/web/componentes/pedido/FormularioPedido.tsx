@@ -377,7 +377,7 @@ export function FormularioPedido({
 
   async function enviar() {
     const cuerpo = cuerpoDelPedido(datos, lineas, condiciones);
-    const firma = firmaDelPedido(cuerpo);
+    const firma = await firmaDelPedido(cuerpo);
     // El mismo pedido que un envío que quedó a medias, con el mismo `id`; otro pedido, un `id` nuevo.
     const previo = leerEnvioPendiente(empresaSlug, sucursalSlug);
     const id = previo && previo.firma === firma ? previo.id : nuevoId();
