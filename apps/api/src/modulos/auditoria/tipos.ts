@@ -37,3 +37,44 @@ export interface EntradaAuditoriaPlataforma {
   /** Hora de la fila: la del reloj de la API. */
   ocurridoEn: Date;
 }
+
+/**
+ * Filtro común de las lecturas del reporte de control (historia 009, criterios 33 a 38). `intervalos` trae, por cada
+ * sucursal del alcance, el rango `[desde, hasta)` de instantes que ya calculó quien llama con la hora de corte de esa
+ * sucursal; `acciones` son las de auditoría que cuentan (las siete de control); `usuarioId` deja los eventos en que esa
+ * persona es el actor o el autorizador.
+ */
+export interface FiltroDeControl {
+  intervalos: readonly { sucursalId: string; desde: Date; hasta: Date }[];
+  acciones: readonly string[];
+  usuarioId?: string;
+}
+
+/** Posición del último evento de la página anterior: la lista va por (`ocurrido_en`, `id`) de mayor a menor. */
+export interface PosicionDeControl {
+  ocurridoEn: Date;
+  id: string;
+}
+
+/** Una fila de auditoría de control tal como está guardada (criterio 41): sin recalcular nada. */
+export interface FilaDeControl {
+  id: string;
+  accion: string;
+  ocurridoEn: Date;
+  sucursalId: string | null;
+  actorUsuarioId: string | null;
+  actorSuperadministradorId: string | null;
+  actorSistema: string | null;
+  equipoId: string | null;
+  autorizadoPorId: string | null;
+  autorizacionId: string | null;
+  motivo: string | null;
+  detalle: Record<string, unknown> | null;
+}
+
+/** Cuántos eventos de una acción hay en el filtro y la suma de su monto (texto con 2 decimales, solo los que lo traen). */
+export interface TotalDeControl {
+  accion: string;
+  cantidad: number;
+  monto: string;
+}

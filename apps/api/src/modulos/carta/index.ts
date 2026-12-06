@@ -11,6 +11,7 @@ export type {
   EstacionVisible,
   FiltroProductosConControl,
   ProductoConControl,
+  ProductoParaReporte,
 } from './carta-consulta.service';
 export { CartaDisponibilidadService } from './carta-disponibilidad.service';
 export type {

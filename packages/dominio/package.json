@@ -57,6 +57,16 @@
         "default": "./dist/delivery-montos.js"
       }
     },
+    "./reportes": {
+      "import": {
+        "types": "./dist/reportes.d.mts",
+        "default": "./dist/reportes.mjs"
+      },
+      "require": {
+        "types": "./dist/reportes.d.ts",
+        "default": "./dist/reportes.js"
+      }
+    },
     "./llamados": {
       "import": {
         "types": "./dist/llamados.d.mts",

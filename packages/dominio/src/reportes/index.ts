@@ -1,0 +1,39 @@
+// Entrada `@restaurante/dominio/reportes` (historia 009): la PWA la carga bajo demanda desde la pantalla de Reportes.
+export {
+  MAXIMO_DIAS_REPORTE,
+  PERIODOS_RAPIDOS,
+  diasDelRango,
+  periodosRapidos,
+  sumarDias,
+  validarRango,
+} from './rango';
+export type {
+  ErrorDeRango,
+  PeriodoRapido,
+  PeriodoRapidoCalculado,
+  ResultadoDeRango,
+} from './rango';
+export { intervaloDeDiasOperativos } from './instantes';
+export {
+  ACCIONES_DE_CONTROL,
+  TIPOS_EVENTO_CONTROL,
+  accionDeTipo,
+  accionesDeTipos,
+  cantidadDeDetalle,
+  descripcionDeDetalle,
+  esAccionDeControl,
+  montoDeDetalle,
+  tipoDeAccion,
+} from './control';
+export type { AccionDeControl, TipoEventoControl } from './control';
+export { combinarVentas, sumarMontosPorClave } from './cuadre';
+export type {
+  MontoPorClave,
+  ResumenDeVentas,
+  TotalPorCanal,
+  TotalPorDia,
+  TotalPorTipoOrden,
+  VentasDelResumen,
+  VentasPorMedio,
+  VentasPorTipo,
+} from './cuadre';

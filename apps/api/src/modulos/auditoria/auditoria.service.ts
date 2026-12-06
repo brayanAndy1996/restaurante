@@ -4,7 +4,14 @@ import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { principalActual } from '../../nucleo/principal';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
-import type { EntradaAuditoria, EntradaAuditoriaPlataforma } from './tipos';
+import type {
+  EntradaAuditoria,
+  EntradaAuditoriaPlataforma,
+  FiltroDeControl,
+  FilaDeControl,
+  PosicionDeControl,
+  TotalDeControl,
+} from './tipos';
 
 /**
  * Inserta una fila de `auditoria`. El actor (`actor_usuario_id`, `actor_superadministrador_id` o
@@ -87,6 +94,33 @@ export class AuditoriaService {
       { bind: [sesionId, accion], type: QueryTypes.SELECT },
     );
     return filas[0]?.detalle ?? null;
+  }
+
+  /**
+   * Una página de eventos de control (historia 009, criterio 34 y 40): las filas de `filtro` del más nuevo al más antiguo
+   * por (`ocurrido_en`, `id`), a partir de `despuesDe` (excluyéndola) y a lo más `limite`. Es la única lectura de
+   * `auditoria` que hace el reporte de control. Pendiente (9a, T13).
+   */
+  async eventosDeControl(
+    _filtro: FiltroDeControl & { despuesDe?: PosicionDeControl; limite: number },
+  ): Promise<FilaDeControl[]> {
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Por acción, cuántos eventos hay en todo el filtro y la suma de su monto, sumada en SQL con `NUMERIC` (criterio 36);
+   * no pagina. Pendiente (9a, T13).
+   */
+  async totalesDeControl(_filtro: FiltroDeControl): Promise<TotalDeControl[]> {
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Los ids distintos de las personas que aparecen como actor o autorizador en el filtro (criterio 38); `usuarioId` del
+   * filtro no se usa. Pendiente (9a, T13).
+   */
+  async usuariosDeControl(_filtro: Omit<FiltroDeControl, 'usuarioId'>): Promise<string[]> {
+    throw new Error('No implementado');
   }
 }
 

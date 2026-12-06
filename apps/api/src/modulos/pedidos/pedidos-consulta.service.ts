@@ -1,5 +1,5 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
-import type { EstadoOrden } from '@restaurante/dominio';
+import type { CanalOrden, EstadoOrden, TipoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
@@ -16,6 +16,22 @@ export interface OrdenVigenteDeMesa {
   ordenId: string;
   estado: EstadoDeOrdenAbierta;
   mozoId: string | null;
+}
+
+/** Lo que el reporte de ventas lee de una orden (historia 009, criterios 15 y 31): su tipo, su canal y su mozo vigente. */
+export interface DatosDeOrdenParaReporte {
+  ordenId: string;
+  tipo: TipoOrden;
+  canal: CanalOrden;
+  /** El mozo vigente de la orden; `null` en mostrador, para llevar y delivery. */
+  mozoId: string | null;
+}
+
+/** El producto de un ítem de pedido, con el nombre que se guardó en el ítem (historia 009, criterio 26). */
+export interface ProductoDeItemParaReporte {
+  itemId: string;
+  productoId: string;
+  nombre: string;
 }
 
 /**
@@ -177,5 +193,21 @@ export class PedidosConsultaService implements OnModuleInit {
       { bind: [[...mesaIds]], type: QueryTypes.SELECT, transaction: transaccion },
     );
     return filas.map((f) => f.mesa_id);
+  }
+
+  /**
+   * De cada orden pedida, su tipo, su canal y su mozo vigente (historia 009, criterios 15 y 31). Una orden de otra
+   * empresa o inexistente no aparece. Una sola consulta por lote de ids. Pendiente (9a, T9).
+   */
+  async datosDeOrdenes(_ordenIds: readonly string[]): Promise<DatosDeOrdenParaReporte[]> {
+    throw new Error('No implementado');
+  }
+
+  /**
+   * De cada ítem pedido, su producto y el nombre guardado (historia 009, criterio 26). Un ítem de otra empresa o
+   * inexistente no aparece. Una sola consulta por lote de ids. Pendiente (9a, T9).
+   */
+  async productosDeItems(_itemIds: readonly string[]): Promise<ProductoDeItemParaReporte[]> {
+    throw new Error('No implementado');
   }
 }

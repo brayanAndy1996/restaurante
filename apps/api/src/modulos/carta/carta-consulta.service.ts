@@ -3,6 +3,14 @@ import type { DestinoSobrantes, TipoControlStock } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 
+/** Nombre y familia vigentes de un producto para el reporte de ventas (historia 009, criterio 26). */
+export interface ProductoParaReporte {
+  id: string;
+  nombre: string;
+  /** `null` si el producto ya no tiene familia. */
+  familia: { id: string; nombre: string } | null;
+}
+
 /** Una estación de producción vista por otros módulos. */
 export interface EstacionVisible {
   id: string;
@@ -213,5 +221,13 @@ export class CartaConsultaService {
       },
     );
     return filas.map((f) => ({ productoId: f.id, ...aControl(f) }));
+  }
+
+  /**
+   * El nombre y la familia vigentes de cada producto pedido, también de los desactivados (historia 009, criterio 26). Un
+   * producto de otra empresa o inexistente no aparece. Una sola consulta por lote de ids. Pendiente (9a, T9).
+   */
+  async productosParaReporte(_productoIds: readonly string[]): Promise<ProductoParaReporte[]> {
+    throw new Error('No implementado');
   }
 }

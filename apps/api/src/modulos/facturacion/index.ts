@@ -7,6 +7,16 @@ export type { ComprobanteEmitido, DatosDeEmision, PagoParaTicket } from './emisi
 export { FacturadoService } from './facturado';
 export { ComprobantesService } from './comprobantes.service';
 export type { ResumenTributarioDeTurno } from './comprobantes.service';
+export { ComprobantesConsultaService } from './comprobantes-consulta.service';
+export type {
+  ComprobanteDeVentaDelRango,
+  LineaAgrupadaPorItem,
+  LineasDelRango,
+  NotaDelRango,
+  ResumenDeTurnoConCobros,
+  VentasAgrupadasDeComprobantes,
+  VentasDelRango,
+} from './comprobantes-consulta.service';
 export {
   RegistroDevolucionDeNota,
   RegistroIdsDeNotas,

@@ -150,6 +150,7 @@ El cursor lleva (`ocurrido_en`, `id`) del último y la huella del filtro, firmad
 - Filtros en la dirección; `generadoEn` visible; "Actualizar" invalida la consulta.
 - La navegación cambia según la pregunta 12; `veLosReportes` sale de `alcanceReportes(sesion.rol)` y `sesion.modulos`.
 - **Presupuesto:** T1 mide la línea de base (`pnpm build --force` y `pnpm --filter @restaurante/app presupuesto`) y la anota aquí; el pedazo inicial no debe crecer más que el código de la barra.
+- **Línea de base (T1, 2026-12-06, `pnpm build --force` y `pnpm --filter @restaurante/app presupuesto`):** paquete inicial **163.7 kB gzip** de un límite de 170 kB, es decir un **margen de 6.3 kB**, con 170 bloques bajo demanda. Pedazos iniciales: `index` 96.2 kB, `identidad` 44.0 kB, `sesion` 20.4 kB, `salon` 2.0 kB, `preload-helper` 0.8 kB y `rolldown-runtime` 0.4 kB (gzip). La entrada de dominio `@restaurante/dominio/reportes` va aparte y la PWA la carga solo desde la pantalla de Reportes.
 
 ## Migraciones
 

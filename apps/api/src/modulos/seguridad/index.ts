@@ -1,5 +1,7 @@
 export { SeguridadModule } from './seguridad.module';
 export {
+  ALCANCE_DE_REPORTES,
+  AlcanceDeReportes,
   CLAVE_DIFERIDA,
   ClaveDespuesDeValidar,
   PERMISO,
@@ -15,6 +17,8 @@ export {
   SOLO_ADMINISTRADOR,
   SoloAdministrador,
 } from './decoradores';
+export { AlcanceReportesInterceptor } from './alcance-reportes.interceptor';
+export type { AlcanceMinimoDeReportes } from './alcance-reportes.interceptor';
 export { IDEMPOTENTE, Idempotente } from '../../nucleo/idempotencia';
 export { AutenticacionGuard } from './autenticacion.guard';
 export { Credenciales } from './credenciales';
@@ -82,6 +86,7 @@ export {
 export { SesionesService } from './sesiones.service';
 export { EquiposService, equipoNoReconocido, tokenEquipoDeCabecera } from './equipos.service';
 export type { EquipoRevocado } from './equipos.service';
+export { EquiposConsultaService } from './equipos-consulta.service';
 export { IngresoPinService } from './ingreso-pin.service';
 export { AccesoSucursalService } from './acceso-sucursal.service';
 export * from './constantes-acceso';

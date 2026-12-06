@@ -18,6 +18,7 @@ import { VALIDADOR_DE_CONEXIONES } from '../../nucleo/tiempo-real';
 import { Credenciales } from './credenciales';
 import { DesconexionDeSesiones } from './desconexion-de-sesiones';
 import { EquipoController } from './equipo.controller';
+import { EquiposConsultaService } from './equipos-consulta.service';
 import { EquiposService } from './equipos.service';
 import { HorarioService } from './horario.service';
 import { IngresoPinService } from './ingreso-pin.service';
@@ -61,6 +62,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     CupoScrypt,
     SesionesService,
     EquiposService,
+    EquiposConsultaService,
     IngresoPinService,
     AccesoSucursalService,
     UsuariosService,
@@ -90,6 +92,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     CupoScrypt,
     SesionesService,
     EquiposService,
+    EquiposConsultaService,
     IngresoPinService,
     AccesoSucursalService,
     UsuariosService,
