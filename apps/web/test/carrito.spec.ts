@@ -42,7 +42,9 @@ describe('leerCarrito y guardarCarrito', () => {
     const resultado = agregarLineaCarrito(CARRITO_VACIO, linea());
     if (!('carrito' in resultado)) throw new Error('se esperaba el carrito');
     guardarCarrito('sabor', 'miraflores', resultado.carrito, Date.parse('2026-12-05T10:00:00Z'));
-    expect(leerCarrito('sabor', 'surco', Date.parse('2026-12-05T10:05:00Z'))).toEqual(CARRITO_VACIO);
+    expect(leerCarrito('sabor', 'surco', Date.parse('2026-12-05T10:05:00Z'))).toEqual(
+      CARRITO_VACIO,
+    );
     expect(leerCarrito('otro', 'miraflores', Date.parse('2026-12-05T10:05:00Z'))).toEqual(
       CARRITO_VACIO,
     );

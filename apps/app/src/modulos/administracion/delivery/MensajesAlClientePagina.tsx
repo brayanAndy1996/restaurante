@@ -5,13 +5,7 @@ import {
   textoDePlantilla,
   type TipoPlantilla,
 } from '@restaurante/dominio/delivery';
-import {
-  Aviso,
-  Boton,
-  CampoAreaTexto,
-  ErrorDeCarga,
-  EsqueletoDeLista,
-} from '@restaurante/ui';
+import { Aviso, Boton, CampoAreaTexto, ErrorDeCarga, EsqueletoDeLista } from '@restaurante/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AvisoPendiente } from '../../../componentes/PendienteDeEnvio';
@@ -40,7 +34,10 @@ const DATOS_DE_EJEMPLO = {
 
 /** `/administracion/mensajes-delivery` (criterios 3, 69 y 92): las cuatro plantillas de WhatsApp. */
 export function MensajesAlClientePagina() {
-  const consulta = useQuery({ queryKey: clavePlantillas, queryFn: ({ signal }) => leerPlantillas(signal) });
+  const consulta = useQuery({
+    queryKey: clavePlantillas,
+    queryFn: ({ signal }) => leerPlantillas(signal),
+  });
   return (
     <MarcoDeAjustes actual="mensajes-delivery" ancho="estrecho">
       {consulta.isPending ? (
@@ -67,8 +64,9 @@ function Formulario({
 }) {
   const clientes = useQueryClient();
   const envio = useEnvioPendiente();
-  const [textos, setTextos] = useState<Record<TipoPlantilla, string>>(() =>
-    Object.fromEntries(plantillas.map((p) => [p.tipo, p.texto])) as Record<TipoPlantilla, string>,
+  const [textos, setTextos] = useState<Record<TipoPlantilla, string>>(
+    () =>
+      Object.fromEntries(plantillas.map((p) => [p.tipo, p.texto])) as Record<TipoPlantilla, string>,
   );
   const [fallo, setFallo] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState('');
@@ -93,7 +91,12 @@ function Formulario({
     try {
       const nueva = await envio.enviar((extra) => guardarPlantillas(entrada, extra));
       clientes.setQueryData(clavePlantillas, nueva);
-      setTextos(Object.fromEntries(nueva.plantillas.map((p) => [p.tipo, p.texto])) as Record<TipoPlantilla, string>);
+      setTextos(
+        Object.fromEntries(nueva.plantillas.map((p) => [p.tipo, p.texto])) as Record<
+          TipoPlantilla,
+          string
+        >,
+      );
       setConfirmacion('Plantillas guardadas.');
     } catch (error) {
       if (envio.sigueMontada()) setFallo(mensajeDeError(error));
@@ -105,8 +108,8 @@ function Formulario({
   return (
     <div className="formulario">
       <p className="texto-ayuda">
-        Estos textos se usan para armar el enlace de WhatsApp al cliente. Los marcadores se reemplazan con
-        los datos de cada pedido.
+        Estos textos se usan para armar el enlace de WhatsApp al cliente. Los marcadores se
+        reemplazan con los datos de cada pedido.
       </p>
       <AvisoPendiente pendiente={envio.pendiente} />
       {Object.keys(TITULO_DE_TIPO).map((clave) => {
@@ -133,13 +136,14 @@ function Formulario({
               ))}
             </div>
             {texto !== PLANTILLAS_POR_DEFECTO[tipo] ? (
-              <Boton variante="texto" onClick={() => setTextos((t) => ({ ...t, [tipo]: PLANTILLAS_POR_DEFECTO[tipo] }))}>
+              <Boton
+                variante="texto"
+                onClick={() => setTextos((t) => ({ ...t, [tipo]: PLANTILLAS_POR_DEFECTO[tipo] }))}
+              >
                 Volver al texto original
               </Boton>
             ) : null}
-            <p className="pedidos__vista-previa">
-              {textoDePlantilla(texto, DATOS_DE_EJEMPLO)}
-            </p>
+            <p className="pedidos__vista-previa">{textoDePlantilla(texto, DATOS_DE_EJEMPLO)}</p>
           </div>
         );
       })}

@@ -4,10 +4,7 @@ import { LARGO_NOTA_PEDIDO, TEXTO_CONSENTIMIENTO } from '@restaurante/dominio/de
 import { Cabecera } from '@/componentes/Cabecera';
 import { variablesDeMarca } from '@/componentes/marca';
 import { AvisoBanner, type AvisoDeCarta } from '@/componentes/pedido/AvisoBanner';
-import {
-  FormularioPedido,
-  type ProductoDeFormulario,
-} from '@/componentes/pedido/FormularioPedido';
+import { FormularioPedido, type ProductoDeFormulario } from '@/componentes/pedido/FormularioPedido';
 import { obtenerCarta, obtenerCondiciones } from '@/lib/api-servidor';
 import { textoDeCerrado } from '@/lib/horario';
 
@@ -78,7 +75,11 @@ export default async function PaginaDePedido({ params }: Props) {
     : [];
 
   return (
-    <div className="carta" data-modo="pedido" style={variablesDeMarca(carta.empresa.colorPrincipal)}>
+    <div
+      className="carta"
+      data-modo="pedido"
+      style={variablesDeMarca(carta.empresa.colorPrincipal)}
+    >
       <Cabecera
         nombre={carta.empresa.nombre}
         logoUrl={carta.empresa.logoUrl}
@@ -96,12 +97,17 @@ export default async function PaginaDePedido({ params }: Props) {
           ) : (
             <>
               <noscript>
-                <p className="formulario__estado">Necesitas activar JavaScript para enviar tu pedido.</p>
+                <p className="formulario__estado">
+                  Necesitas activar JavaScript para enviar tu pedido.
+                </p>
               </noscript>
               <FormularioPedido
                 empresaSlug={empresaSlug}
                 sucursalSlug={sucursalSlug}
-                textoConsentimiento={TEXTO_CONSENTIMIENTO.replace('{restaurante}', carta.empresa.nombre)}
+                textoConsentimiento={TEXTO_CONSENTIMIENTO.replace(
+                  '{restaurante}',
+                  carta.empresa.nombre,
+                )}
                 largoNota={LARGO_NOTA_PEDIDO}
                 condiciones={condiciones}
                 productos={productos}

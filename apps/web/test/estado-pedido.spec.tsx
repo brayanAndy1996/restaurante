@@ -342,7 +342,9 @@ describe('la consulta del estado (criterio 100)', () => {
     );
     montar();
     await asentar();
-    expect(screen.getByText('No encontramos tu pedido. Escríbele al local por WhatsApp.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No encontramos tu pedido. Escríbele al local por WhatsApp.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Sin conexión. Seguimos intentando.')).not.toBeInTheDocument();
 
     const llamadasTrasEl404 = llamadas();

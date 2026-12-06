@@ -82,7 +82,9 @@ function montar(
       largoNota={140}
       condiciones={{ ...CONDICIONES, ...opciones.condiciones }}
       productos={PRODUCTOS}
-      politicaUrl={opciones.politicaUrl === undefined ? 'https://sabor.pe/privacidad' : opciones.politicaUrl}
+      politicaUrl={
+        opciones.politicaUrl === undefined ? 'https://sabor.pe/privacidad' : opciones.politicaUrl
+      }
     />,
   );
 }
@@ -103,7 +105,8 @@ async function llenarW1(user: UserEvent, { consentir = true } = {}) {
   if (consentir) await user.click(screen.getByRole('checkbox', { name: /Acepto que/ }));
 }
 
-const botonEnviar = () => screen.getByRole('button', { name: /Enviar pedido|Enviando|Pedido enviado/ });
+const botonEnviar = () =>
+  screen.getByRole('button', { name: /Enviar pedido|Enviando|Pedido enviado/ });
 
 function respuesta(estado: number, cuerpo: unknown) {
   return new Response(JSON.stringify(cuerpo), {
@@ -113,12 +116,19 @@ function respuesta(estado: number, cuerpo: unknown) {
 }
 const WHATSAPP_RESUMEN = 'https://wa.me/51987111000?text=Hola%2C%20quiero%20hacer%20un%20pedido';
 const CREADO = (idPedido = id(900)) =>
-  respuesta(201, { id: idPedido, numero: 1, estado: 'PENDIENTE', whatsapp: { url: WHATSAPP_RESUMEN } });
+  respuesta(201, {
+    id: idPedido,
+    numero: 1,
+    estado: 'PENDIENTE',
+    whatsapp: { url: WHATSAPP_RESUMEN },
+  });
 const ERROR = (estado: number, codigo: string, extra: Record<string, unknown> = {}) =>
   respuesta(estado, { codigo, mensaje: `API: ${codigo}`, ...extra });
 
 const cuerposEnviados = (fetchMock: ReturnType<typeof vi.fn>) =>
-  fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, unknown>);
+  fetchMock.mock.calls.map(
+    ([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, unknown>,
+  );
 
 describe('FormularioPedido', () => {
   const fetchMock = vi.fn();
@@ -137,7 +147,10 @@ describe('FormularioPedido', () => {
     it('sin nada en el carrito no hay formulario: dice que está vacío y vuelve a la carta', async () => {
       montar({ lineas: [] });
       expect(await screen.findByText('Tu pedido está vacío')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Ver la carta' })).toHaveAttribute('href', `/${EMPRESA}/${SUCURSAL}`);
+      expect(screen.getByRole('link', { name: 'Ver la carta' })).toHaveAttribute(
+        'href',
+        `/${EMPRESA}/${SUCURSAL}`,
+      );
       expect(screen.queryByRole('button', { name: 'Enviar pedido' })).not.toBeInTheDocument();
     });
 
@@ -170,7 +183,9 @@ describe('FormularioPedido', () => {
     it('solo delivery: arranca con la dirección a la vista y sin elegir', async () => {
       montar({ condiciones: { recojo: false } });
       await esperarCalculos();
-      expect(screen.getByRole('heading', { name: 'Tus datos para el delivery' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'Tus datos para el delivery' }),
+      ).toBeInTheDocument();
       expect(screen.getByLabelText('Dirección')).toBeInTheDocument();
     });
 
@@ -178,10 +193,11 @@ describe('FormularioPedido', () => {
       montar({ condiciones: { formasPago: ['EFECTIVO', 'YAPE'] } });
       await esperarCalculos();
       const pago = screen.getByRole('group', { name: 'Forma de pago' });
-      expect(within(pago).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
-        'Efectivo',
-        'Yape',
-      ]);
+      expect(
+        within(pago)
+          .getAllByRole('radio')
+          .map((r) => r.closest('label')?.textContent),
+      ).toEqual(['Efectivo', 'Yape']);
       expect(screen.queryByLabelText(/¿Con cuánto pagas?/)).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('radio', { name: 'Efectivo' }));
       expect(screen.getByLabelText(/¿Con cuánto pagas?/)).toBeInTheDocument();
@@ -198,7 +214,10 @@ describe('FormularioPedido', () => {
     });
 
     it('con más de ocho distritos la lista es un menú desplegable, no sesenta opciones', async () => {
-      const muchos = Array.from({ length: 12 }, (_, i) => ({ nombre: `Distrito ${i + 1}`, costo: '5.00' }));
+      const muchos = Array.from({ length: 12 }, (_, i) => ({
+        nombre: `Distrito ${i + 1}`,
+        costo: '5.00',
+      }));
       montar({
         condiciones: {
           recojo: false,
@@ -239,16 +258,23 @@ describe('FormularioPedido', () => {
 
     it('el envío dice "a coordinar" en letra cuando todavía no tiene monto, y entonces no promete vuelto', async () => {
       montar({
-        condiciones: { recojo: false, costoEnvio: { modo: 'A_COORDINAR', fijo: null, distritos: [] } },
+        condiciones: {
+          recojo: false,
+          costoEnvio: { modo: 'A_COORDINAR', fijo: null, distritos: [] },
+        },
       });
       const user = userEvent.setup();
       await esperarCalculos();
       await user.click(screen.getByRole('radio', { name: 'Efectivo' }));
       await user.type(screen.getByLabelText(/¿Con cuánto pagas?/), '100');
       const resumen = screen.getByRole('heading', { name: 'Tu pedido' }).closest('section')!;
-      expect(within(resumen).getByText('Envío').nextElementSibling).toHaveTextContent('a coordinar');
+      expect(within(resumen).getByText('Envío').nextElementSibling).toHaveTextContent(
+        'a coordinar',
+      );
       expect(within(resumen).queryByText('Vuelto')).not.toBeInTheDocument();
-      expect(within(resumen).getByText('Total').nextElementSibling?.textContent).toMatch(soles('54.80'));
+      expect(within(resumen).getByText('Total').nextElementSibling?.textContent).toMatch(
+        soles('54.80'),
+      );
     });
 
     it('con POR_DISTRITO y sin distrito elegido dice "elige tu distrito", no un monto', async () => {
@@ -257,7 +283,9 @@ describe('FormularioPedido', () => {
       await esperarCalculos();
       await user.click(screen.getByRole('radio', { name: 'Delivery' }));
       const resumen = screen.getByRole('heading', { name: 'Tu pedido' }).closest('section')!;
-      expect(within(resumen).getByText('Envío').nextElementSibling).toHaveTextContent('elige tu distrito');
+      expect(within(resumen).getByText('Envío').nextElementSibling).toHaveTextContent(
+        'elige tu distrito',
+      );
     });
 
     it('un recojo no tiene fila de envío', async () => {
@@ -271,7 +299,9 @@ describe('FormularioPedido', () => {
   });
 
   describe('el pedido mínimo con la modalidad elegida', () => {
-    const SOLO_GASEOSAS = [{ clave: 'g', productoId: GASEOSA, modificadorIds: [], cantidad: 2, observacion: '' }];
+    const SOLO_GASEOSAS = [
+      { clave: 'g', productoId: GASEOSA, modificadorIds: [], cantidad: 2, observacion: '' },
+    ];
 
     it('en delivery falta: lo dice con lo que falta y no deja enviar', async () => {
       montar({ lineas: SOLO_GASEOSAS });
@@ -306,7 +336,9 @@ describe('FormularioPedido', () => {
       const user = userEvent.setup();
       await esperarCalculos();
       expect(botonEnviar()).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByText('Revisa cómo quieres tu pedido, tu nombre, tu celular y cómo pagas.')).toBeInTheDocument();
+      expect(
+        screen.getByText('Revisa cómo quieres tu pedido, tu nombre, tu celular y cómo pagas.'),
+      ).toBeInTheDocument();
       await user.click(screen.getByRole('radio', { name: 'Para recoger' }));
       await user.type(screen.getByLabelText('Tu nombre'), 'Juan');
       expect(screen.getByText('Revisa tu celular y cómo pagas.')).toBeInTheDocument();
@@ -317,7 +349,9 @@ describe('FormularioPedido', () => {
       const user = userEvent.setup();
       await llenarW1(user, { consentir: false });
       expect(botonEnviar()).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByText('Acepta el uso de tus datos para enviar tu pedido.')).toBeInTheDocument();
+      expect(
+        screen.getByText('Acepta el uso de tus datos para enviar tu pedido.'),
+      ).toBeInTheDocument();
       await user.click(screen.getByRole('checkbox', { name: /Acepto que/ }));
       expect(botonEnviar()).toHaveAttribute('aria-disabled', 'false');
     });
@@ -356,7 +390,9 @@ describe('FormularioPedido', () => {
       await user.clear(campo);
       await user.type(campo, '50');
       await user.tab();
-      expect(await screen.findByText('Lo que escribiste no alcanza para pagar el pedido.')).toBeInTheDocument();
+      expect(
+        await screen.findByText('Lo que escribiste no alcanza para pagar el pedido.'),
+      ).toBeInTheDocument();
       expect(botonEnviar()).toHaveAttribute('aria-disabled', 'true');
     });
 
@@ -402,10 +438,14 @@ describe('FormularioPedido', () => {
     it('el consentimiento es una casilla sin marcar con el texto completo como etiqueta y el enlace a la política dentro', async () => {
       montar();
       await esperarCalculos();
-      const casilla = screen.getByRole('checkbox', { name: /Acepto que Sabor Norteño use mis datos/ });
+      const casilla = screen.getByRole('checkbox', {
+        name: /Acepto que Sabor Norteño use mis datos/,
+      });
       expect(casilla).not.toBeChecked();
       expect(casilla.closest('label')).toHaveTextContent(TEXTO);
-      const enlace = within(casilla.closest('label')!).getByRole('link', { name: 'política de privacidad' });
+      const enlace = within(casilla.closest('label')!).getByRole('link', {
+        name: 'política de privacidad',
+      });
       expect(enlace).toHaveAttribute('href', 'https://sabor.pe/privacidad');
       expect(enlace).toHaveAttribute('rel', expect.stringContaining('noopener'));
     });
@@ -433,7 +473,9 @@ describe('FormularioPedido', () => {
     it('es una casilla aparte, sin marcar, y no marca el consentimiento', async () => {
       montar();
       await esperarCalculos();
-      expect(screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' })).not.toBeChecked();
+      expect(
+        screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }),
+      ).not.toBeChecked();
       expect(screen.getByRole('checkbox', { name: /Acepto que/ })).not.toBeChecked();
     });
 
@@ -442,7 +484,9 @@ describe('FormularioPedido', () => {
       montar();
       const user = userEvent.setup();
       await llenarW1(user);
-      await user.click(screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }));
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }),
+      );
       await user.click(botonEnviar());
       await waitFor(() => expect(empujar).toHaveBeenCalled());
       expect(leerCliente(EMPRESA, SUCURSAL)).toEqual({
@@ -464,12 +508,18 @@ describe('FormularioPedido', () => {
     });
 
     it('lo guardado vuelve al abrir la página, con la casilla marcada y el consentimiento sin marcar', async () => {
-      guardarCliente(EMPRESA, SUCURSAL, { nombre: 'Rosa Quispe', celular: '987111222', direccion: 'Av. Larco 345' });
+      guardarCliente(EMPRESA, SUCURSAL, {
+        nombre: 'Rosa Quispe',
+        celular: '987111222',
+        direccion: 'Av. Larco 345',
+      });
       montar();
       await esperarCalculos();
       expect(screen.getByLabelText('Tu nombre')).toHaveValue('Rosa Quispe');
       expect(screen.getByLabelText('Tu celular')).toHaveValue('987 111 222');
-      expect(screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' })).toBeChecked();
+      expect(
+        screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }),
+      ).toBeChecked();
       expect(screen.getByRole('checkbox', { name: /Acepto que/ })).not.toBeChecked();
       await userEvent.click(screen.getByRole('radio', { name: 'Delivery' }));
       expect(screen.getByLabelText('Dirección')).toHaveValue('Av. Larco 345');
@@ -479,7 +529,9 @@ describe('FormularioPedido', () => {
       guardarCliente(EMPRESA, SUCURSAL, { nombre: 'Rosa', celular: '987111222', direccion: '' });
       montar();
       await esperarCalculos();
-      await userEvent.click(screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }));
+      await userEvent.click(
+        screen.getByRole('checkbox', { name: 'Recordar mis datos en este celular' }),
+      );
       expect(leerCliente(EMPRESA, SUCURSAL)).toBeNull();
     });
   });
@@ -493,7 +545,9 @@ describe('FormularioPedido', () => {
       await user.type(screen.getByLabelText(/Nota para el pedido/), 'Sin ají');
       await user.click(botonEnviar());
 
-      await waitFor(() => expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(901)}`));
+      await waitFor(() =>
+        expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(901)}`),
+      );
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`http://api.publica/publico/cartas/${EMPRESA}/${SUCURSAL}/pedidos`);
@@ -507,7 +561,11 @@ describe('FormularioPedido', () => {
           { productoId: GASEOSA, modificadorIds: [], cantidad: 1 },
         ],
         cliente: { nombre: 'Rosa Quispe', telefono: '987111222' },
-        entrega: { direccion: 'Av. Larco 345, dpto. 502', referencia: 'Frente al parque', distrito: 'Miraflores' },
+        entrega: {
+          direccion: 'Av. Larco 345, dpto. 502',
+          referencia: 'Frente al parque',
+          distrito: 'Miraflores',
+        },
         pago: { forma: 'EFECTIVO', pagaCon: '100.00' },
         nota: 'Sin ají',
         consentimiento: true,
@@ -547,7 +605,10 @@ describe('FormularioPedido', () => {
       const user = userEvent.setup();
       await llenarW1(user);
       await user.click(botonEnviar());
-      expect(await screen.findByRole('button', { name: 'Enviando…' })).toHaveAttribute('aria-disabled', 'true');
+      expect(await screen.findByRole('button', { name: 'Enviando…' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       await user.click(screen.getByRole('button', { name: 'Enviando…' }));
       expect(fetchMock).toHaveBeenCalledTimes(1);
       await act(async () => resolver(CREADO()));
@@ -571,18 +632,24 @@ describe('FormularioPedido', () => {
         await llenarW1(user);
         await user.click(botonEnviar());
 
-        expect(await screen.findByText('Sin conexión. Lo enviaremos cuando vuelva.')).toBeInTheDocument();
+        expect(
+          await screen.findByText('Sin conexión. Lo enviaremos cuando vuelva.'),
+        ).toBeInTheDocument();
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1_000);
         });
         await act(async () => {
           await vi.advanceTimersByTimeAsync(2_000);
         });
-        await waitFor(() => expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(902)}`));
+        await waitFor(() =>
+          expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(902)}`),
+        );
         expect(fetchMock).toHaveBeenCalledTimes(3);
         const ids = cuerposEnviados(fetchMock).map((c) => c.id);
         expect(new Set(ids).size).toBe(1);
-        expect(screen.queryByText('Sin conexión. Lo enviaremos cuando vuelva.')).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('Sin conexión. Lo enviaremos cuando vuelva.'),
+        ).not.toBeInTheDocument();
       });
 
       it('un 409 CONFLICTO se reintenta en silencio (1, 2 y 5 s) y no se le dice al cliente', async () => {
@@ -628,7 +695,9 @@ describe('FormularioPedido', () => {
 
         fetchMock.mockResolvedValue(CREADO(id(903)));
         await user.click(botonEnviar());
-        await waitFor(() => expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(903)}`));
+        await waitFor(() =>
+          expect(empujar).toHaveBeenCalledWith(`/${EMPRESA}/${SUCURSAL}/pedido/${id(903)}`),
+        );
         expect(new Set(cuerposEnviados(fetchMock).map((c) => c.id)).size).toBe(1);
       });
     });
@@ -686,17 +755,27 @@ describe('FormularioPedido', () => {
 
     it.each([
       ['FUERA_DE_HORARIO', 409, 'El local acaba de cerrar. Vuelve a pedir en su horario.'],
-      ['PEDIDOS_NO_DISPONIBLES', 409, 'El local dejó de recibir pedidos por la web. Escríbele por WhatsApp.'],
-    ])('%s: un aviso arriba del formulario, con role="alert" y sin el código', async (codigo, estado, texto) => {
-      await enviarYRechazar(ERROR(estado, codigo));
-      const aviso = await screen.findByRole('alert');
-      expect(aviso).toHaveTextContent(texto);
-      expect(document.body).not.toHaveTextContent(codigo);
-      expect(botonEnviar()).toHaveAttribute('aria-disabled', 'false');
-    });
+      [
+        'PEDIDOS_NO_DISPONIBLES',
+        409,
+        'El local dejó de recibir pedidos por la web. Escríbele por WhatsApp.',
+      ],
+    ])(
+      '%s: un aviso arriba del formulario, con role="alert" y sin el código',
+      async (codigo, estado, texto) => {
+        await enviarYRechazar(ERROR(estado, codigo));
+        const aviso = await screen.findByRole('alert');
+        expect(aviso).toHaveTextContent(texto);
+        expect(document.body).not.toHaveTextContent(codigo);
+        expect(botonEnviar()).toHaveAttribute('aria-disabled', 'false');
+      },
+    );
 
     it('PEDIDO_PENDIENTE: lo dice y, si hay un pedido guardado, enlaza a su página', async () => {
-      localStorage.setItem(`pedido-enviado:${EMPRESA}/${SUCURSAL}`, JSON.stringify({ id: id(777) }));
+      localStorage.setItem(
+        `pedido-enviado:${EMPRESA}/${SUCURSAL}`,
+        JSON.stringify({ id: id(777) }),
+      );
       await enviarYRechazar(ERROR(409, 'PEDIDO_PENDIENTE'));
       const aviso = await screen.findByRole('alert');
       expect(aviso).toHaveTextContent(
@@ -734,13 +813,19 @@ describe('FormularioPedido', () => {
 
     it('MODALIDAD_NO_DISPONIBLE: junto a los botones de modalidad', async () => {
       await enviarYRechazar(ERROR(422, 'MODALIDAD_NO_DISPONIBLE'));
-      const frase = await screen.findByText('Ese local ya no ofrece esa opción. Elige «Para recoger» o «Delivery».');
-      expect(frase.closest('fieldset')).toContainElement(screen.getByRole('radio', { name: 'Delivery' }));
+      const frase = await screen.findByText(
+        'Ese local ya no ofrece esa opción. Elige «Para recoger» o «Delivery».',
+      );
+      expect(frase.closest('fieldset')).toContainElement(
+        screen.getByRole('radio', { name: 'Delivery' }),
+      );
     });
 
     it('DISTRITO_SIN_COBERTURA: junto al campo "Distrito"', async () => {
       await enviarYRechazar(ERROR(422, 'DISTRITO_SIN_COBERTURA'));
-      const frase = await screen.findByText('No llegamos a ese distrito. Elige otro o escríbele por WhatsApp.');
+      const frase = await screen.findByText(
+        'No llegamos a ese distrito. Elige otro o escríbele por WhatsApp.',
+      );
       expect(frase.closest('fieldset')).toBe(screen.getByRole('group', { name: 'Distrito' }));
     });
 
@@ -753,9 +838,13 @@ describe('FormularioPedido', () => {
 
     it('PEDIDO_MINIMO: la frase de la API junto al resumen, "Enviar pedido" sigue disponible para corregir y reenviar', async () => {
       await enviarYRechazar(
-        ERROR(422, 'PEDIDO_MINIMO', { mensaje: 'El pedido mínimo para delivery es S/ 40.00. Te faltan S/ 12.00' }),
+        ERROR(422, 'PEDIDO_MINIMO', {
+          mensaje: 'El pedido mínimo para delivery es S/ 40.00. Te faltan S/ 12.00',
+        }),
       );
-      const frase = await screen.findByText('El pedido mínimo para delivery es S/ 40.00. Te faltan S/ 12.00');
+      const frase = await screen.findByText(
+        'El pedido mínimo para delivery es S/ 40.00. Te faltan S/ 12.00',
+      );
       const resumen = screen.getByRole('heading', { name: 'Tu pedido' }).closest('section')!;
       expect(resumen).toContainElement(frase);
     });
@@ -765,7 +854,9 @@ describe('FormularioPedido', () => {
         ERROR(422, 'PRODUCTO_NO_VENDIBLE', { campos: [{ campo: 'lineas.1', mensaje: 'AGOTADO' }] }),
       );
       const aviso = await screen.findByRole('alert');
-      expect(aviso).toHaveTextContent('Hay platos que ya no se pueden pedir. Vuelve a la carta y revisa tu pedido.');
+      expect(aviso).toHaveTextContent(
+        'Hay platos que ya no se pueden pedir. Vuelve a la carta y revisa tu pedido.',
+      );
       expect(within(aviso).getByRole('link', { name: 'Volver a la carta' })).toHaveAttribute(
         'href',
         `/${EMPRESA}/${SUCURSAL}`,
@@ -773,7 +864,9 @@ describe('FormularioPedido', () => {
       const gaseosa = screen.getByRole('heading', { name: /Gaseosa 1 L/ }).closest('li')!;
       expect(within(gaseosa).getByText('Se agotó')).toBeInTheDocument();
       expect(botonEnviar()).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByText('Vuelve a la carta y quita lo que ya no está disponible.')).toBeInTheDocument();
+      expect(
+        screen.getByText('Vuelve a la carta y quita lo que ya no está disponible.'),
+      ).toBeInTheDocument();
     });
 
     it('un 400 de un campo que el formulario ya validó se dice junto a ese campo', async () => {
@@ -795,7 +888,9 @@ describe('FormularioPedido', () => {
     it('lo que no se conoce no enseña un código: dice qué hacer', async () => {
       await enviarYRechazar(ERROR(418, 'CODIGO_RARO'));
       const aviso = await screen.findByRole('alert');
-      expect(aviso).toHaveTextContent('No pudimos enviar tu pedido. Escríbele por WhatsApp al local.');
+      expect(aviso).toHaveTextContent(
+        'No pudimos enviar tu pedido. Escríbele por WhatsApp al local.',
+      );
       expect(document.body).not.toHaveTextContent('CODIGO_RARO');
     });
 
@@ -805,7 +900,9 @@ describe('FormularioPedido', () => {
       const campo = screen.getByLabelText(/¿Con cuánto pagas?/);
       await user.clear(campo);
       await user.type(campo, '200');
-      expect(screen.queryByText('Lo que escribiste no alcanza para pagar el pedido.')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Lo que escribiste no alcanza para pagar el pedido.'),
+      ).not.toBeInTheDocument();
     });
   });
 });

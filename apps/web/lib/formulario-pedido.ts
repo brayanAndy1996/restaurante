@@ -83,8 +83,13 @@ export const FORMULARIO_VACIO: DatosFormulario = {
 };
 
 /** Las modalidades que la sucursal tiene: con una sola, el formulario arranca ya decidido (`PRODUCT.md`). */
-export function modalidadesDe(condiciones: Pick<CondicionesPedido, 'recojo' | 'envio'>): Modalidad[] {
-  return [...(condiciones.recojo ? (['RECOJO'] as const) : []), ...(condiciones.envio ? (['ENVIO'] as const) : [])];
+export function modalidadesDe(
+  condiciones: Pick<CondicionesPedido, 'recojo' | 'envio'>,
+): Modalidad[] {
+  return [
+    ...(condiciones.recojo ? (['RECOJO'] as const) : []),
+    ...(condiciones.envio ? (['ENVIO'] as const) : []),
+  ];
 }
 
 export const NOMBRE_DE_MODALIDAD: Record<Modalidad, string> = {
@@ -179,7 +184,10 @@ function enumerar(partes: readonly string[]): string {
  */
 export function motivoDeBloqueo(
   errores: ErroresFormulario,
-  { hayProblemasEnLineas, faltaElMinimo }: { hayProblemasEnLineas: boolean; faltaElMinimo: boolean },
+  {
+    hayProblemasEnLineas,
+    faltaElMinimo,
+  }: { hayProblemasEnLineas: boolean; faltaElMinimo: boolean },
 ): string | null {
   if (hayProblemasEnLineas) return 'Vuelve a la carta y quita lo que ya no está disponible.';
   const pendientes = ORDEN_DE_CAMPOS.flatMap((campo) =>
@@ -408,9 +416,11 @@ export function traducirRechazo(
 
   // 400 o 422 con los campos que falló: el mensaje que la API da en palabras, junto a su campo.
   const campos: ErroresFormulario = {};
-  const delCuerpo = objeto(error.cuerpo) && Array.isArray(error.cuerpo.campos) ? error.cuerpo.campos : [];
+  const delCuerpo =
+    objeto(error.cuerpo) && Array.isArray(error.cuerpo.campos) ? error.cuerpo.campos : [];
   for (const dato of delCuerpo) {
-    if (!objeto(dato) || typeof dato.campo !== 'string' || typeof dato.mensaje !== 'string') continue;
+    if (!objeto(dato) || typeof dato.campo !== 'string' || typeof dato.mensaje !== 'string')
+      continue;
     const nombre = CAMPO_DE_LA_API[dato.campo];
     if (nombre !== undefined) campos[nombre] = dato.mensaje;
   }

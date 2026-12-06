@@ -313,20 +313,20 @@ Mismo vocabulario visual que los avisos de arriba (baldosa, icono, título y fra
 
 **Al enviar el pedido desde `/pedido` (criterio 98), arriba del formulario, con `role="alert"`:**
 
-| Código | Frase |
-| --- | --- |
-| `FUERA_DE_HORARIO` | "El local acaba de cerrar. Vuelve a pedir en su horario." |
-| `PEDIDOS_NO_DISPONIBLES` | "El local dejó de recibir pedidos por la web. Escríbele por WhatsApp." |
-| `PEDIDO_PENDIENTE` | "Ya tienes un pedido esperando confirmación con este celular. Escríbenos por WhatsApp si quieres cambiarlo." con un enlace a su página de estado (si se conoce el id guardado) |
-| `DEMASIADOS_PEDIDOS` | "Enviaste varios pedidos seguidos. Espera {reintentarEnSegundos en minutos} y vuelve a intentarlo" (mismo redondeo a minutos que 005 para no leer "127 segundos") |
-| `CONSENTIMIENTO_REQUERIDO` | No es un aviso arriba: la casilla sin marcar se enfoca y se le subraya el borde en rojo, con "Acepta el uso de tus datos para enviar tu pedido" debajo, como cualquier otro campo. |
-| `MODALIDAD_NO_DISPONIBLE` | "Ese local ya no ofrece esa opción. Elige «Para recoger» o «Delivery»." (junto a los dos botones de modalidad) |
-| `DISTRITO_SIN_COBERTURA` | "No llegamos a ese distrito. Elige otro o escríbele por WhatsApp." (junto al campo "Distrito") |
-| `PEDIDO_MINIMO` | El texto que la API ya da en palabras ("El pedido mínimo para delivery es S/ 30.00. Te faltan S/ 12.00"), junto al resumen — se repite aquí lo mismo que ya se advirtió en la hoja del pedido, por si cambió algo en el camino. |
-| `PAGA_CON_INSUFICIENTE` | "Lo que escribiste no alcanza para pagar el pedido." junto al campo "¿Con cuánto pagas?" |
-| Una línea rechazada (`PRODUCTO_NO_VENDIBLE`, `SELECCION_INVALIDA`) | Igual que en la hoja del pedido ("Se agotó", "Ya no se vende"…): el cliente vuelve al carrito a corregirla, con "Enviar pedido" apagado mientras tanto. |
-| Sin red | "Sin conexión. Lo enviaremos cuando vuelva." (el `id` del pedido se guarda y reintenta solo, criterio 98) |
-| `CONFLICTO` o 5xx | Reintento silencioso con las esperas de 005 (1, 2 y 5 s); si no se resuelve, "Inténtalo otra vez en un momento. Si sigue igual, escríbele por WhatsApp al local." |
+| Código                                                             | Frase                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FUERA_DE_HORARIO`                                                 | "El local acaba de cerrar. Vuelve a pedir en su horario."                                                                                                                                                                       |
+| `PEDIDOS_NO_DISPONIBLES`                                           | "El local dejó de recibir pedidos por la web. Escríbele por WhatsApp."                                                                                                                                                          |
+| `PEDIDO_PENDIENTE`                                                 | "Ya tienes un pedido esperando confirmación con este celular. Escríbenos por WhatsApp si quieres cambiarlo." con un enlace a su página de estado (si se conoce el id guardado)                                                  |
+| `DEMASIADOS_PEDIDOS`                                               | "Enviaste varios pedidos seguidos. Espera {reintentarEnSegundos en minutos} y vuelve a intentarlo" (mismo redondeo a minutos que 005 para no leer "127 segundos")                                                               |
+| `CONSENTIMIENTO_REQUERIDO`                                         | No es un aviso arriba: la casilla sin marcar se enfoca y se le subraya el borde en rojo, con "Acepta el uso de tus datos para enviar tu pedido" debajo, como cualquier otro campo.                                              |
+| `MODALIDAD_NO_DISPONIBLE`                                          | "Ese local ya no ofrece esa opción. Elige «Para recoger» o «Delivery»." (junto a los dos botones de modalidad)                                                                                                                  |
+| `DISTRITO_SIN_COBERTURA`                                           | "No llegamos a ese distrito. Elige otro o escríbele por WhatsApp." (junto al campo "Distrito")                                                                                                                                  |
+| `PEDIDO_MINIMO`                                                    | El texto que la API ya da en palabras ("El pedido mínimo para delivery es S/ 30.00. Te faltan S/ 12.00"), junto al resumen — se repite aquí lo mismo que ya se advirtió en la hoja del pedido, por si cambió algo en el camino. |
+| `PAGA_CON_INSUFICIENTE`                                            | "Lo que escribiste no alcanza para pagar el pedido." junto al campo "¿Con cuánto pagas?"                                                                                                                                        |
+| Una línea rechazada (`PRODUCTO_NO_VENDIBLE`, `SELECCION_INVALIDA`) | Igual que en la hoja del pedido ("Se agotó", "Ya no se vende"…): el cliente vuelve al carrito a corregirla, con "Enviar pedido" apagado mientras tanto.                                                                         |
+| Sin red                                                            | "Sin conexión. Lo enviaremos cuando vuelva." (el `id` del pedido se guarda y reintenta solo, criterio 98)                                                                                                                       |
+| `CONFLICTO` o 5xx                                                  | Reintento silencioso con las esperas de 005 (1, 2 y 5 s); si no se resuelve, "Inténtalo otra vez en un momento. Si sigue igual, escríbele por WhatsApp al local."                                                               |
 
 **En `/pedido/<id>` (criterio 100), el estado con su icono y su frase (siempre con "Escribir al local" debajo):**
 

@@ -165,7 +165,9 @@ function Cobro({ ordenId, empresaId, usuarioId, sucursalId, atras, sugerido }: P
   const [tipo, setTipo] = useState<'BOLETA' | 'FACTURA'>(sugerido?.tipoComprobante ?? 'BOLETA');
   const [formato, setFormato] = useState<FormatoDeCobro>('DETALLADO');
   const [cliente, setCliente] = useState<ClienteEscrito>(() =>
-    sugerido?.ruc ? { ...CLIENTE_VACIO, tipoDocumento: 'RUC', numero: sugerido.ruc } : CLIENTE_VACIO,
+    sugerido?.ruc
+      ? { ...CLIENTE_VACIO, tipoDocumento: 'RUC', numero: sugerido.ruc }
+      : CLIENTE_VACIO,
   );
   const [filas, setFilas] = useState<PagoEscrito[]>(() => [
     { ...pagoNuevo('EFECTIVO'), recibido: sugerido?.pagaConEfectivo ?? '' },

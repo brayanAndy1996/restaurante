@@ -56,13 +56,10 @@ export async function crearEscenarioDePedidos(
   });
   expect(sucursalWeb.estado, 'PUT /carta-web/sucursales/:id').toBe(200);
 
-  const familias = await llamarApi<{ id: string; nombre: string }[]>(
-    request,
-    '/carta/familias',
-    { token },
-  );
-  const otros =
-    familias.cuerpo.find((f) => f.nombre === 'Fondos') ?? familias.cuerpo[0];
+  const familias = await llamarApi<{ id: string; nombre: string }[]>(request, '/carta/familias', {
+    token,
+  });
+  const otros = familias.cuerpo.find((f) => f.nombre === 'Fondos') ?? familias.cuerpo[0];
   const producto = await llamarApi<{ id: string }>(request, '/carta/productos', {
     metodo: 'POST',
     token,
@@ -112,12 +109,16 @@ export async function crearEscenarioDePedidos(
   // Lo mínimo para cobrar (006): la tasa de IGV del emisor y una caja con su serie de boletas.
   const emisores = await llamarApi<{ id: string }[]>(request, '/emisores', { token });
   expect(emisores.estado, 'GET /emisores').toBe(200);
-  const tasa = await llamarApi(request, `/emisores/${emisores.cuerpo[0]!.id}/tasas-igv/${fechaDeLima(-30)}`, {
-    metodo: 'PUT',
-    token,
-    idempotente: true,
-    cuerpo: { tasa: '18' },
-  });
+  const tasa = await llamarApi(
+    request,
+    `/emisores/${emisores.cuerpo[0]!.id}/tasas-igv/${fechaDeLima(-30)}`,
+    {
+      metodo: 'PUT',
+      token,
+      idempotente: true,
+      cuerpo: { tasa: '18' },
+    },
+  );
   expect(tasa.estado, 'tasa de IGV').toBe(200);
   const cajaNombre = 'Caja 1';
   const caja = await llamarApi<{ id: string }>(request, `/sucursales/${e.s1.id}/cajas`, {
@@ -127,12 +128,16 @@ export async function crearEscenarioDePedidos(
     cuerpo: { nombre: cajaNombre },
   });
   expect(caja.estado, 'alta de Caja 1').toBe(201);
-  const serie = await llamarApi(request, `/sucursales/${e.s1.id}/cajas/${caja.cuerpo.id}/series/BOLETA`, {
-    metodo: 'PUT',
-    token,
-    idempotente: true,
-    cuerpo: { serie: 'B001' },
-  });
+  const serie = await llamarApi(
+    request,
+    `/sucursales/${e.s1.id}/cajas/${caja.cuerpo.id}/series/BOLETA`,
+    {
+      metodo: 'PUT',
+      token,
+      idempotente: true,
+      cuerpo: { serie: 'B001' },
+    },
+  );
   expect(serie.estado, 'serie de boletas').toBe(200);
 
   await llamarApi(request, '/sesion', { metodo: 'DELETE', token });
@@ -161,7 +166,8 @@ export async function productosPublicos(
   );
   expect(r.estado, 'GET de la carta pública').toBe(200);
   const mapa: Record<string, string> = {};
-  for (const producto of r.cuerpo.familias.flatMap((f) => f.productos)) mapa[producto.nombre] = producto.id;
+  for (const producto of r.cuerpo.familias.flatMap((f) => f.productos))
+    mapa[producto.nombre] = producto.id;
   return mapa;
 }
 
@@ -186,7 +192,12 @@ export async function crearPedidoWeb(
     lineas: [{ productoId: datos.productoId, modificadorIds: [], cantidad: datos.cantidad }],
     cliente: { nombre: datos.nombre, telefono: datos.telefono },
     ...(tipo === 'ENVIO'
-      ? { entrega: { direccion: datos.direccion ?? 'Av. Larco 345', referencia: datos.referencia ?? 'Frente al parque' } }
+      ? {
+          entrega: {
+            direccion: datos.direccion ?? 'Av. Larco 345',
+            referencia: datos.referencia ?? 'Frente al parque',
+          },
+        }
       : {}),
     pago: { forma: 'EFECTIVO' },
     consentimiento: true,

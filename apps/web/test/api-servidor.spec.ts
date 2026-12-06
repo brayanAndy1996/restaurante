@@ -82,7 +82,11 @@ describe('lib/api-servidor', () => {
       motivo: null,
       recojo: true,
       envio: true,
-      costoEnvio: { modo: 'POR_DISTRITO', fijo: null, distritos: [{ nombre: 'Miraflores', costo: '5.00' }] },
+      costoEnvio: {
+        modo: 'POR_DISTRITO',
+        fijo: null,
+        distritos: [{ nombre: 'Miraflores', costo: '5.00' }],
+      },
       pedidoMinimo: '30.00',
       formasPago: ['EFECTIVO', 'YAPE'],
       tiempoEstimadoMinutos: 40,
@@ -91,7 +95,9 @@ describe('lib/api-servidor', () => {
     vi.stubGlobal('fetch', fetchFalso);
     await expect(obtenerCondiciones('sabor-norteno', 'miraflores')).resolves.toEqual(condiciones);
     const [url, init] = fetchFalso.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('http://api.interna/publico/cartas/sabor-norteno/miraflores/condiciones-pedido');
+    expect(url).toBe(
+      'http://api.interna/publico/cartas/sabor-norteno/miraflores/condiciones-pedido',
+    );
     expect(init.cache).toBe('no-store');
   });
 

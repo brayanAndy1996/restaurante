@@ -27,7 +27,12 @@ import { useEstadoTiempoReal } from '../../lib/tiempo-real';
 import { disponibilidadVaEnCocina, inventarioVaEnCocina } from '../acceso/navegacion';
 import { useSesionActiva } from '../acceso/sesion';
 import { resumenDeImpresion, useEstadoDeImpresion } from '../impresion/estado';
-import { etiquetaDeClienteDePedido, etiquetaDeOrden, pendientesEnOrden, recientesEnOrden } from './cocina';
+import {
+  etiquetaDeClienteDePedido,
+  etiquetaDeOrden,
+  pendientesEnOrden,
+  recientesEnOrden,
+} from './cocina';
 import './cocina.css';
 import {
   estacionesDelEquipo,

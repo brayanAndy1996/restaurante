@@ -28,7 +28,9 @@ const COSTO_POR_DISTRITO = {
 };
 const CONDICIONES = {
   costoEnvio: COSTO_POR_DISTRITO,
-  formasPago: ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'] as ('EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA')[],
+  formasPago: ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'] as (
+    'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA'
+  )[],
 };
 
 /** Rosa Quispe, el pedido W1 de `spec.md`: delivery a Miraflores, efectivo con S/ 100.00. */
@@ -118,7 +120,13 @@ describe('validarFormulario', () => {
   });
 
   it('la dirección, la referencia y el distrito solo se piden en delivery', () => {
-    const recojo = { ...ROSA, modalidad: 'RECOJO' as const, direccion: '', referencia: '', distrito: '' };
+    const recojo = {
+      ...ROSA,
+      modalidad: 'RECOJO' as const,
+      direccion: '',
+      referencia: '',
+      distrito: '',
+    };
     expect(validarFormulario(recojo, sinAlcance)).toEqual({});
     const delivery = { ...ROSA, direccion: ' ', referencia: '', distrito: '' };
     expect(validarFormulario(delivery, sinAlcance)).toEqual({
@@ -129,7 +137,9 @@ describe('validarFormulario', () => {
   });
 
   it('el distrito tiene que ser uno de la lista de la sucursal, no un texto cualquiera', () => {
-    expect(validarFormulario({ ...ROSA, distrito: 'Barranco' }, sinAlcance).distrito).toBe('Elige tu distrito');
+    expect(validarFormulario({ ...ROSA, distrito: 'Barranco' }, sinAlcance).distrito).toBe(
+      'Elige tu distrito',
+    );
   });
 
   it('con el envío fijo no se pide distrito', () => {
@@ -137,14 +147,19 @@ describe('validarFormulario', () => {
       ...CONDICIONES,
       costoEnvio: { modo: 'FIJO' as const, fijo: '4.00', distritos: [] },
     };
-    expect(validarFormulario({ ...ROSA, distrito: '' }, { condiciones: fijo, pagaConAlcanza: null })).toEqual({});
+    expect(
+      validarFormulario({ ...ROSA, distrito: '' }, { condiciones: fijo, pagaConAlcanza: null }),
+    ).toEqual({});
   });
 
   it('la forma de pago tiene que ser una de las de la sucursal', () => {
     const soloYape = { ...CONDICIONES, formasPago: ['YAPE' as const] };
-    expect(validarFormulario({ ...ROSA, formaPago: 'EFECTIVO' }, { condiciones: soloYape, pagaConAlcanza: null }).formaPago).toBe(
-      'Elige cómo vas a pagar',
-    );
+    expect(
+      validarFormulario(
+        { ...ROSA, formaPago: 'EFECTIVO' },
+        { condiciones: soloYape, pagaConAlcanza: null },
+      ).formaPago,
+    ).toBe('Elige cómo vas a pagar');
   });
 
   it('"con cuánto pagas" es opcional, solo cuenta con efectivo y tiene que alcanzar', () => {
@@ -166,8 +181,12 @@ describe('validarFormulario', () => {
     expect(validarFormulario({ ...ROSA, conFactura: true, ruc: '' }, sinAlcance).ruc).toBe(
       'Escribe un RUC válido de 11 dígitos',
     );
-    expect(validarFormulario({ ...ROSA, conFactura: true, ruc: '20123456789' }, sinAlcance).ruc).toBeDefined();
-    expect(validarFormulario({ ...ROSA, conFactura: true, ruc: '20100070970' }, sinAlcance)).toEqual({});
+    expect(
+      validarFormulario({ ...ROSA, conFactura: true, ruc: '20123456789' }, sinAlcance).ruc,
+    ).toBeDefined();
+    expect(
+      validarFormulario({ ...ROSA, conFactura: true, ruc: '20100070970' }, sinAlcance),
+    ).toEqual({});
     // Sin factura, un RUC escrito a medias no estorba.
     expect(validarFormulario({ ...ROSA, conFactura: false, ruc: '123' }, sinAlcance)).toEqual({});
   });
@@ -200,7 +219,9 @@ describe('motivoDeBloqueo', () => {
   });
 
   it('una línea que ya no se vende y el mínimo también tienen su frase', () => {
-    expect(motivoDeBloqueo({}, { ...sin, hayProblemasEnLineas: true })).toContain('quita lo que ya no está disponible');
+    expect(motivoDeBloqueo({}, { ...sin, hayProblemasEnLineas: true })).toContain(
+      'quita lo que ya no está disponible',
+    );
     expect(motivoDeBloqueo({}, { ...sin, faltaElMinimo: true })).toContain('pedido mínimo');
   });
 });
@@ -228,7 +249,14 @@ describe('cuerpoDelPedido', () => {
 
   it('un recojo no lleva entrega, ni distrito, ni "paga con" si no es efectivo, ni RUC sin factura', () => {
     const cuerpo = cuerpoDelPedido(
-      { ...ROSA, modalidad: 'RECOJO', formaPago: 'YAPE', pagaCon: '100', ruc: '20100070970', conFactura: false },
+      {
+        ...ROSA,
+        modalidad: 'RECOJO',
+        formaPago: 'YAPE',
+        pagaCon: '100',
+        ruc: '20100070970',
+        conFactura: false,
+      },
       LINEAS,
       CONDICIONES,
     );
@@ -240,18 +268,26 @@ describe('cuerpoDelPedido', () => {
   });
 
   it('con factura viaja el RUC; sin POR_DISTRITO no viaja el distrito', () => {
-    const fijo = { ...CONDICIONES, costoEnvio: { modo: 'FIJO' as const, fijo: '4.00', distritos: [] } };
+    const fijo = {
+      ...CONDICIONES,
+      costoEnvio: { modo: 'FIJO' as const, fijo: '4.00', distritos: [] },
+    };
     const cuerpo = cuerpoDelPedido({ ...ROSA, conFactura: true, ruc: '20100070970' }, LINEAS, fijo);
-    expect(cuerpo).toMatchObject({ ruc: '20100070970', entrega: { direccion: 'Av. Larco 345, dpto. 502' } });
+    expect(cuerpo).toMatchObject({
+      ruc: '20100070970',
+      entrega: { direccion: 'Av. Larco 345, dpto. 502' },
+    });
     expect((cuerpo as { entrega: object }).entrega).not.toHaveProperty('distrito');
   });
 
   it('la firma cambia si cambia el pedido y no si es el mismo: de ahí sale el `id` del reintento', async () => {
     const a = cuerpoDelPedido(ROSA, LINEAS, CONDICIONES);
-    expect(await firmaDelPedido(cuerpoDelPedido(ROSA, LINEAS, CONDICIONES))).toBe(await firmaDelPedido(a));
-    expect(await firmaDelPedido(cuerpoDelPedido({ ...ROSA, nombre: 'Rosa' }, LINEAS, CONDICIONES))).not.toBe(
+    expect(await firmaDelPedido(cuerpoDelPedido(ROSA, LINEAS, CONDICIONES))).toBe(
       await firmaDelPedido(a),
     );
+    expect(
+      await firmaDelPedido(cuerpoDelPedido({ ...ROSA, nombre: 'Rosa' }, LINEAS, CONDICIONES)),
+    ).not.toBe(await firmaDelPedido(a));
   });
 
   it('la firma es un hash, no el pedido en claro: no debe poder leerse la dirección o el celular de ella', async () => {
@@ -305,7 +341,9 @@ describe('traducirRechazo: cada código dicho en palabras (criterio 98)', () => 
   it('CONSENTIMIENTO_REQUERIDO no es un aviso: es la casilla', () => {
     const r = rechazo(422, 'CONSENTIMIENTO_REQUERIDO');
     expect(r.aviso).toBeNull();
-    expect(r.campos).toEqual({ consentimiento: 'Acepta el uso de tus datos para enviar tu pedido' });
+    expect(r.campos).toEqual({
+      consentimiento: 'Acepta el uso de tus datos para enviar tu pedido',
+    });
   });
 
   it('MODALIDAD_NO_DISPONIBLE, DISTRITO_SIN_COBERTURA y PAGA_CON_INSUFICIENTE van junto a su campo', () => {
@@ -349,7 +387,10 @@ describe('traducirRechazo: cada código dicho en palabras (criterio 98)', () => 
       codigo: 'DATOS_INVALIDOS',
       campos: [{ campo: 'cliente.telefono', mensaje: 'Escribe un celular de 9 dígitos' }],
     };
-    const r = traducirRechazo(new ErrorApi(400, 'x', { codigo: 'DATOS_INVALIDOS', cuerpo }), sinOpcion);
+    const r = traducirRechazo(
+      new ErrorApi(400, 'x', { codigo: 'DATOS_INVALIDOS', cuerpo }),
+      sinOpcion,
+    );
     expect(r.campos.celular).toBe('Escribe un celular de 9 dígitos');
   });
 

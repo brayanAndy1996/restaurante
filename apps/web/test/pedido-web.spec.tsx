@@ -333,11 +333,15 @@ describe('PedidoEnCarta: cuando el local recibe pedidos (criterios 95 y 96)', ()
 
 describe('PedidoEnCarta: el carrito sobrevive a una recarga (criterio 96)', () => {
   it('un carrito guardado antes de montar aparece de una vez en la barra', async () => {
-    condiciones = { recibePedidos: true, motivo: null, recojo: true, envio: true, pedidoMinimo: null };
+    condiciones = {
+      recibePedidos: true,
+      motivo: null,
+      recojo: true,
+      envio: true,
+      pedidoMinimo: null,
+    };
     guardarCarrito('sabor-norteno', 'miraflores', {
-      lineas: [
-        { clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 2, observacion: '' },
-      ],
+      lineas: [{ clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 2, observacion: '' }],
     });
     montar();
     const barra = await screen.findByRole('button', { name: /Tu pedido/ });
@@ -346,12 +350,22 @@ describe('PedidoEnCarta: el carrito sobrevive a una recarga (criterio 96)', () =
   });
 
   it('montar sin tocar nada no renueva las 24 horas de vigencia (decisión 19 de 008)', async () => {
-    condiciones = { recibePedidos: true, motivo: null, recojo: true, envio: true, pedidoMinimo: null };
+    condiciones = {
+      recibePedidos: true,
+      motivo: null,
+      recojo: true,
+      envio: true,
+      pedidoMinimo: null,
+    };
     const hace12Horas = Date.now() - 12 * 60 * 60 * 1000;
     guardarCarrito(
       'sabor-norteno',
       'miraflores',
-      { lineas: [{ clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 1, observacion: '' }] },
+      {
+        lineas: [
+          { clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 1, observacion: '' },
+        ],
+      },
       hace12Horas,
     );
     montar();

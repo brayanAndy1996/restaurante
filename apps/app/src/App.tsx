@@ -186,7 +186,9 @@ const BandejaPagina = lazy(() =>
   import('./modulos/delivery/BandejaPagina').then((m) => ({ default: m.BandejaPagina })),
 );
 const PedidoDetallePagina = lazy(() =>
-  import('./modulos/delivery/PedidoDetallePagina').then((m) => ({ default: m.PedidoDetallePagina })),
+  import('./modulos/delivery/PedidoDetallePagina').then((m) => ({
+    default: m.PedidoDetallePagina,
+  })),
 );
 const PedidoTelefonicoPagina = lazy(() =>
   import('./modulos/delivery/PedidoTelefonicoPagina').then((m) => ({
