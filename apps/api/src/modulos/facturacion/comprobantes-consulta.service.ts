@@ -314,7 +314,16 @@ export class ComprobantesConsultaService {
     return resumenes;
   }
 
-  /** Las líneas de los comprobantes de venta del rango agrupadas por ítem y el ICBPER total (criterios 26 y 27). */
+  /**
+   * Las líneas de los comprobantes de venta del rango agrupadas por ítem y el ICBPER total (criterios 26 y 27).
+   *
+   * Tres orígenes, que no se solapan:
+   * - las líneas con ítem (formato `DETALLADO`, las bolsas, que nunca se agrupan, y las cortesías), tal como se guardaron;
+   * - las líneas "por consumo" de los cobros `TOTAL` e `ITEMS` en formato `CONSUMO`, que no traen ítem: se atribuyen con
+   *   lo que la parte guardó de cada ítem (`detalle_parte.porItem`), sin las bolsas (`bolsas = 0`), porque estas ya tienen su
+   *   línea propia con ítem. El neto de esas líneas es la suma del neto guardado de esos ítems;
+   * - las líneas "por consumo" de las partes `IGUALES`, que no se pueden atribuir: salen con `itemId` `null`.
+   */
   async lineasPorItem(
     sucursalIds: readonly string[],
     desde: string,
@@ -330,18 +339,33 @@ export class ComprobantesConsultaService {
       icbper: string;
     }>(
       `WITH v AS MATERIALIZED (
-         SELECT c.id, c.icbper
+         SELECT c.id, c.icbper, c.detalle_parte
            FROM comprobante c
           WHERE c.sucursal_id = ANY($1::uuid[]) AND c.dia_operativo BETWEEN $2::date AND $3::date
-            AND c.cobro_id IS NOT NULL)
-       SELECT l.item_id,
-              coalesce(sum(l.cantidad) FILTER (WHERE NOT l.gratuita), 0)::int AS cantidad,
-              coalesce(sum(l.cantidad) FILTER (WHERE l.gratuita), 0)::int AS cantidad_gratuita,
-              coalesce(sum(l.neto), 0)::numeric(14, 2)::text AS neto,
-              count(DISTINCT l.comprobante_id) FILTER (WHERE l.item_id IS NULL)::int AS comprobantes,
+            AND c.cobro_id IS NOT NULL),
+       lineas AS (
+         SELECT l.item_id,
+                CASE WHEN l.gratuita THEN 0 ELSE l.cantidad END AS cantidad,
+                CASE WHEN l.gratuita THEN l.cantidad ELSE 0 END AS cantidad_gratuita,
+                l.neto,
+                CASE WHEN l.item_id IS NULL AND v.detalle_parte->>'tipo' = 'IGUALES' THEN l.comprobante_id END
+                  AS comprobante_sin_desglose
+           FROM comprobante_linea l JOIN v ON v.id = l.comprobante_id
+          -- Las líneas por consumo de TOTAL e ITEMS no entran aquí: las reemplaza lo atribuido abajo.
+          WHERE l.item_id IS NOT NULL OR v.detalle_parte->>'tipo' = 'IGUALES'
+         UNION ALL
+         SELECT (p->>'itemId')::uuid, (p->>'cantidad')::int, 0, (p->>'neto')::numeric, NULL
+           FROM v CROSS JOIN LATERAL jsonb_array_elements(v.detalle_parte->'porItem') p
+          WHERE v.detalle_parte->>'formato' = 'CONSUMO' AND v.detalle_parte->>'tipo' IN ('TOTAL', 'ITEMS')
+            AND (p->>'bolsas')::int = 0)
+       SELECT item_id,
+              coalesce(sum(cantidad), 0)::int AS cantidad,
+              coalesce(sum(cantidad_gratuita), 0)::int AS cantidad_gratuita,
+              coalesce(sum(neto), 0)::numeric(14, 2)::text AS neto,
+              count(DISTINCT comprobante_sin_desglose)::int AS comprobantes,
               (SELECT coalesce(sum(icbper), 0)::numeric(14, 2)::text FROM v) AS icbper
-         FROM comprobante_linea l JOIN v ON v.id = l.comprobante_id
-        GROUP BY l.item_id`,
+         FROM lineas
+        GROUP BY item_id`,
       { bind: [[...new Set(sucursalIds)], desde, hasta], type: QueryTypes.SELECT },
     );
     let icbper = filas[0]?.icbper;

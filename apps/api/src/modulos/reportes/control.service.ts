@@ -66,9 +66,10 @@ function ordenDeFila(fila: FilaDeControl): string | null {
  * firmado por (`ocurrido_en`, `id`).
  *
  * - `eventos`: con todos los filtros (`usuarioId` como solicitante o autorizador, `tipo`).
- * - `totales`: con el filtro de usuario pero sin el de `tipo`, sobre todo el filtro (no solo la página); siempre los siete
- *   tipos.
- * - `usuarios`: sin el filtro de `usuarioId` ni el de `tipo`, por nombre.
+ * - `totales`: todos los filtros salvo `tipo` (respeta `usuarioId`), sobre todo el filtro (no solo la página); siempre los
+ *   siete tipos.
+ * - `usuarios`: todos los filtros salvo `usuarioId` (respeta `tipo`), por nombre: las personas que aparecen como
+ *   solicitante o autorizador de los eventos de esos tipos, así la pantalla cambia de persona sin perder la lista.
  */
 @Injectable()
 export class ReporteControlService {
@@ -135,7 +136,11 @@ export class ReporteControlService {
         : null;
 
     const totalesPorAccion = await this.auditoria.totalesDeControl({ ...base, acciones: todas });
-    const idsDeUsuarios = await this.auditoria.usuariosDeControl({ intervalos, acciones: todas });
+    // Las personas respetan el rango, las sucursales y el tipo, pero no `usuarioId` (criterio 38).
+    const idsDeUsuarios = await this.auditoria.usuariosDeControl({
+      intervalos,
+      acciones: base.acciones,
+    });
 
     const nombres = await this.usuarios.nombres([
       ...idsDeUsuarios,

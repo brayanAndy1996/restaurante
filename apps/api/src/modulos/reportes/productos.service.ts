@@ -20,8 +20,9 @@ interface Acumulado {
 
 /**
  * Ventas por producto y familia (historia 009, criterios 25 a 29): las líneas guardadas de los comprobantes de venta
- * agrupadas por ítem (facturación), el producto de cada ítem (pedidos) y su nombre y familia vigentes (carta). Las líneas
- * "por consumo" de las partes iguales, que no traen ítem, van a `sinDesglose`. `total` es la suma de lo que muestra el
+ * agrupadas por ítem (facturación, que atribuye a cada ítem las líneas "por consumo" de los cobros `TOTAL` e `ITEMS` con lo
+ * que guardó la parte), el producto de cada ítem (pedidos) y su nombre y familia vigentes (carta). Solo las líneas "por
+ * consumo" de las partes iguales, que no se pueden atribuir, van a `sinDesglose`. `total` es la suma de lo que muestra el
  * reporte (filas, sin desglose e ICBPER): cuadra con el total del resumen porque el total de un comprobante es la suma del
  * neto y el ICBPER de sus líneas.
  */
