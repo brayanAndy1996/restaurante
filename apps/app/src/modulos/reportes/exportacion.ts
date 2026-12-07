@@ -33,7 +33,7 @@ export function nombreDeLaCabecera(disposicion: string | null): string | null {
 /**
  * `GET /reportes/comprobantes/exportacion` (criterio 65): el archivo con su nombre. Va por el cliente de la API, así que
  * lleva la sesión y el equipo como cualquier otra llamada; sin `sucursalId`, todas las sucursales del Administrador.
- * Una lectura no cambia datos: se reintenta ante un corte, sin repetir el efecto salvo la fila de auditoría de cada 200.
+ * Sin reintentos automáticos: cada respuesta 200 deja una fila de auditoría, así que un toque es una sola petición.
  */
 export async function descargarExportacion(
   mes: string,
@@ -46,7 +46,9 @@ export async function descargarExportacion(
   const crudo = await api.get<Blob>(`/reportes/comprobantes/exportacion?${parametros}`, {
     comoBlob: true,
     aceptar: `${TIPO_DEL_EXCEL}, application/json;q=0.9`,
-    reintentos: 2,
+    // Un toque, una petición: cada 200 deja una fila de auditoría `exportar_comprobantes`, así que un reintento
+    // automático tras un corte podría duplicarla. Si falla, la persona ve el error y vuelve a tocar el botón.
+    reintentos: 0,
     alRespuesta: (respuesta) => {
       disposicion = respuesta.headers.get('Content-Disposition');
     },

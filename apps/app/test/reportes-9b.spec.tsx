@@ -638,14 +638,28 @@ describe('Exportar a Excel (criterios 65, 76 y 77)', () => {
     );
   });
 
-  it('sin conexión: dice que no se descargó y qué hacer, sin descargar un archivo roto', async () => {
-    abrir(() => {
+  it('sin conexión: dice que no se descargó y qué hacer, sin descargar un archivo roto, tras una sola petición', async () => {
+    const s = abrir(() => {
       throw new TypeError('Failed to fetch');
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Exportar a Excel' }));
     const alerta = await screen.findByRole('alert');
     expect(alerta).toHaveTextContent('No hay conexión');
+    expect(alerta).toHaveTextContent('toca «Exportar a Excel» otra vez');
     expect(descargas).toHaveLength(0);
+    // Un toque, una petición: sin reintento automático (cada 200 deja una fila de auditoría).
+    expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(1);
+    // La persona puede volver a tocar el botón.
+    expect(screen.getByRole('button', { name: 'Exportar a Excel' })).toBeEnabled();
+  });
+
+  it('un 503 de paso tampoco se reintenta solo: un error claro y una sola petición', async () => {
+    const s = abrir(() => json(503, { codigo: 'SERVICIO_NO_DISPONIBLE', mensaje: 'x' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Exportar a Excel' }));
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('Algo falló de nuestro lado. Inténtalo de nuevo');
+    expect(descargas).toHaveLength(0);
+    expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(1);
   });
 
   it('un archivo vacío no se entrega como si fuera un archivo', async () => {
