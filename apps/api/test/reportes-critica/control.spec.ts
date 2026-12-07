@@ -20,6 +20,11 @@
 //   10 % sobre 1 Lomo de 28.00 guarda 2.80; una cortesía de 1 Gaseosa guarda su valor referencial 9.00).
 // - `usuarios` trae a las personas que aparecen como solicitante o autorizador, por nombre, con los filtros de sucursal y
 //   rango pero sin el de `usuarioId`; `totales` usa los filtros de usuario pero no el de `tipo`.
+// - Corrección de la ronda 1 (F3, lectura confirmada del criterio 38): la prueba de `tipo` de la fase B afirmaba que
+//   `usuarios` no cambia con `tipo`. Es al revés: `usuarios` aplica todos los filtros salvo `usuarioId` (respeta `tipo`:
+//   son las personas de los eventos de esos tipos) y `totales` aplica todos salvo `tipo` (respeta `usuarioId`). Ahora la
+//   aserción compara `usuarios` con las personas de los eventos del tipo; el caso con un escenario controlado está en
+//   `ronda1-f3-usuarios-tipo.spec.ts`.
 // - El `equipo` de un evento hecho con la sesión de PIN de Ana es el equipo que ella recordó, con su nombre.
 // - El solicitante `SISTEMA` no se prueba (ninguna acción de estas siete la hace el sistema).
 import { randomUUID } from 'node:crypto';
@@ -628,7 +633,7 @@ describe('criterio 38 · filtros', () => {
     expect(r.totales.reduce((s, t) => s + t.cantidad, 0)).toBe(deCarlos.length);
   });
 
-  it('tipo (uno o varios, repetido) deja esos tipos; los totales y los usuarios no pierden las cifras de los demás', async () => {
+  it('tipo (uno o varios, repetido) deja esos tipos; los totales no pierden las cifras de los demás y los usuarios son los de esos eventos', async () => {
     const todos = await todas('admin', 'S1');
     const uno = await todas('admin', 'S1', { ...DIA, tipo: 'CORTESIA' });
     expect(idsDe(uno)).toEqual(idsDe(todos.filter((e) => e.tipo === 'CORTESIA')));
@@ -638,8 +643,28 @@ describe('criterio 38 · filtros', () => {
     );
     const sinFiltro = await verAdmin();
     const conTipo = await verAdmin({ ...DIA, tipo: 'CORTESIA' });
+    // `totales` aplica todos los filtros salvo `tipo`.
     expect(conTipo.totales).toEqual(sinFiltro.totales);
-    expect(conTipo.usuarios).toEqual(sinFiltro.usuarios);
+    // `usuarios` aplica todos los filtros salvo `usuarioId`: respeta `tipo` (ronda 1, F3).
+    const personasDe = (eventos: readonly EventoDeControl[]) => {
+      const personas = new Map<string, string>();
+      for (const e of eventos) {
+        if (e.solicitante.tipo === 'PERSONA') personas.set(e.solicitante.id, e.solicitante.nombre);
+        if (e.autorizadoPor) personas.set(e.autorizadoPor.id, e.autorizadoPor.nombre);
+      }
+      return [...personas].map(([id, nombre]) => ({ id, nombre }));
+    };
+    const esperadosUno = personasDe(uno);
+    expect(conTipo.usuarios.map((u) => u.id).sort()).toEqual(esperadosUno.map((u) => u.id).sort());
+    const nombresUno = conTipo.usuarios.map((u) => u.nombre);
+    expect([...nombresUno].sort((a, b) => a.localeCompare(b))).toEqual(nombresUno);
+    const conDos = await verAdmin({ ...DIA, tipo: ['DESCUENTO', 'ANULACION_ORDEN'] });
+    expect(conDos.totales).toEqual(sinFiltro.totales);
+    expect(conDos.usuarios.map((u) => u.id).sort()).toEqual(
+      personasDe(dos)
+        .map((u) => u.id)
+        .sort(),
+    );
   });
 
   it('usuarios son las personas del rango y las sucursales del filtro, por nombre, aunque se filtre por usuarioId', async () => {
