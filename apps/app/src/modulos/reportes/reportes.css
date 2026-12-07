@@ -1,0 +1,412 @@
+/* Reportes (009, criterios 46 a 51): ventas y control. Solo tokens de `packages/ui`; nada de sombras ni de color de acción en lo que no se toca. */
+
+/* Cambio de sección arriba: Ventas | Control y, debajo, las cuatro vistas de Ventas */
+.reportes__secciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+}
+.reportes__secciones .ui-segmentos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .reportes__secciones .ui-segmentos {
+    max-width: 36rem;
+  }
+  .reportes__secciones .ui-segmentos:nth-child(2) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.reportes__agrupar .ui-segmentos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .reportes__agrupar .ui-segmentos {
+    max-width: 20rem;
+  }
+}
+
+/* Filtros: periodo, fechas si es personalizado y sucursal */
+.reportes__filtros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-md);
+  padding-bottom: var(--espacio-md);
+  border-bottom: 1px solid var(--color-junta);
+}
+.reportes__fechas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espacio-sm);
+}
+@media (min-width: 768px) {
+  .reportes__filtros {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    align-items: start;
+  }
+  .reportes__fechas {
+    display: contents;
+  }
+}
+.reportes__sucursal-fija {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  margin: 0;
+  min-width: 0;
+}
+.reportes__sucursal-fija b {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+/* "Generado hoy 15:40" y Actualizar */
+.reportes__generado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-xs) var(--espacio-md);
+}
+.reportes__generado p {
+  margin: 0;
+}
+
+/* Bloques y libros de filas */
+.reportes__rejilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-xl);
+  align-items: start;
+}
+@media (min-width: 768px) {
+  .reportes__rejilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.reportes__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  min-width: 0;
+}
+.reportes__subtitulo {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+}
+.reportes__ayuda {
+  margin: 0;
+}
+.reportes__libro {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-baldosa);
+  border: 1px solid var(--color-junta);
+  border-radius: var(--radio-baldosa);
+  overflow: hidden;
+}
+.reportes__fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--espacio-md);
+  row-gap: var(--espacio-sm);
+  padding: var(--espacio-md) var(--espacio-lg);
+  border-bottom: 1px solid var(--color-junta);
+}
+.reportes__fila:last-child {
+  border-bottom: 0;
+}
+.reportes__etiqueta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.reportes__fila-ayuda {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-tinta-suave);
+}
+.reportes__valor {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.reportes__fila--fuerte .reportes__etiqueta {
+  font-weight: 700;
+}
+.reportes__fila--fuerte .reportes__valor {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+/* La cifra de lo vendido: la única que se lee de lejos (cifras de DESIGN.md, que baja en pantallas angostas) */
+.reportes__fila--grande .reportes__valor {
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  line-height: 1.15;
+}
+.reportes__fila--apagada .reportes__valor,
+.reportes__fila--apagada .reportes__etiqueta {
+  color: var(--color-tinta-suave);
+}
+.reportes__fila--apagada .reportes__valor {
+  font-weight: 400;
+}
+
+/* Barras: neutras (el azul es solo de lo que se toca) y siempre con el valor escrito al lado */
+.reportes__barra {
+  grid-column: 1 / -1;
+  display: block;
+  block-size: 8px;
+  background: var(--color-inactivo);
+  border-radius: var(--radio-etiqueta);
+  overflow: hidden;
+}
+.reportes__barra-relleno {
+  display: block;
+  block-size: 100%;
+  background: var(--color-borde-control);
+}
+
+/* Turnos */
+.reportes__turno {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  padding: var(--espacio-md) var(--espacio-lg);
+  background: var(--color-baldosa);
+  border-bottom: 1px solid var(--color-junta);
+}
+.ui-lista > li:last-child > .reportes__turno,
+.ui-lista > li:last-child > .reportes__evento,
+.ui-lista > li:last-child > .reportes__producto {
+  border-bottom: 0;
+}
+.reportes__turno p,
+.reportes__evento p {
+  margin: 0;
+}
+.reportes__turno-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+}
+.reportes__turno-titulo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reportes__turno-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--espacio-sm);
+  font-variant-numeric: tabular-nums;
+}
+.reportes__turno-total b {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+.reportes__turno-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm) var(--espacio-md);
+  padding-top: var(--espacio-xs);
+}
+.reportes__diferencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+.reportes__enlace {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--alto-control);
+}
+.reportes__celda-doble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.reportes__celda-doble--derecha {
+  align-items: flex-end;
+}
+
+/* Productos y mozos en celular: una fila con el nombre y el importe */
+.reportes__producto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+  padding: var(--espacio-md) var(--espacio-lg);
+  background: var(--color-baldosa);
+  border-bottom: 1px solid var(--color-junta);
+}
+.reportes__producto-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+.reportes__producto-importe {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Control: totales por tipo que filtran (cada uno es una baldosa tocable de 48 px) */
+.reportes__totales {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 768px) {
+  .reportes__totales {
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  }
+}
+.reportes__tipo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--espacio-md);
+  inline-size: 100%;
+  min-block-size: var(--alto-control);
+  padding: var(--espacio-sm) var(--espacio-md);
+  background: var(--color-baldosa);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-baldosa);
+  color: var(--color-tinta);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.reportes__tipo:active {
+  background: var(--color-accion-suave);
+}
+.reportes__tipo--elegido {
+  background: var(--color-accion-suave);
+  border-color: var(--color-accion);
+  color: var(--color-accion-oscuro);
+}
+.reportes__tipo-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-xs);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.reportes__tipo-cifra {
+  min-inline-size: 2ch;
+  text-align: right;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.reportes__tipo-cifra--cero,
+.reportes__tipo-monto--cero {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+}
+.reportes__tipo-monto {
+  min-inline-size: 6.5rem;
+  text-align: right;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reportes__filtros-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espacio-xs);
+  max-inline-size: 28rem;
+}
+.reportes__filtros-control .ui-campo {
+  inline-size: 100%;
+}
+
+/* Control: la lista de eventos */
+.reportes__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+.reportes__lista--cargando {
+  opacity: 0.55;
+}
+.reportes__evento {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  padding: var(--espacio-md) var(--espacio-lg);
+  background: var(--color-baldosa);
+  border-bottom: 1px solid var(--color-junta);
+}
+.reportes__evento-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-xs) var(--espacio-md);
+}
+.reportes__evento-que {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espacio-md);
+}
+.reportes__evento-texto {
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reportes__monto {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reportes__evento-motivo {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reportes__lista {
+    transition: opacity var(--duracion-corta) var(--ease);
+  }
+}
+
+/* El texto del reporte de otra sucursal puede partirse aunque la columna no admita saltos. */
+.reportes__texto-que-parte {
+  display: inline-block;
+  white-space: normal;
+  min-width: 8rem;
+}

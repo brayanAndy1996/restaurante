@@ -64,9 +64,9 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C4 · PWA (HU-35, HU-36)
 
-- [ ] T15 · frontend · Navegación (`veLosReportes`, los accesos movidos a Cocina y Ajustes; si la prueba de `destinosDeNavegacion` es protegida, avisar al orquestador antes de cambiarla) y la página de Reportes con sus filtros. (criterios 46, 47)
-- [ ] T16 · frontend · Ventas: Resumen, Turnos, Productos y Mozos. (criterios 48, 49, 51)
-- [ ] T17 · frontend · Control. (criterios 50, 51)
+- [x] T15 · frontend · Navegación (`veLosReportes`, los accesos movidos a Cocina y Ajustes; si la prueba de `destinosDeNavegacion` es protegida, avisar al orquestador antes de cambiarla) y la página de Reportes con sus filtros. (criterios 46, 47)
+- [x] T16 · frontend · Ventas: Resumen, Turnos, Productos y Mozos. (criterios 48, 49, 51)
+- [x] T17 · frontend · Control. (criterios 50, 51)
 - [ ] T18 · frontend · E2E del criterio 53 con Playwright; presupuesto. (criterios 52, 53)
 - [ ] T19 · tester · Suite completa, lint, tipos, presupuesto de la PWA y E2E.
 

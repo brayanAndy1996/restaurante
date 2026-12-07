@@ -109,11 +109,12 @@ describe('Disponibilidad en la navegación', () => {
     }
   });
 
-  it('el Administrador ve "Carta" y "Disponibilidad"; Cocina/Barra solo la segunda', async () => {
+  it('el Administrador ve "Disponibilidad" (y ya no "Carta", que pasó a Ajustes); Cocina/Barra, solo la primera', async () => {
     disponibilidad(administrador(), {});
     const { unmount } = renderApp('/');
-    expect(await screen.findByRole('link', { name: 'Carta' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Disponibilidad' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Disponibilidad' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ajustes' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Carta' })).not.toBeInTheDocument();
     unmount();
     vi.unstubAllGlobals();
     disponibilidad(cocina(), {});

@@ -96,6 +96,8 @@ export {
   Truck as IconoDelivery,
   MessageCircle as IconoWhatsapp,
   PhoneCall as IconoTelefono,
+  ChartColumn as IconoReportes,
+  ShieldAlert as IconoControl,
 } from 'lucide-react';
 
 interface PropsIcono {

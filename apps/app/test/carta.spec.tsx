@@ -163,14 +163,22 @@ afterEach(() => {
 });
 
 describe('navegación a la carta', () => {
-  it('el Administrador y el Cajero (con su sucursal de Cajero activa) ven "Carta"', async () => {
-    carta(administrador());
-    const { unmount } = renderApp('/');
-    expect(await screen.findByRole('link', { name: 'Carta' })).toHaveAttribute('href', '/carta');
-    unmount();
+  it('el Cajero (con su sucursal de Cajero activa) ve "Carta" en la barra', async () => {
     carta(cajero());
     renderApp('/');
-    expect(await screen.findByRole('link', { name: 'Carta' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Carta' })).toHaveAttribute('href', '/carta');
+  });
+
+  it('el Administrador no la tiene en la barra (009, criterio 46): entra por Ajustes, que sigue marcado mientras edita la carta', async () => {
+    carta(administrador());
+    renderApp('/carta');
+    expect(await screen.findByRole('heading', { name: 'Carta', level: 1 })).toBeInTheDocument();
+    const barra = screen.getByRole('navigation', { name: 'Principal' });
+    expect(within(barra).queryByRole('link', { name: 'Carta' })).toBeNull();
+    expect(within(barra).getByRole('link', { name: 'Ajustes' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it('el Cajero con otra sucursal activa donde es Mozo no ve "Carta" y la ruta lo devuelve al inicio', async () => {
