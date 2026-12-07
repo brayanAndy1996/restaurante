@@ -24,6 +24,11 @@
 //   ingreso la elige sola (`elegibles.length === 1`) y el 409 sería inalcanzable. Por eso el criterio 3 usa
 //   `supervisorMulti` (Supervisor de S1 y S2) y `mozoMulti` (Mozo de S1 y S2) en lugar de `supervisor` y `mozo`, que solo
 //   tienen S1. La intención no cambia: 409 para todo rol con alcance y antes del 403 de rol.
+// - Corrección (9a, revisión de defectos de prueba): en el criterio 4, la lista de turnos del Supervisor ya no se compara
+//   con `[ej.t1]`. La prueba del X del Cajero (criterio 2) abre antes otro turno en S1 el mismo día D (`cajero2`, `caja2`)
+//   y, según el criterio 21, la lista trae todos los turnos de S1 abiertos en el rango; la aserción dependía del orden de
+//   las pruebas. Ahora exige que T1 esté, que T2 (S2) no esté y que todo turno listado sea de S1, que es lo que verifica
+//   el criterio 4.
 import { randomUUID } from 'node:crypto';
 import { ModulesContainer } from '@nestjs/core';
 import { reporteVentasSchema } from '@restaurante/contratos';
@@ -386,7 +391,12 @@ describe('criterio 4 · alcance del Supervisor', () => {
     expect(resumen.porSucursal.map((s) => s.sucursalId)).toEqual([m.A.S1]);
     const turnos = await pedirDe(RUTAS_9A.turnos, 'supervisor', 'S1');
     exigirEstado(turnos, 200, 'turnos de S1');
-    expect((turnos.body.turnos as Array<{ id: string }>).map((t) => t.id)).toEqual([ej.t1]);
+    // La lista trae todos los turnos de S1 abiertos el día D (el de otras pruebas del archivo también, criterio 21): no se
+    // exige que sea solo T1, sino que T1 esté, que todos sean de S1 y que ninguno sea de S2 (T2 incluido).
+    const deTurnos = turnos.body.turnos as Array<{ id: string; sucursal: { id: string } }>;
+    expect(deTurnos.map((t) => t.id)).toContain(ej.t1);
+    expect(deTurnos.map((t) => t.id)).not.toContain(ej.t2);
+    expect(deTurnos.every((t) => t.sucursal.id === m.A.S1)).toBe(true);
     for (const ruta of TODAS_LAS_RUTAS_9A) {
       const res = await pedirDe(ruta, 'supervisor', 'S1');
       exigirEstado(res, 200, `S1 en ${nombreDe(ruta)}`);

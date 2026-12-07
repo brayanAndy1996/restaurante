@@ -20,6 +20,10 @@
 // - El consolidado del Administrador incluye todas las sucursales de su alcance (también S3 y S4, sin ventas en el
 //   ejemplo): los ejemplos del consolidado se piden antes de cualquier venta en S3 y se buscan las filas de S1 y S2 en
 //   `porSucursal` por su id.
+// - Corrección (9a, revisión de defectos de prueba): el ICBPER del consolidado del ejemplo (criterio 17) es "5.00", no
+//   "6.00". T1 trae "4.00" (cuatro cuentas C con 2 bolsas de "0.50" cada una; la boleta de mostrador no lleva bolsa, X de
+//   006 en "Datos de ejemplo"), T2 es una sola cuenta C con "1.00" (el criterio 26 confirma "1.00" por cuenta C): 4.00 +
+//   1.00 = 5.00. El "6.00" no salía de ningún dato de la especificación.
 // - El orden de `porSucursal` no se exige (solo que estén todas las sucursales incluidas, también sin ventas).
 // - Las pruebas que cambian el ejemplo de S1 y S2 (la nota de crédito de 1 Lomo, el cierre Z) vienen después de las que lo
 //   leen intacto; la prueba del día operativo, que mueve el reloj de la API, va al final.
@@ -342,7 +346,7 @@ describe('criterio 17 · consolidado del ejemplo (S1 + S2)', () => {
     expect(r.ventas.porMedio[0]).toEqual({ medio: 'EFECTIVO', cantidad: 3, monto: '171.70' });
     expect(r.ventas.vueltos).toBe('48.30');
     expect(r.ventas.redondeos).toBe('0.04');
-    expect(r.ventas.icbper).toBe('6.00');
+    expect(r.ventas.icbper).toBe('5.00');
     const ids = r.sucursales.map((s) => s.id);
     expect(ids).toContain(m.A.S1);
     expect(ids).toContain(m.A.S2);
