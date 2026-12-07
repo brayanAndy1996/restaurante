@@ -34,8 +34,8 @@ import { ReporteVentasService } from './ventas.service';
  *
  * Entrega 9b (stock, comprobantes y Excel): `GET /reportes/inventario/(stock|kardex/:productoId|mermas)`,
  * `GET /reportes/comprobantes` y `GET /reportes/comprobantes/exportacion`, con `InventarioModule` y los servicios
- * `ReporteInventarioService`, `ReporteComprobantesService` y `ExportacionService`. Fase A (T25): rutas sin guardas y
- * servicios que lanzan `Error('No implementado')`; las guardas llegan en la fase C.
+ * `ReporteInventarioService`, `ReporteComprobantesService` y `ExportacionService`, todos implementados. Las rutas
+ * llevan las mismas guardas que las de 9a (módulo y alcance), y las de comprobantes aceptan solo `GET` (`SoloGetInterceptor`).
  */
 @Module({
   imports: [

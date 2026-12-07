@@ -103,6 +103,30 @@ describe('criterios 60 y 61 · forma y conteo', () => {
     );
   });
 
+  it('las sucursales del alcance sin el módulo REPORTES salen en sucursalesSinModulo (id y nombre), no en sucursales (criterio 5)', async () => {
+    // S4 pasa a un plan sin REPORTES: queda fuera del consolidado y se avisa.
+    await m.cambiarPlan('A', 'S4', [
+      'SALON',
+      'COCINA',
+      'CAJA',
+      'FACTURACION',
+      'PEDIDOS_WEB',
+      'INVENTARIO',
+    ]);
+    const consolidado = await leer('admin', 'S1', { mes: MES_D });
+    const s4 = m.A.sucursalId('S4');
+    expect(consolidado.sucursales.map((s) => s.sucursal.id)).not.toContain(s4);
+    expect(consolidado.sucursalesSinModulo.map((s) => s.id)).toEqual([s4]);
+    const nombre = (
+      await filas<{ nombre: string }>('SELECT nombre FROM sucursal WHERE id = $1', [s4])
+    )[0]!.nombre;
+    expect(consolidado.sucursalesSinModulo[0]).toEqual({ id: s4, nombre });
+    // Con sucursalId de una sucursal que sí tiene el módulo, la lista va vacía; el Supervisor tampoco ve otras sucursales.
+    const deS2 = await leer('admin', 'S1', { mes: MES_D, sucursalId: m.A.sucursalId('S2') });
+    expect(deS2.sucursalesSinModulo).toEqual([]);
+    expect((await leer('supervisor', 'S1', { mes: MES_D })).sucursalesSinModulo).toEqual([]);
+  });
+
   it('el Supervisor ve solo su sucursal; el Administrador puede limitar con sucursalId', async () => {
     const supervisor = await leer('supervisor', 'S1', { mes: MES_D });
     expect(supervisor.sucursales.map((s) => s.sucursal.id)).toEqual([m.A.sucursalId('S1')]);

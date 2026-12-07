@@ -265,6 +265,7 @@ describe('reporteComprobantes (criterios 60 a 62)', () => {
     generadoEn: AHORA,
     mes: '2026-12',
     sucursales: [sucursal],
+    sucursalesSinModulo: [],
     totales: { porEstado, cantidad: 12 },
   };
 
@@ -276,6 +277,23 @@ describe('reporteComprobantes (criterios 60 a 62)', () => {
         sucursales: [{ ...sucursal, cuota: { ...sucursal.cuota, cuota: null } }],
       }).success,
     ).toBe(true);
+  });
+
+  it('lleva las sucursales sin el módulo con su id y nombre, y las exige (criterio 5)', () => {
+    expect(
+      reporteComprobantesSchema.safeParse({
+        ...respuesta,
+        sucursalesSinModulo: [{ id: ID_1, nombre: 'San Isidro' }],
+      }).success,
+    ).toBe(true);
+    const { sucursalesSinModulo: _quitado, ...sin } = respuesta;
+    expect(reporteComprobantesSchema.safeParse(sin).success).toBe(false);
+    expect(
+      reporteComprobantesSchema.safeParse({
+        ...respuesta,
+        sucursalesSinModulo: [{ id: 'no-uuid', nombre: 'X' }],
+      }).success,
+    ).toBe(false);
   });
 
   it('exige los cinco estados y rechaza tipos o montos mal formados', () => {

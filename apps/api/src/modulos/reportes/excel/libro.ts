@@ -1,6 +1,10 @@
 import { PassThrough } from 'node:stream';
 import ExcelJS from 'exceljs';
-import type { FilaDeExportacion, PosicionDeExportacion } from '../../facturacion';
+import type {
+  DocumentoRelacionadoDeExportacion,
+  FilaDeExportacion,
+  PosicionDeExportacion,
+} from '../../facturacion';
 import {
   CAMPOS_DE_MONTO_DE_EXPORTACION,
   ResumenDeExportacion,
@@ -96,11 +100,19 @@ function montosDe(fila: FilaDeExportacion): MontosDeExportacion {
   };
 }
 
-/** `Boleta B001-00000123`: el documento que la nota modifica o la reemisión reemplaza. */
+const textoDelDocumento = (d: DocumentoRelacionadoDeExportacion): string =>
+  `${ETIQUETA_DE_TIPO[d.tipo]} ${d.serie}-${String(d.numero).padStart(8, '0')}`;
+
+/**
+ * `Boleta B001-00000123`: el documento que la nota modifica o la reemisión reemplaza. La reemisión de una nota de crédito
+ * rechazada dice a cuál nota reemplaza y, además, qué documento modifica: `Reemplaza Nota de crédito (boleta) BC01-00000005;
+ * modifica Boleta B001-00000123`.
+ */
 function documentoRelacionado(fila: FilaDeExportacion): string | null {
   const r = fila.relacionado;
   if (r === null) return null;
-  return `${ETIQUETA_DE_TIPO[r.tipo]} ${r.serie}-${String(r.numero).padStart(8, '0')}`;
+  if (fila.tambienModifica === null) return textoDelDocumento(r);
+  return `Reemplaza ${textoDelDocumento(r)}; modifica ${textoDelDocumento(fila.tambienModifica)}`;
 }
 
 /**

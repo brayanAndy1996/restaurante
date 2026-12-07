@@ -419,11 +419,15 @@ export const comprobantesDeSucursalSchema = z.object({
   }),
 });
 
-/** `GET /reportes/comprobantes` (criterio 60). */
+/**
+ * `GET /reportes/comprobantes` (criterios 5 y 60). Las sucursales del alcance sin el módulo `REPORTES` salen en
+ * `sucursalesSinModulo` (la misma forma que en los demás reportes).
+ */
 export const reporteComprobantesSchema = z.object({
   generadoEn: instanteSchema,
   mes: mesDeReporteSchema,
   sucursales: z.array(comprobantesDeSucursalSchema),
+  sucursalesSinModulo: z.array(sucursalDeReporteSchema),
   totales: z.object({ porEstado: porEstadoDeComprobantesSchema, cantidad: cantidadSchema }),
 });
 

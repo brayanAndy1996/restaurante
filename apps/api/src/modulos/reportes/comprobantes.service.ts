@@ -5,13 +5,11 @@ import type {
   PorEstadoDeComprobantes,
   ReporteComprobantes,
 } from '@restaurante/contratos';
-import { diaOperativo } from '@restaurante/dominio';
+import { diaOperativo, ESTADOS_COMPROBANTE } from '@restaurante/dominio';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { ComprobantesConsultaService } from '../facturacion';
 import { SuscripcionService } from '../plataforma';
 import type { AlcanceDeReporte } from './alcance';
-
-const ESTADOS = ['POR_ENVIAR', 'ENVIADO', 'ACEPTADO', 'RECHAZADO', 'ANULADO'] as const;
 
 /** El mes de Lima (`AAAA-MM`) del instante dado: el día de calendario de Lima, sin hora de corte. */
 export function mesDeLima(ahora: Date): string {
@@ -64,16 +62,20 @@ export class ReporteComprobantesService {
     });
 
     const porEstado = estadosEnCero();
-    for (const s of sucursales) for (const e of ESTADOS) porEstado[e] += s.porEstado[e];
+    for (const s of sucursales) for (const e of ESTADOS_COMPROBANTE) porEstado[e] += s.porEstado[e];
     return {
       generadoEn: generadoEn.toISOString(),
       mes,
       sucursales,
-      totales: { porEstado, cantidad: ESTADOS.reduce((suma, e) => suma + porEstado[e], 0) },
+      sucursalesSinModulo: alcance.sucursalesSinModulo.map((s) => ({ id: s.id, nombre: s.nombre })),
+      totales: {
+        porEstado,
+        cantidad: ESTADOS_COMPROBANTE.reduce((suma, e) => suma + porEstado[e], 0),
+      },
     };
   }
 }
 
 function estadosEnCero(): PorEstadoDeComprobantes {
-  return { POR_ENVIAR: 0, ENVIADO: 0, ACEPTADO: 0, RECHAZADO: 0, ANULADO: 0 };
+  return Object.fromEntries(ESTADOS_COMPROBANTE.map((e) => [e, 0])) as PorEstadoDeComprobantes;
 }

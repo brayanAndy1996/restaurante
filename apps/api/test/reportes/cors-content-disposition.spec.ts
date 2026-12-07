@@ -23,10 +23,7 @@ const expuestas = (cabecera: unknown): string[] =>
 
 describe('CORS de las rutas con sesión (O6)', () => {
   it('expone Content-Disposition en la exportación, junto con las que ya exponía', async () => {
-    const res = await ctx
-      .http()
-      .get('/reportes/comprobantes/exportacion')
-      .set('Origin', ORIGEN);
+    const res = await ctx.http().get('/reportes/comprobantes/exportacion').set('Origin', ORIGEN);
     const lista = expuestas(res.headers['access-control-expose-headers']);
     expect(lista).toContain('content-disposition');
     for (const previa of ['retry-after', 'date', 'etag']) expect(lista).toContain(previa);

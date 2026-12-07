@@ -99,7 +99,11 @@ export interface EstadoDelMesDeSucursal {
   alertas: number;
 }
 
-/** El comprobante con el que se relaciona una fila del Excel: la nota modifica y la reemisión reemplaza (criterio 66). */
+/**
+ * El comprobante con el que se relaciona una fila del Excel: la nota modifica y la reemisión reemplaza (criterio 66). Si
+ * una fila tiene las dos relaciones (la reemisión de una nota de crédito rechazada: reemplaza a la nota y modifica la
+ * misma boleta o factura), manda el reemplazo, como en el panel de 006.
+ */
 export interface DocumentoRelacionadoDeExportacion {
   relacion: 'MODIFICA' | 'REEMPLAZA';
   tipo: TipoDocumentoElectronico;
@@ -134,7 +138,12 @@ export interface FilaDeExportacion {
   total: string;
   estado: EstadoComprobante;
   relacionado: DocumentoRelacionadoDeExportacion | null;
-  /** El motivo de la nota de crédito o de la reemisión; `null` en las boletas y facturas de un cobro. */
+  /** Solo en la reemisión de una nota de crédito: el documento que la nota (rechazada y reemitida) modifica. */
+  tambienModifica: DocumentoRelacionadoDeExportacion | null;
+  /**
+   * El motivo de la nota de crédito (la reemisión de una nota conserva el de la nota rechazada) o, en la reemisión de una
+   * boleta o factura, `Reemisión` o `Cambio a factura`; `null` en las boletas y facturas de un cobro.
+   */
   motivo: string | null;
   rucEmisor: string;
 }
@@ -571,16 +580,15 @@ export class ComprobantesConsultaService {
               c.op_inafectas::text AS op_inafectas, c.op_gratuitas::text AS op_gratuitas,
               c.descuentos::text AS descuentos, c.igv::text AS igv, c.icbper::text AS icbper,
               c.total::text AS total, c.estado,
-              CASE WHEN c.afecta_a_id IS NOT NULL THEN 'MODIFICA'
-                   WHEN c.reemplaza_a_id IS NOT NULL THEN 'REEMPLAZA' END AS relacion,
-              o.tipo AS o_tipo, o.serie AS o_serie, o.numero AS o_numero,
+              r.tipo AS r_tipo, r.serie AS r_serie, r.numero AS r_numero,
+              a.tipo AS a_tipo, a.serie AS a_serie, a.numero AS a_numero,
               coalesce(c.motivo_nota,
                        CASE c.motivo_reemplazo WHEN 'REEMISION' THEN 'Reemisión'
                                                WHEN 'CAMBIO_A_FACTURA' THEN 'Cambio a factura' END) AS motivo,
               c.emisor->>'ruc' AS ruc_emisor
          FROM comprobante c
-         LEFT JOIN comprobante o
-                ON o.empresa_id = c.empresa_id AND o.id = coalesce(c.afecta_a_id, c.reemplaza_a_id)
+         LEFT JOIN comprobante r ON r.empresa_id = c.empresa_id AND r.id = c.reemplaza_a_id
+         LEFT JOIN comprobante a ON a.empresa_id = c.empresa_id AND a.id = c.afecta_a_id
         WHERE c.sucursal_id = ANY($1::uuid[]) AND NOT c.simulado
           AND c.fecha_emision >= $2::date AND c.fecha_emision < ($2::date + interval '1 month')
           AND ($3::text IS NULL
@@ -602,33 +610,41 @@ export class ComprobantesConsultaService {
         type: QueryTypes.SELECT,
       },
     );
-    return filas.map((f): FilaDeExportacion => ({
-      id: f.id,
-      sucursalId: f.sucursal_id,
-      fechaEmision: f.fecha_emision,
-      tipo: f.tipo,
-      serie: f.serie,
-      numero: f.numero,
-      clienteTipoDocumento: f.cliente_tipo_documento,
-      clienteNumero: f.cliente_numero,
-      clienteNombre: f.cliente_nombre,
-      moneda: f.moneda,
-      opGravadas: f.op_gravadas,
-      opExoneradas: f.op_exoneradas,
-      opInafectas: f.op_inafectas,
-      opGratuitas: f.op_gratuitas,
-      descuentos: f.descuentos,
-      igv: f.igv,
-      icbper: f.icbper,
-      total: f.total,
-      estado: f.estado,
-      relacionado:
-        f.relacion === null || f.o_tipo === null || f.o_serie === null || f.o_numero === null
+    return filas.map((f): FilaDeExportacion => {
+      const modifica: DocumentoRelacionadoDeExportacion | null =
+        f.a_tipo === null || f.a_serie === null || f.a_numero === null
           ? null
-          : { relacion: f.relacion, tipo: f.o_tipo, serie: f.o_serie, numero: f.o_numero },
-      motivo: f.motivo,
-      rucEmisor: f.ruc_emisor,
-    }));
+          : { relacion: 'MODIFICA', tipo: f.a_tipo, serie: f.a_serie, numero: f.a_numero };
+      return {
+        id: f.id,
+        sucursalId: f.sucursal_id,
+        fechaEmision: f.fecha_emision,
+        tipo: f.tipo,
+        serie: f.serie,
+        numero: f.numero,
+        clienteTipoDocumento: f.cliente_tipo_documento,
+        clienteNumero: f.cliente_numero,
+        clienteNombre: f.cliente_nombre,
+        moneda: f.moneda,
+        opGravadas: f.op_gravadas,
+        opExoneradas: f.op_exoneradas,
+        opInafectas: f.op_inafectas,
+        opGratuitas: f.op_gratuitas,
+        descuentos: f.descuentos,
+        igv: f.igv,
+        icbper: f.icbper,
+        total: f.total,
+        estado: f.estado,
+        // Si hay reemplazo manda el reemplazo (la reemisión de una nota también lleva `afecta_a_id`, como en el panel de 006).
+        relacionado:
+          f.r_tipo !== null && f.r_serie !== null && f.r_numero !== null
+            ? { relacion: 'REEMPLAZA', tipo: f.r_tipo, serie: f.r_serie, numero: f.r_numero }
+            : modifica,
+        tambienModifica: f.r_tipo !== null ? modifica : null,
+        motivo: f.motivo,
+        rucEmisor: f.ruc_emisor,
+      };
+    });
   }
 }
 
@@ -652,10 +668,12 @@ interface FilaSqlDeExportacion {
   icbper: string;
   total: string;
   estado: EstadoComprobante;
-  relacion: 'MODIFICA' | 'REEMPLAZA' | null;
-  o_tipo: TipoDocumentoElectronico | null;
-  o_serie: string | null;
-  o_numero: number | null;
+  r_tipo: TipoDocumentoElectronico | null;
+  r_serie: string | null;
+  r_numero: number | null;
+  a_tipo: TipoDocumentoElectronico | null;
+  a_serie: string | null;
+  a_numero: number | null;
   motivo: string | null;
   ruc_emisor: string;
 }
