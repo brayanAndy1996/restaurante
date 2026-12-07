@@ -34,15 +34,18 @@ function cursorInvalido(): ErrorAplicacion {
   ]);
 }
 
-/** Huella canónica del filtro: las listas se ordenan, así el mismo filtro escrito en otro orden da la misma huella. */
+/**
+ * Huella canónica del filtro: las listas se ordenan y los UUID van en minúsculas, así el mismo filtro escrito en otro
+ * orden o con otras mayúsculas da la misma huella.
+ */
 export function huellaDeFiltro(filtro: FiltroDeCursor): string {
   const canonico = JSON.stringify([
     filtro.lista,
-    filtro.empresaId,
-    [...new Set(filtro.sucursalIds)].sort(),
+    filtro.empresaId.toLowerCase(),
+    [...new Set(filtro.sucursalIds.map((id) => id.toLowerCase()))].sort(),
     filtro.desde,
     filtro.hasta,
-    filtro.usuarioId ?? null,
+    filtro.usuarioId?.toLowerCase() ?? null,
     [...new Set(filtro.tipos ?? [])].sort(),
   ]);
   return createHash('sha256').update(canonico).digest('base64url');

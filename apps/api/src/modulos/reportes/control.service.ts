@@ -89,13 +89,15 @@ export class ReporteControlService {
   ): Promise<ReporteControl> {
     const generadoEn = this.reloj.ahora();
     const sucursalIds = alcance.sucursales.map((s) => s.id);
+    // Un UUID en mayúsculas o en minúsculas es el mismo filtro: se normaliza una vez, antes de la huella y de la consulta.
+    const usuarioId = consulta.usuarioId?.toLowerCase();
     const filtroDeCursor: FiltroDeCursor = {
       lista: 'control',
       empresaId: this.sesion.principal().empresaId,
       sucursalIds,
       desde: alcance.desde,
       hasta: alcance.hasta,
-      usuarioId: consulta.usuarioId,
+      usuarioId,
       tipos: consulta.tipo,
     };
     // El cursor se verifica antes de leer nada: uno alterado o de otro filtro responde 400 sin tocar la base.
@@ -111,7 +113,6 @@ export class ReporteControlService {
       sucursalId: s.id,
       ...intervaloDeDiasOperativos(alcance.desde, alcance.hasta, s.horaCorte),
     }));
-    const usuarioId = consulta.usuarioId?.toLowerCase();
     const todas: readonly string[] = ACCIONES_DE_CONTROL;
     const base: FiltroDeControl = {
       intervalos,
