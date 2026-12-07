@@ -1,6 +1,6 @@
 /* Reportes (009, criterios 46 a 51): ventas y control. Solo tokens de `packages/ui`; nada de sombras ni de color de acción en lo que no se toca. */
 
-/* Cambio de sección arriba: Ventas | Control y, debajo, las cuatro vistas de Ventas */
+/* Cambio de sección arriba: Ventas | Control | Inventario | Comprobantes y, debajo, las vistas del grupo (Ventas: cuatro; Inventario: dos) */
 .reportes__secciones {
   display: flex;
   flex-direction: column;
@@ -10,11 +10,16 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @media (min-width: 768px) {
-  .reportes__secciones .ui-segmentos {
+  .reportes__secciones > .ui-segmentos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 44rem;
+  }
+  .reportes__vistas--4 .ui-segmentos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     max-width: 36rem;
   }
-  .reportes__secciones .ui-segmentos:nth-child(2) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .reportes__vistas--2 .ui-segmentos {
+    max-width: 18rem;
   }
 }
 .reportes__agrupar .ui-segmentos {
@@ -409,4 +414,122 @@
   display: inline-block;
   white-space: normal;
   min-width: 8rem;
+}
+
+/* Inventario (9b): stock, kardex y mermas */
+.reportes__filtros-stock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-md);
+}
+@media (min-width: 768px) {
+  .reportes__filtros-stock {
+    max-inline-size: 36rem;
+  }
+}
+.reportes__kardex-titulo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.reportes__kardex-titulo p {
+  margin: 0;
+}
+.reportes__merma-cifras {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--color-tinta);
+  font-variant-numeric: tabular-nums;
+}
+.reportes__merma-cifras b {
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+}
+.reportes__merma-cifras .texto-ayuda {
+  white-space: nowrap;
+}
+.reportes__merma-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-xs) var(--espacio-sm);
+}
+
+/* Comprobantes (9b): cada sucursal con su cuota, sus estados y sus tipos */
+.reportes__subbloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+}
+.reportes__rotulo {
+  margin: var(--espacio-sm) 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 700;
+  color: var(--color-tinta-suave);
+}
+.reportes__fila--enlace {
+  display: block;
+  padding: 0;
+}
+.reportes__fila-enlace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--espacio-md);
+  min-block-size: var(--alto-control);
+  padding: var(--espacio-md) var(--espacio-lg);
+  color: inherit;
+  text-decoration: none;
+}
+.reportes__fila-enlace:active {
+  background: var(--color-accion-suave);
+}
+.reportes__fila-enlace .ui-icono {
+  color: var(--color-tinta-suave);
+}
+
+/* Exportar a Excel (solo el Administrador) */
+.reportes__exportar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  max-inline-size: 36rem;
+}
+.reportes__exportar .ui-boton {
+  align-self: stretch;
+}
+@media (min-width: 768px) {
+  .reportes__exportar .ui-boton {
+    align-self: flex-start;
+  }
+}
+.reportes__atras {
+  align-self: flex-start;
+  inline-size: auto;
+  padding-inline-start: 0;
+}
+/* En la tabla de stock de Reportes el mínimo y el saldo apilan su etiqueta bajo la cifra: así la tabla cabe a 768 px */
+.reportes__bloque .inventario__producto {
+  min-inline-size: 8rem;
+}
+.reportes__bloque .inventario__minimo,
+.reportes__bloque .inventario__saldo {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--espacio-xs);
+}
+.reportes__resultado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  scroll-margin-block-end: calc(var(--espacio-xxl) + 64px);
+}
+.reportes__resultado:empty {
+  display: none;
+}
+.reportes__bloque .ui-tabla th,
+.reportes__bloque .ui-tabla td {
+  padding-inline: var(--espacio-sm);
 }

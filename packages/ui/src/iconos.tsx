@@ -18,6 +18,7 @@ export {
   Clock as IconoReloj,
   Copy as IconoCopiar,
   Delete as IconoBorrar,
+  Download as IconoDescargar,
   Eye as IconoOjo,
   EyeOff as IconoOjoCerrado,
   House as IconoInicio,

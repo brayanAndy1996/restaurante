@@ -73,6 +73,8 @@ export interface OpcionesApi<T> {
    * leerla como JSON. Los errores siguen llegando como `ErrorApi`.
    */
   comoBlob?: boolean;
+  /** Lo que acepta la llamada (`Accept`); por defecto JSON, o PDF y JSON con `comoBlob`. Un `.xlsx` lo dice aquí. */
+  aceptar?: string;
 }
 
 /** Espera entre intentos, en milisegundos. El primer intento sale de inmediato. */
@@ -169,7 +171,9 @@ export async function llamar<T = void>(ruta: string, opciones: OpcionesApi<T> = 
   const token = opciones.sinToken ? null : tokenDe(ambito);
 
   const cabeceras: Record<string, string> = {
-    Accept: opciones.comoBlob ? 'application/pdf, application/json;q=0.9' : 'application/json',
+    Accept:
+      opciones.aceptar ??
+      (opciones.comoBlob ? 'application/pdf, application/json;q=0.9' : 'application/json'),
   };
   if (token) cabeceras.Authorization = `Bearer ${token}`;
   // Una sesión PIN trae el equipo en cada petición (criterio 37); `equipo` explícito manda sobre ella.

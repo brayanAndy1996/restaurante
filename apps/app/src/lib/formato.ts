@@ -41,6 +41,13 @@ export function fechaLarga(fecha: string): string {
   return `${dia} de ${MESES[mes - 1] ?? ''} de ${anio}`;
 }
 
+/** "diciembre de 2026" a partir de "2026-12" (mes sin día: no pasa por zonas horarias). */
+export function nombreDelMes(mes: string): string {
+  const [anio, numero] = mes.split('-').map(Number);
+  if (!anio || !numero) return mes;
+  return `${MESES[numero - 1] ?? ''} de ${anio}`;
+}
+
 /** Hora de Lima ("15:40") de un instante ISO. */
 export function horaDeLima(instante: string | Date): string {
   return new Intl.DateTimeFormat('es-PE', {

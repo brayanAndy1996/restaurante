@@ -115,8 +115,8 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 
 #### C7 · PWA (RF-81, RF-82, RF-83)
 
-- [ ] T31 · frontend · Reportes › Inventario y Reportes › Comprobantes con el enlace al panel; "Exportar a Excel" para el Administrador. (criterios 74 a 76)
-- [ ] T32 · frontend · Presupuesto (sin librería de Excel en la PWA). (criterio 77)
+- [x] T31 · frontend · Reportes › Inventario y Reportes › Comprobantes con el enlace al panel; "Exportar a Excel" para el Administrador. (criterios 74 a 76)
+- [x] T32 · frontend · Presupuesto (sin librería de Excel en la PWA). (criterio 77)
 - [ ] T33 · tester · Suite completa, lint, tipos, presupuesto y E2E.
 
 ### Fase D · Ataque, revisión y cierre

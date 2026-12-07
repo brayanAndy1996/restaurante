@@ -108,19 +108,24 @@ export function PieDeDatos({
   );
 }
 
-/** Las sucursales que el plan dejó fuera (criterio 5): se dicen, no se esconden. */
+/**
+ * Las sucursales que el plan dejó fuera (criterio 5): se dicen, no se esconden. `modulo` es el que les falta: Reportes
+ * en casi todos, Inventario en el stock, el kardex y las mermas (criterio 54).
+ */
 export function AvisoDeSucursalesSinModulo({
   sucursales,
+  modulo = 'Reportes',
 }: {
   sucursales: ReporteVentas['sucursalesSinModulo'];
+  modulo?: 'Reportes' | 'Inventario';
 }) {
   if (sucursales.length === 0) return null;
   const nombres = sucursales.map((s) => s.nombre).join(', ');
   return (
     <Aviso tipo="info" titulo="Faltan sucursales en este reporte">
       {sucursales.length === 1
-        ? `${nombres} no tiene Reportes en su plan, así que sus cifras no suman aquí.`
-        : `${nombres} no tienen Reportes en su plan, así que sus cifras no suman aquí.`}
+        ? `${nombres} no tiene ${modulo} en su plan, así que sus cifras no suman aquí.`
+        : `${nombres} no tienen ${modulo} en su plan, así que sus cifras no suman aquí.`}
     </Aviso>
   );
 }
@@ -130,10 +135,13 @@ export function ErrorDeReporte({
   error,
   onReintentar,
   reintentando,
+  porCodigo,
 }: {
   error: unknown;
   onReintentar: () => void;
   reintentando: boolean;
+  /** Lo que se dice distinto de lo habitual para un código (por ejemplo, el módulo que falta). */
+  porCodigo?: Record<string, string>;
 }) {
   const sinConexion = error instanceof ErrorApi && error.sinConexion;
   return (
@@ -149,6 +157,7 @@ export function ErrorDeReporte({
             MODULO_NO_INCLUIDO: 'Los reportes no están incluidos en el plan de esta sucursal.',
             PROHIBIDO: 'Tu usuario no puede ver los reportes.',
             NO_ENCONTRADO: 'No encontramos esa sucursal. Elige otra.',
+            ...porCodigo,
           })}
     </ErrorDeCarga>
   );

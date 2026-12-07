@@ -20,6 +20,17 @@ interface Props {
   sucursales: readonly { id: string; nombre: string }[];
   /** El nombre de la sucursal activa (lo que ve el Supervisor, sin selector). */
   nombreDeSucursal: string;
+  /**
+   * Qué se filtra: el periodo (Ventas, Control, Mermas), el mes (Comprobantes) o solo la sucursal (Stock, que es el saldo
+   * de ahora y no tiene periodo).
+   */
+  modo?: 'periodo' | 'mes' | 'sucursal';
+  /** Solo con `modo="mes"`: el mes elegido, los que se pueden elegir y qué hacer al cambiarlo. */
+  mes?: {
+    valor: string;
+    opciones: readonly { valor: string; etiqueta: string }[];
+    onCambio: (mes: string) => void;
+  };
   /** Lo que no viene queda como estaba; `null` quita el parámetro de la dirección. */
   onCambio: (cambios: {
     desde?: string | null;
@@ -40,7 +51,15 @@ function textoDelRango(f: Pick<Filtros, 'desde' | 'hasta'>): string {
  * Personalizado, de a lo más 93 días) y, para el Administrador, la sucursal. Viven en la dirección para compartirlos y
  * volver a ellos. "Hoy" es el día operativo de la sucursal, no la fecha del calendario.
  */
-export function FiltrosDeReporte({ filtros, hoy, sucursales, nombreDeSucursal, onCambio }: Props) {
+export function FiltrosDeReporte({
+  filtros,
+  hoy,
+  sucursales,
+  nombreDeSucursal,
+  modo = 'periodo',
+  mes,
+  onCambio,
+}: Props) {
   const [personalizado, setPersonalizado] = useState(false);
   const [borrador, setBorrador] = useState({ desde: filtros.desde, hasta: filtros.hasta });
   // Lo que cambia la dirección desde fuera (un periodo rápido, atrás en el navegador) vuelve a los campos.
@@ -74,21 +93,39 @@ export function FiltrosDeReporte({ filtros, hoy, sucursales, nombreDeSucursal, o
 
   return (
     <div className="reportes__filtros">
-      <CampoSeleccion
-        etiqueta="Periodo"
-        value={periodo}
-        onChange={(e) => cambiarPeriodo(e.target.value as PeriodoElegido)}
-        ayuda={periodo === 'PERSONALIZADO' ? undefined : textoDelRango(filtros)}
-        className="reportes__periodo"
-      >
-        {OPCIONES_DE_PERIODO.map((o) => (
-          <option key={o.valor} value={o.valor}>
-            {o.etiqueta}
-          </option>
-        ))}
-      </CampoSeleccion>
+      {modo === 'mes' && mes ? (
+        <CampoSeleccion
+          etiqueta="Mes"
+          value={mes.valor}
+          onChange={(e) => mes.onCambio(e.target.value)}
+          className="reportes__periodo"
+          ayuda="Por fecha de emisión del comprobante"
+        >
+          {mes.opciones.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.etiqueta}
+            </option>
+          ))}
+        </CampoSeleccion>
+      ) : null}
 
-      {periodo === 'PERSONALIZADO' ? (
+      {modo === 'periodo' ? (
+        <CampoSeleccion
+          etiqueta="Periodo"
+          value={periodo}
+          onChange={(e) => cambiarPeriodo(e.target.value as PeriodoElegido)}
+          ayuda={periodo === 'PERSONALIZADO' ? undefined : textoDelRango(filtros)}
+          className="reportes__periodo"
+        >
+          {OPCIONES_DE_PERIODO.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.etiqueta}
+            </option>
+          ))}
+        </CampoSeleccion>
+      ) : null}
+
+      {modo === 'periodo' && periodo === 'PERSONALIZADO' ? (
         <div className="reportes__fechas">
           <CampoTexto
             etiqueta="Desde"

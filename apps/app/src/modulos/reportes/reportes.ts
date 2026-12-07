@@ -1,14 +1,26 @@
 import {
+  ORIGENES_MERMA,
+  kardexRespuestaSchema,
+  reporteComprobantesSchema,
   reporteControlSchema,
-  sucursalRespuestaSchema,
+  reporteMermasSchema,
   reporteMozosSchema,
   reporteProductosSchema,
+  reporteStockSchema,
   reporteTurnosSchema,
   reporteVentasSchema,
+  sucursalRespuestaSchema,
+  type ComprobantesDeSucursal,
   type EventoDeControl,
+  type KardexRespuesta,
+  type OrigenMerma,
+  type PanelItem,
+  type ReporteComprobantes,
   type ReporteControl,
+  type ReporteMermas,
   type ReporteMozos,
   type ReporteProductos,
+  type ReporteStock,
   type ReporteTurnos,
   type ReporteVentas,
   type TurnoDeReporte,
@@ -21,7 +33,11 @@ import {
 import type { MedioPago } from '@restaurante/dominio';
 import Decimal from 'decimal.js';
 import { api } from '../../lib/api';
+import { diaDeLima, nombreDelMes } from '../../lib/formato';
 import { comoDecimal } from '../../lib/monto';
+import { FILTROS_VACIOS, direccionDeFiltros } from '../facturacion/facturacion';
+import { RUTA_PANEL_EN_AJUSTES, RUTA_PANEL_EN_CAJA } from '../facturacion/rutas';
+import { MOVIMIENTOS_POR_PAGINA } from '../inventario/inventario';
 
 /**
  * Reportes de ventas y de control (historia 009, criterios 46 a 51): las consultas, lo que viaja en la dirección y lo
@@ -29,14 +45,36 @@ import { comoDecimal } from '../../lib/monto';
  * se recalcula ninguno (solo el porcentaje y el largo de las barras, que no son dinero, y se sacan con `decimal.js`).
  */
 
-export const SECCIONES_DE_REPORTE = ['resumen', 'turnos', 'productos', 'mozos', 'control'] as const;
+/** Las vistas de cada grupo: Ventas (cuatro), Control, Inventario (stock, mermas y, al tocar un producto, su kardex) y Comprobantes. */
+export const SECCIONES_DE_VENTAS = ['resumen', 'turnos', 'productos', 'mozos'] as const;
+export const SECCIONES_DE_INVENTARIO = ['stock', 'mermas', 'kardex'] as const;
+export const SECCIONES_DE_REPORTE = [
+  ...SECCIONES_DE_VENTAS,
+  'control',
+  ...SECCIONES_DE_INVENTARIO,
+  'comprobantes',
+] as const;
 export type SeccionDeReporte = (typeof SECCIONES_DE_REPORTE)[number];
 
-/** Las cuatro vistas de "Ventas"; la quinta sección es "Control". */
-export type SeccionDeVentas = Exclude<SeccionDeReporte, 'control'>;
+export type SeccionDeVentas = (typeof SECCIONES_DE_VENTAS)[number];
+export type SeccionDeInventario = (typeof SECCIONES_DE_INVENTARIO)[number];
+/** Las dos listas de Inventario que se eligen arriba; el kardex se abre desde una fila. */
+export type VistaDeInventario = Exclude<SeccionDeInventario, 'kardex'>;
+
+export type GrupoDeReporte = 'ventas' | 'control' | 'inventario' | 'comprobantes';
 
 export const esSeccionDeVentas = (seccion: SeccionDeReporte): seccion is SeccionDeVentas =>
-  seccion !== 'control';
+  (SECCIONES_DE_VENTAS as readonly string[]).includes(seccion);
+
+export const esSeccionDeInventario = (seccion: SeccionDeReporte): seccion is SeccionDeInventario =>
+  (SECCIONES_DE_INVENTARIO as readonly string[]).includes(seccion);
+
+/** A qué grupo de arriba (Ventas, Control, Inventario o Comprobantes) pertenece una sección. */
+export function grupoDe(seccion: SeccionDeReporte): GrupoDeReporte {
+  if (esSeccionDeVentas(seccion)) return 'ventas';
+  if (esSeccionDeInventario(seccion)) return 'inventario';
+  return seccion === 'comprobantes' ? 'comprobantes' : 'control';
+}
 
 /** La sección que pide la dirección (`?ver=`); una desconocida cae en "Resumen". */
 export function seccionPedida(valor: string | null): SeccionDeReporte {
@@ -58,6 +96,22 @@ export const CLAVES_REPORTES = {
     ['reportes', alcance, 'productos', f.desde, f.hasta, f.sucursalId ?? 'todas', agrupar] as const,
   mozos: (alcance: string, f: FiltrosDeReporte) =>
     ['reportes', alcance, 'mozos', f.desde, f.hasta, f.sucursalId ?? 'todas'] as const,
+  stock: (alcance: string, sucursalId: string | null, control: ControlDeStockReporte) =>
+    ['reportes', alcance, 'stock', sucursalId ?? 'todas', control] as const,
+  kardex: (alcance: string, sucursalId: string | null, productoId: string) =>
+    ['reportes', alcance, 'kardex', sucursalId ?? 'activa', productoId] as const,
+  mermas: (alcance: string, f: FiltrosDeReporte, origen: OrigenMerma | null) =>
+    [
+      'reportes',
+      alcance,
+      'mermas',
+      f.desde,
+      f.hasta,
+      f.sucursalId ?? 'todas',
+      origen ?? 'todos',
+    ] as const,
+  comprobantes: (alcance: string, mes: string, sucursalId: string | null) =>
+    ['reportes', alcance, 'comprobantes', mes, sucursalId ?? 'todas'] as const,
   control: (alcance: string, f: FiltrosDeReporte, c: FiltrosDeControl) =>
     [
       'reportes',
@@ -375,4 +429,245 @@ export function largosDeBarras(montos: readonly string[]): number[] {
   return decimales.map((d) =>
     d === null || d.isNegative() ? 0 : d.div(techo).times(100).toDecimalPlaces(1).toNumber(),
   );
+}
+
+// =====================================================================================================================
+// Entrega 9b: inventario (stock, kardex y mermas) y comprobantes del mes (criterios 74 y 75)
+// =====================================================================================================================
+
+// --- Inventario -------------------------------------------------------------------------------------------------------
+
+export type ControlDeStockReporte = 'todos' | 'UNIDADES' | 'PORCIONES';
+
+/** El control de stock que pide la dirección (`?control=`); lo desconocido es "Todos". */
+export function controlPedido(valor: string | null): ControlDeStockReporte {
+  return valor === 'UNIDADES' || valor === 'PORCIONES' ? valor : 'todos';
+}
+
+/** El origen de merma que pide la dirección (`?origen=`); `null` son todos. */
+export function origenPedido(valor: string | null): OrigenMerma | null {
+  return ORIGENES_MERMA.find((o) => o === valor) ?? null;
+}
+
+/** `GET /reportes/inventario/stock` (criterio 54): `sucursalId` solo lo manda el Administrador; `null` es todas sus sucursales. */
+export const consultarStockReporte = (
+  sucursalId: string | null,
+  control: ControlDeStockReporte,
+  senal?: AbortSignal,
+): Promise<ReporteStock> => {
+  const parametros = new URLSearchParams();
+  if (sucursalId) parametros.set('sucursalId', sucursalId);
+  if (control !== 'todos') parametros.set('control', control);
+  const consulta = parametros.toString();
+  return api.get(`/reportes/inventario/stock${consulta ? `?${consulta}` : ''}`, {
+    esquema: reporteStockSchema,
+    ...(senal ? { senal } : {}),
+  });
+};
+
+/**
+ * `GET /reportes/inventario/kardex/:productoId` (criterio 56): lo mismo que el kardex de Inventario, de la sucursal que
+ * pide el Administrador (la activa si no pide ninguna; el Supervisor nunca manda `sucursalId`). `antesDe` pide la página
+ * que sigue.
+ */
+export const consultarKardexReporte = (
+  productoId: string,
+  sucursalId: string | null,
+  antesDe: number | null,
+  senal?: AbortSignal,
+): Promise<KardexRespuesta> => {
+  const parametros = new URLSearchParams({ limite: String(MOVIMIENTOS_POR_PAGINA) });
+  if (sucursalId) parametros.set('sucursalId', sucursalId);
+  if (antesDe) parametros.set('antesDe', String(antesDe));
+  return api.get(`/reportes/inventario/kardex/${productoId}?${parametros}`, {
+    esquema: kardexRespuestaSchema,
+    ...(senal ? { senal } : {}),
+  });
+};
+
+/** `GET /reportes/inventario/mermas` (criterio 57): 50 por página; `cursor` pide la que sigue. */
+export const consultarMermas = (
+  f: FiltrosDeReporte,
+  origen: OrigenMerma | null,
+  cursor: string | null,
+  senal?: AbortSignal,
+): Promise<ReporteMermas> =>
+  api.get(`/reportes/inventario/mermas?${consultaDe(f, { origen, cursor })}`, {
+    esquema: reporteMermasSchema,
+    ...(senal ? { senal } : {}),
+  });
+
+/** De dónde viene una merma, en palabras (criterio 57). */
+export const ETIQUETA_DE_ORIGEN_DE_MERMA: Record<OrigenMerma, string> = {
+  MERMA: 'Merma manual',
+  ANULACION: 'Ítem anulado',
+  CIERRE_DIA: 'Cierre del día',
+};
+
+/** Una cantidad de unidades o porciones: "1 unidad o porción", "12 unidades o porciones". */
+export const textoDeUnidades = (cantidad: number): string =>
+  plural(cantidad, 'unidad o porción', 'unidades o porciones');
+
+/**
+ * Los totales por origen siempre con los tres orígenes (también los que están en cero), en el orden de `ORIGENES_MERMA`;
+ * si se filtra por uno, solo ese: los otros no están en cero, no se pidieron.
+ */
+export function totalesDeMermas(
+  totales: ReporteMermas['totales'],
+  origen: OrigenMerma | null,
+): ReporteMermas['totales'] {
+  return ORIGENES_MERMA.filter((o) => origen === null || o === origen).map(
+    (o) =>
+      totales.find((t) => t.origen === o) ?? {
+        origen: o,
+        movimientos: 0,
+        cantidad: 0,
+        costo: '0.00',
+        sinCosto: 0,
+      },
+  );
+}
+
+/** El nombre de una sucursal por su id, con el de la activa como respaldo (el stock trae solo el id). */
+export function nombreDeSucursal(
+  id: string,
+  sucursales: readonly { id: string; nombre: string }[],
+  activa: { id: string; nombre: string } | null,
+): string {
+  return (
+    sucursales.find((s) => s.id === id)?.nombre ?? (activa?.id === id ? activa.nombre : 'Sucursal')
+  );
+}
+
+/** Cuántos productos de una sucursal no tienen stock (saldo en cero o negativo). */
+export const productosSinStock = (productos: ReporteStock['sucursales'][number]['productos']) =>
+  productos.filter((p) => p.saldo <= 0).length;
+
+// --- Comprobantes del mes ---------------------------------------------------------------------------------------------
+
+const ES_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** El mes de Lima de un instante, `AAAA-MM` (el mes de la fecha de emisión, criterio 61). */
+export const mesDeLima = (ahora: Date): string => diaDeLima(ahora).slice(0, 7);
+
+/** El mes que pide la dirección (`?mes=`); sin él, o con uno que no existe (antes del 2000 o mal escrito), el mes actual. */
+export function mesPedido(valor: string | null, mesActual: string): string {
+  return valor !== null && ES_MES.test(valor) && Number(valor.slice(0, 4)) >= 2000
+    ? valor
+    : mesActual;
+}
+
+/** El mes anterior a `AAAA-MM`. */
+function mesAnterior(mes: string): string {
+  const [anio = 0, numero = 1] = mes.split('-').map(Number);
+  return numero === 1 ? `${anio - 1}-12` : `${anio}-${String(numero - 1).padStart(2, '0')}`;
+}
+
+const conMayuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase('es-PE') + texto.slice(1);
+
+/** "Diciembre de 2026". */
+export const etiquetaDeMes = (mes: string): string => conMayuscula(nombreDelMes(mes));
+
+/**
+ * Los meses para elegir: el actual y los 23 anteriores, del más nuevo al más viejo. Si la dirección trae uno fuera de esa
+ * lista (un enlace compartido de hace años), se agrega para que el selector diga lo que se está viendo.
+ */
+export function opcionesDeMes(
+  mesActual: string,
+  elegido: string,
+  cuantos = 24,
+): { valor: string; etiqueta: string }[] {
+  const meses: string[] = [];
+  let mes = mesActual;
+  for (let i = 0; i < cuantos; i++) {
+    meses.push(mes);
+    mes = mesAnterior(mes);
+  }
+  if (!meses.includes(elegido)) {
+    meses.push(elegido);
+    meses.sort().reverse();
+  }
+  return meses.map((valor) => ({ valor, etiqueta: etiquetaDeMes(valor) }));
+}
+
+/** El primero y el último día del mes (`AAAA-MM`), para abrir el panel de comprobantes en ese mes. */
+export function rangoDeMes(mes: string): { desde: string; hasta: string } {
+  const [anio = 0, numero = 1] = mes.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(anio, numero, 0)).getUTCDate();
+  return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, '0')}` };
+}
+
+/** `GET /reportes/comprobantes` (criterio 60). */
+export const consultarComprobantes = (
+  mes: string,
+  sucursalId: string | null,
+  senal?: AbortSignal,
+): Promise<ReporteComprobantes> => {
+  const parametros = new URLSearchParams({ mes });
+  if (sucursalId) parametros.set('sucursalId', sucursalId);
+  return api.get(`/reportes/comprobantes?${parametros}`, {
+    esquema: reporteComprobantesSchema,
+    ...(senal ? { senal } : {}),
+  });
+};
+
+/** "1,200", "312": un conteo con coma de miles, como los montos. */
+export const cantidadConMiles = (n: number): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/**
+ * La cuota del plan dicha con palabras (criterio 75): "312 de 500 comprobantes del plan" y, si se pasó, "Excedente: 12".
+ * Un plan sin cuota solo cuenta lo emitido. La cuota no bloquea la emisión: el excedente se avisa, no se impide.
+ */
+export function textoDeCuota(cuota: ComprobantesDeSucursal['cuota']): {
+  principal: string;
+  excedente: string | null;
+  plan: string;
+} {
+  const emitidos = cantidadConMiles(cuota.emitidos);
+  return {
+    principal:
+      cuota.cuota === null
+        ? `${emitidos} ${cuota.emitidos === 1 ? 'comprobante emitido' : 'comprobantes emitidos'}`
+        : `${emitidos} de ${cantidadConMiles(cuota.cuota)} comprobantes del plan`,
+    excedente: cuota.excedente > 0 ? `Excedente: ${cantidadConMiles(cuota.excedente)}` : null,
+    plan: cuota.cuota === null ? `${cuota.plan.nombre} (sin cuota)` : cuota.plan.nombre,
+  };
+}
+
+/** Qué parte de la cuota se usó, de 0 a 100 (la barra no pasa de lleno aunque haya excedente); `null` sin cuota. */
+export function usoDeLaCuota(cuota: ComprobantesDeSucursal['cuota']): number | null {
+  if (cuota.cuota === null || cuota.cuota === 0) return null;
+  return Math.min(100, Math.round((cuota.emitidos / cuota.cuota) * 100));
+}
+
+/**
+ * La dirección del panel de comprobantes de 006 (criterio 64) para un estado (o los que tienen alerta) de un mes y una
+ * sucursal: el Administrador lo abre en Ajustes, con la sucursal elegida; el Supervisor, en Caja, que ya es la suya.
+ */
+export function direccionDelPanel(
+  quien: { esAdministrador: boolean },
+  {
+    mes,
+    estado,
+    alerta,
+    sucursalId,
+  }: {
+    mes: string;
+    estado?: PanelItem['estado'];
+    alerta?: boolean;
+    sucursalId?: string | null;
+  },
+): string {
+  const { desde, hasta } = rangoDeMes(mes);
+  const filtros = {
+    ...FILTROS_VACIOS,
+    desde,
+    hasta,
+    ...(estado ? { estado } : {}),
+    ...(alerta ? { alerta: true } : {}),
+    ...(quien.esAdministrador && sucursalId ? { sucursalId } : {}),
+  };
+  const base = quien.esAdministrador ? RUTA_PANEL_EN_AJUSTES : RUTA_PANEL_EN_CAJA;
+  return `${base}?${direccionDeFiltros(filtros)}`;
 }
