@@ -80,7 +80,11 @@ function comoObjeto(detalle: unknown): Detalle | null {
     : null;
 }
 
-const MONTO_DE_ACCION: Readonly<Record<AccionDeControl, string>> = {
+/**
+ * El campo del `detalle` de la auditoría donde cada acción guarda su monto (criterio 36). Es la única correspondencia:
+ * `montoDeDetalle` la lee y la API arma con ella la suma en SQL de `totales`, así las dos no pueden diferir.
+ */
+export const CAMPO_DE_MONTO_POR_ACCION: Readonly<Record<AccionDeControl, string>> = {
   anular_item: 'totalAnulado',
   anular_orden: 'totalAnulado',
   aplicar_descuento: 'monto',
@@ -115,7 +119,7 @@ export function montoDeDetalle(accion: string, detalle: unknown): string | null 
   if (!esAccionDeControl(accion)) return null;
   const objeto = comoObjeto(detalle);
   if (!objeto) return null;
-  const valor = objeto[MONTO_DE_ACCION[accion]];
+  const valor = objeto[CAMPO_DE_MONTO_POR_ACCION[accion]];
   if (typeof valor !== 'string' || !DECIMAL.test(valor)) return null;
   return aDosDecimales(valor);
 }
@@ -141,7 +145,7 @@ function textoNoVacio(valor: unknown): string | null {
 
 /**
  * Lo que se muestra del evento (criterio 36): el nombre del producto; "Toda la cuenta" en un descuento por cuenta;
- * "Orden de Mesa 4" (con las mesas) o "Venta de mostrador" en la anulación de una orden; el número de la nota
+ * "Orden de Mesa 4" (con las mesas; si el nombre de la mesa ya empieza con "Mesa", no se repite) o "Venta de mostrador" en la anulación de una orden; el número de la nota
  * (`BC01-00000003`) en una nota de crédito. `null` si el `detalle` está incompleto.
  */
 export function descripcionDeDetalle(accion: string, detalle: unknown): string | null {
@@ -163,7 +167,9 @@ export function descripcionDeDetalle(accion: string, detalle: unknown): string |
       const nombres = mesas
         .map((mesa) => textoNoVacio(comoObjeto(mesa)?.nombre))
         .filter((nombre): nombre is string => nombre !== null);
-      return nombres.length > 0 ? `Orden de Mesa ${nombres.join(', ')}` : 'Orden de Mesa';
+      // El nombre de una mesa puede ser solo el número ("4") o ya traer la palabra ("Mesa 9"): no se repite.
+      const conPalabra = nombres.map((nombre) => nombre.replace(/^mesa\s+/i, ''));
+      return conPalabra.length > 0 ? `Orden de Mesa ${conPalabra.join(', ')}` : 'Orden de Mesa';
     }
     case 'emitir_nota_credito':
       return textoNoVacio(objeto.numero);

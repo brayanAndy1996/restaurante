@@ -69,6 +69,9 @@ export interface FilaDeControl {
   autorizadoPorId: string | null;
   autorizacionId: string | null;
   motivo: string | null;
+  /** La entidad afectada (`orden` en una anulación de orden, cuyo `detalle` no repite el id de la orden). */
+  entidad: string | null;
+  entidadId: string | null;
   detalle: Record<string, unknown> | null;
 }
 

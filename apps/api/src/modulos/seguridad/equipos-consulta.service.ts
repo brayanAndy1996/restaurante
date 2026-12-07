@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import type { Transaction } from 'sequelize';
+import { Inject, Injectable } from '@nestjs/common';
+import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
+import { CONEXION_API } from '../../nucleo/base-de-datos';
 
 /**
  * Lecturas de `equipo` para otros módulos (historia 009): `seguridad` es dueño de la tabla y nadie más la consulta.
@@ -8,15 +9,22 @@ import type { Transaction } from 'sequelize';
  */
 @Injectable()
 export class EquiposConsultaService {
+  constructor(@Inject(CONEXION_API) private readonly conexion: Sequelize) {}
+
   /**
    * El nombre de cada equipo recordado pedido, también de los revocados (el reporte de control muestra desde qué equipo
    * se hizo cada acción, criterio 35). Un id de otra empresa o inexistente no aparece. Una sola consulta sin importar
-   * cuántos ids. Pendiente (9a, T13).
+   * cuántos ids.
    */
   async nombres(
-    _equipoIds: readonly string[],
-    _transaccion?: Transaction,
+    equipoIds: readonly string[],
+    transaccion?: Transaction,
   ): Promise<Map<string, string>> {
-    throw new Error('No implementado');
+    const ids = [...new Set(equipoIds.map((id) => id.toLowerCase()))];
+    const filas = await this.conexion.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM equipo WHERE id = ANY($1::uuid[])`,
+      { bind: [ids], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    return new Map(filas.map((f) => [f.id, f.nombre]));
   }
 }

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { CAMPO_DE_MONTO_POR_ACCION } from '@restaurante/dominio/reportes';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
@@ -34,6 +35,24 @@ function accionValida(accion: unknown): string {
 
 function detalleJson(detalle: unknown): string {
   return JSON.stringify(detalle ?? {}) ?? '{}';
+}
+
+/** Los intervalos `[desde, hasta)` por sucursal del reporte de control, como tabla en línea (`$1` a `$3`). */
+const SQL_INTERVALOS = `WITH i AS (
+  SELECT * FROM unnest($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS t(sucursal_id, desde, hasta)
+)`;
+
+/** El campo del `detalle` con el monto de cada acción de control: la misma correspondencia de `montoDeDetalle`. */
+const SQL_CAMPO_DE_MONTO = `CASE a.accion ${Object.entries(CAMPO_DE_MONTO_POR_ACCION)
+  .map(([accion, campo]) => `WHEN '${accion}' THEN '${campo}'`)
+  .join(' ')} END`;
+
+function bindIntervalos(filtro: Pick<FiltroDeControl, 'intervalos'>): [string[], Date[], Date[]] {
+  return [
+    filtro.intervalos.map((i) => i.sucursalId),
+    filtro.intervalos.map((i) => i.desde),
+    filtro.intervalos.map((i) => i.hasta),
+  ];
 }
 
 /**
@@ -99,28 +118,120 @@ export class AuditoriaService {
   /**
    * Una página de eventos de control (historia 009, criterio 34 y 40): las filas de `filtro` del más nuevo al más antiguo
    * por (`ocurrido_en`, `id`), a partir de `despuesDe` (excluyéndola) y a lo más `limite`. Es la única lectura de
-   * `auditoria` que hace el reporte de control. Pendiente (9a, T13).
+   * `auditoria` que hace el reporte de control. Corre en la transacción de la petición: la RLS limita a la empresa.
    */
   async eventosDeControl(
-    _filtro: FiltroDeControl & { despuesDe?: PosicionDeControl; limite: number },
+    filtro: FiltroDeControl & { despuesDe?: PosicionDeControl; limite: number },
   ): Promise<FilaDeControl[]> {
-    throw new Error('No implementado');
+    if (filtro.intervalos.length === 0 || filtro.acciones.length === 0) return [];
+    // `ocurrido_en` siempre lo escribe la API con su reloj (milisegundos), igual que el instante del cursor.
+    const filas = await this.conexion.query<{
+      id: string;
+      accion: string;
+      ocurrido_en: Date;
+      sucursal_id: string | null;
+      actor_usuario_id: string | null;
+      actor_superadministrador_id: string | null;
+      actor_sistema: string | null;
+      equipo_id: string | null;
+      autorizado_por_id: string | null;
+      autorizacion_id: string | null;
+      motivo: string | null;
+      entidad: string | null;
+      entidad_id: string | null;
+      detalle: Record<string, unknown> | null;
+    }>(
+      `${SQL_INTERVALOS}
+       SELECT a.id, a.accion, a.ocurrido_en, a.sucursal_id, a.actor_usuario_id, a.actor_superadministrador_id,
+              a.actor_sistema, a.equipo_id, a.autorizado_por_id, a.autorizacion_id, a.motivo, a.entidad, a.entidad_id,
+              a.detalle
+         FROM auditoria a JOIN i ON i.sucursal_id = a.sucursal_id
+        WHERE a.empresa_id = empresa_actual()
+          AND a.ocurrido_en >= i.desde AND a.ocurrido_en < i.hasta
+          AND a.accion = ANY($4::text[])
+          AND ($5::uuid IS NULL OR a.actor_usuario_id = $5 OR a.autorizado_por_id = $5)
+          AND ($6::timestamptz IS NULL OR (a.ocurrido_en, a.id) < ($6::timestamptz, $7::uuid))
+        ORDER BY a.ocurrido_en DESC, a.id DESC
+        LIMIT $8`,
+      {
+        bind: [
+          ...bindIntervalos(filtro),
+          [...filtro.acciones],
+          filtro.usuarioId ?? null,
+          filtro.despuesDe?.ocurridoEn ?? null,
+          filtro.despuesDe?.id ?? null,
+          filtro.limite,
+        ],
+        type: QueryTypes.SELECT,
+      },
+    );
+    return filas.map((f) => ({
+      id: f.id,
+      accion: f.accion,
+      ocurridoEn: f.ocurrido_en,
+      sucursalId: f.sucursal_id,
+      actorUsuarioId: f.actor_usuario_id,
+      actorSuperadministradorId: f.actor_superadministrador_id,
+      actorSistema: f.actor_sistema,
+      equipoId: f.equipo_id,
+      autorizadoPorId: f.autorizado_por_id,
+      autorizacionId: f.autorizacion_id,
+      motivo: f.motivo,
+      entidad: f.entidad,
+      entidadId: f.entidad_id,
+      detalle: f.detalle,
+    }));
   }
 
   /**
    * Por acción, cuántos eventos hay en todo el filtro y la suma de su monto, sumada en SQL con `NUMERIC` (criterio 36);
-   * no pagina. Pendiente (9a, T13).
+   * no pagina. Solo salen las acciones que tienen eventos. El monto de cada fila es el del `detalle` redondeado a 2
+   * decimales (la misma regla de `montoDeDetalle`); una fila sin monto cuenta pero no suma.
    */
-  async totalesDeControl(_filtro: FiltroDeControl): Promise<TotalDeControl[]> {
-    throw new Error('No implementado');
+  async totalesDeControl(filtro: FiltroDeControl): Promise<TotalDeControl[]> {
+    if (filtro.intervalos.length === 0 || filtro.acciones.length === 0) return [];
+    const filas = await this.conexion.query<{ accion: string; cantidad: number; monto: string }>(
+      `${SQL_INTERVALOS}
+       SELECT a.accion, count(*)::int AS cantidad,
+              coalesce(sum(m.monto), 0)::numeric(14, 2)::text AS monto
+         FROM auditoria a JOIN i ON i.sucursal_id = a.sucursal_id
+         CROSS JOIN LATERAL (
+           SELECT CASE WHEN jsonb_typeof(a.detalle -> c.campo) = 'string'
+                        AND a.detalle ->> c.campo ~ '^-?[0-9]+(\\.[0-9]+)?$'
+                       THEN round((a.detalle ->> c.campo)::numeric, 2) END AS monto
+             FROM (SELECT ${SQL_CAMPO_DE_MONTO} AS campo) c
+         ) m
+        WHERE a.empresa_id = empresa_actual()
+          AND a.ocurrido_en >= i.desde AND a.ocurrido_en < i.hasta
+          AND a.accion = ANY($4::text[])
+          AND ($5::uuid IS NULL OR a.actor_usuario_id = $5 OR a.autorizado_por_id = $5)
+        GROUP BY a.accion`,
+      {
+        bind: [...bindIntervalos(filtro), [...filtro.acciones], filtro.usuarioId ?? null],
+        type: QueryTypes.SELECT,
+      },
+    );
+    return filas.map((f) => ({ accion: f.accion, cantidad: f.cantidad, monto: f.monto }));
   }
 
   /**
    * Los ids distintos de las personas que aparecen como actor o autorizador en el filtro (criterio 38); `usuarioId` del
-   * filtro no se usa. Pendiente (9a, T13).
+   * filtro no se usa.
    */
-  async usuariosDeControl(_filtro: Omit<FiltroDeControl, 'usuarioId'>): Promise<string[]> {
-    throw new Error('No implementado');
+  async usuariosDeControl(filtro: Omit<FiltroDeControl, 'usuarioId'>): Promise<string[]> {
+    if (filtro.intervalos.length === 0 || filtro.acciones.length === 0) return [];
+    const filas = await this.conexion.query<{ id: string }>(
+      `${SQL_INTERVALOS}
+       SELECT DISTINCT p.id
+         FROM auditoria a JOIN i ON i.sucursal_id = a.sucursal_id
+         CROSS JOIN LATERAL (VALUES (a.actor_usuario_id), (a.autorizado_por_id)) AS p(id)
+        WHERE a.empresa_id = empresa_actual()
+          AND a.ocurrido_en >= i.desde AND a.ocurrido_en < i.hasta
+          AND a.accion = ANY($4::text[])
+          AND p.id IS NOT NULL`,
+      { bind: [...bindIntervalos(filtro), [...filtro.acciones]], type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => f.id);
   }
 }
 

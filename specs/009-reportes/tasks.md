@@ -59,7 +59,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C3 · Control (HU-36, RF-80)
 
-- [ ] T13 · backend · `AuditoriaService.eventosDeControl`, `totalesDeControl` y `usuariosDeControl`; `EquiposConsultaService.nombres`; `control.controller.ts` y `control.service.ts`. (criterios 33 a 41)
+- [x] T13 · backend · `AuditoriaService.eventosDeControl`, `totalesDeControl` y `usuariosDeControl`; `EquiposConsultaService.nombres`; `control.controller.ts` y `control.service.ts`. (criterios 33 a 41)
 - [ ] T14 · tester · Suite, lint y tipos; P1a a P4a en verde.
 
 #### C4 · PWA (HU-35, HU-36)

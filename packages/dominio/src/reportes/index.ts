@@ -16,6 +16,7 @@ export type {
 export { intervaloDeDiasOperativos } from './instantes';
 export {
   ACCIONES_DE_CONTROL,
+  CAMPO_DE_MONTO_POR_ACCION,
   TIPOS_EVENTO_CONTROL,
   accionDeTipo,
   accionesDeTipos,
