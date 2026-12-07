@@ -84,7 +84,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ---
 
-## Entrega 9b · Stock, comprobantes y Excel
+## Entrega 9b · Stock, comprobantes y Excel · 9b cerrada (2026-12-07)
 
 ### Fase A · Firmas (backend)
 
@@ -125,4 +125,9 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 - [x] T35 · orquestador · `git diff` desde el commit de la fase B de 9b: ningún commit de implementación tocó P1b a P4b ni las protegidas anteriores.
 - [x] T36 · revisor · Comparar con `spec.md` (criterios 54 a 77) y `CLAUDE.md`.
 - [x] T37 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
-- [ ] T38 · documentador · Commit de cierre de 9b y documentación; el orquestador lleva "Cambios propuestos a los documentos compartidos" a los documentos (paso 8).
+
+**Notas del orquestador (2026-12-07).** T33: el E2E de Reportes › Inventario y Comprobantes quedó en 117 de 117 (`b485411`). Para llegar ahí, el E2E encontró una falla ajena a 9b en Inventario (la búsqueda del ingreso de un documento repetido desde el día anterior no encontraba los ingresos de madrugada), corregida en `75216f2`. T34: dos rondas de ataque. La ronda 1 dio F1 (paginación de la exportación con clave repetida entre tipos), F2 (caracteres que XML prohíbe en el Excel) y O3 (`HEAD` a la exportación auditaba): pruebas `ronda1b-*` en `47f1a69` y corrección en `bfb970c`, que también corrige O6 (`Content-Disposition` en CORS); O7 (la PWA reintentaba la descarga) se corrigió en `165b80e`. La ronda 2 no encontró fallas. T35: los tres commits que tocan `apps/api/test/reportes-critica/` después de la fase B (`b7504d4`) solo agregan pruebas o corrigen el armado: `47f1a69` y `9e43921` agregan pruebas nuevas en rojo, y `173a4a3`, que su mensaje atribuye a test-writer, corrige el armado de S4 en `exportacion-montos.spec.ts` y `exportacion-auditoria.spec.ts` (15 líneas añadidas, ninguna borrada, sin cambiar aserciones). En la propia fase B, `b7504d4` ya había ampliado el criterio 1 de `alcance-reportes.spec.ts` a las diez rutas de 9a y 9b. T36: sin bloqueantes. El hallazgo 1 (criterio 68, reemisión de una nota) tiene prueba en `9e43921` y corrección en `2ec292a`; `sucursalesSinModulo` en `GET /reportes/comprobantes` (`2ec292a`), con su aviso en la PWA (`85c1bca`, que trae también «Sin plan asignado» y claves únicas en la lista de mermas). T37: corrida final sobre `85c1bca` (cifras en `plan.md`, «Medición de cierre de 9b»); `dd6c647` solo reformatea dos pruebas de la PWA.
+
+- [x] T38 · documentador · Commit de cierre de 9b y documentación; el orquestador lleva "Cambios propuestos a los documentos compartidos" a los documentos (paso 8).
+
+**Cierre de 9b (T37, 2026-12-07).** Suite completa de la API en tres grupos: 7704/7704 (406 archivos) sobre `85c1bca`. Dominio 1629, contratos 552, UI 113, PWA 1851 y web 294 de 295 (la falla es la prueba conocida del reloj, `apps/web/test/pedido-web.spec.tsx`, ajena a 009). E2E 117/117. Presupuesto de la PWA: 164.3 kB gzip de 170 kB.

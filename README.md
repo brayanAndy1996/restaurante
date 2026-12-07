@@ -81,7 +81,9 @@ La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-
 
 La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada e integrada en `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
 
-La entrega 9a de la especificación 009, «Reportes: ventas y control» (HU-35 y HU-36 completas; RF-79 y RF-80), está terminada **en la rama `claude/gracious-brahmagupta-k7330c`, todavía no integrada en `main`**. Su especificación, plan y tareas están en [`specs/009-reportes/`](specs/009-reportes/). Incluye la revisión y dos rondas de ataque adversarial sobre la ruta crítica (aislamiento, alcance por rol, cuadre de montos y fidelidad del control), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/ventas/resumen`, `/reportes/ventas/turnos`, `/reportes/ventas/productos`, `/reportes/ventas/mozos` y `/reportes/control`, y el destino **Reportes** de la PWA (`/reportes`), con Resumen, Turnos, Productos, Mozos y Control. Reportes entra en la barra del Supervisor y del Administrador: «Disponibilidad» queda dentro de Cocina para el Supervisor, y «Carta» dentro de Ajustes para el Administrador. La 9b (stock, kardex y mermas, estado de los comprobantes y el Excel del contador) está pendiente. Ver «Reportes: ventas y control (9a)» más abajo.
+La entrega 9a de la especificación 009, «Reportes: ventas y control» (HU-35 y HU-36 completas; RF-79 y RF-80), está terminada **en la rama `claude/gracious-brahmagupta-k7330c`, todavía no integrada en `main`**. Su especificación, plan y tareas están en [`specs/009-reportes/`](specs/009-reportes/). Incluye la revisión y dos rondas de ataque adversarial sobre la ruta crítica (aislamiento, alcance por rol, cuadre de montos y fidelidad del control), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/ventas/resumen`, `/reportes/ventas/turnos`, `/reportes/ventas/productos`, `/reportes/ventas/mozos` y `/reportes/control`, y el destino **Reportes** de la PWA (`/reportes`), con Resumen, Turnos, Productos, Mozos y Control. Reportes entra en la barra del Supervisor y del Administrador: «Disponibilidad» queda dentro de Cocina para el Supervisor, y «Carta» dentro de Ajustes para el Administrador. Ver «Reportes: ventas y control (9a)» más abajo.
+
+La entrega 9b de la especificación 009, «Reportes: stock, comprobantes y Excel» (HU-37 completa; RF-81 a RF-83), está terminada **en la misma rama, todavía no integrada en `main`**. Incluye dos rondas de ataque adversarial y una revisión sobre la ruta crítica (aislamiento, quién exporta, montos y auditoría del Excel), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/inventario/stock`, `/reportes/inventario/kardex/:productoId`, `/reportes/inventario/mermas`, `/reportes/comprobantes` y `/reportes/comprobantes/exportacion` (esta última, solo para el Administrador, descarga un `.xlsx`), y las pestañas Inventario y Comprobantes de **Reportes** en la PWA. Ver «Reportes: stock, comprobantes y Excel (9b)» más abajo.
 
 ## Requisitos
 
@@ -850,7 +852,7 @@ La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`)
 
 ### Límites conocidos
 
-- Pendiente de la 9b: stock, kardex, mermas, estado de los comprobantes y cuota, y el Excel del contador.
+- Lo de la 9b (stock, kardex, mermas, comprobantes, cuota y Excel) tiene su propia sección, más abajo.
 - Un cambio de boleta a factura baja las ventas netas aunque no se devuelva dinero: pregunta abierta al usuario (ver `specs/009-reportes/spec.md`, «Pendientes al cierre de 9a»).
 - Las fechas de los años 0001 a 0099 responden 400 «La fecha no existe», y la huella del cursor no incluye la hora de corte. Son observaciones aceptadas de la ronda 2 de ataque.
 - Los reportes leen en `READ COMMITTED`: cada respuesta cuadra por dentro, pero dos reportes pedidos durante cobros pueden diferir entre sí (riesgo de la especificación).
@@ -863,6 +865,47 @@ La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`)
 ```bash
 pnpm --filter @restaurante/api exec vitest run test/reportes-critica   # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
 pnpm --filter @restaurante/app e2e reportes.spec.ts                    # E2E de Reportes
+```
+
+## Reportes: stock, comprobantes y Excel (9b)
+
+La 9b completa el módulo `reportes` de la API con el stock, el kardex y las mermas (lecturas de Inventario), el estado de los comprobantes del mes con la cuota del plan, y la exportación a Excel para el contador. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/), y el plan guarda las decisiones de las dos rondas de ataque y de la revisión. En la PWA, **Reportes** tiene las pestañas **Inventario** (stock, mermas y el kardex de un producto) y **Comprobantes** (estado del mes, cuota y **Exportar a Excel**, solo para el Administrador).
+
+### Qué hace
+
+- **Stock** (RF-81): `GET /reportes/inventario/stock?sucursalId&control&buscar` trae el stock valorizado de cada sucursal del alcance, con el mismo cálculo que Inventario. Las sucursales sin `REPORTES` o sin `INVENTARIO` salen en `sucursalesSinModulo`.
+- **Kardex** (RF-81): `GET /reportes/inventario/kardex/:productoId?sucursalId&desde&hasta&antesDe&limite` muestra el kardex de Inventario de cualquier sucursal del alcance, sin cambiar la sucursal activa.
+- **Mermas** (RF-81): `GET /reportes/inventario/mermas?desde&hasta&sucursalId&origen&cursor` lista las mermas del rango con sus totales por origen (`MERMA`, `ANULACION` o `CIERRE_DIA`), del más nuevo al más antiguo y de a 50. El costo sale del movimiento guardado; las porciones y los movimientos sin costo no suman.
+- **Estado de comprobantes y cuota** (RF-82): `GET /reportes/comprobantes?mes&sucursalId` cuenta por estado y por tipo los comprobantes del mes por fecha de emisión, y muestra la cuota del plan con los emitidos y el excedente. Lo ven el Supervisor y el Administrador; el Cajero recibe 403.
+- **Excel para el contador** (HU-37, RF-83): `GET /reportes/comprobantes/exportacion?mes&sucursalId` devuelve un `.xlsx` solo para el Administrador: una fila por comprobante no simulado, con las notas de crédito en negativo, y una hoja «Resumen» con los totales. Si pasa de 50 000 filas, responde 422 `EXPORTACION_DEMASIADO_GRANDE` sin generar nada. Cada descarga con éxito deja una fila de auditoría `exportar_comprobantes`. El archivo se arma en la petición con `exceljs` y no se guarda en el servidor.
+
+### Cómo se relaciona con los demás módulos
+
+- Sin tablas ni SQL propio, como la 9a: lee por los servicios de consulta de Inventario (`InventarioConsultaService`, con la sucursal como parámetro), Facturación (`ComprobantesConsultaService`: estado del mes y filas del Excel), Plataforma (`SuscripcionService.consumoDeSucursales`), dentro de la transacción de la petición; la exportación escribe su fila de auditoría (`AuditoriaService.registrar`) en esa misma transacción.
+- Las reglas puras del Excel (el signo de las notas de crédito y el resumen por tipo y por estado) están en `packages/dominio/src/reportes/exportacion.ts`.
+
+### Decisiones de negocio tomadas
+
+- El mes de los comprobantes y del Excel es el de la fecha de emisión, que es la que ve SUNAT; las ventas siguen por día operativo (pregunta 14).
+- El Excel lo descarga solo el Administrador, porque lleva datos personales de clientes; el Supervisor ve el estado y la cuota de su sucursal (pregunta 15).
+- Los rechazados y anulados van en el Excel con su estado. Una reemisión dice a cuál documento reemplaza y qué documento modifica (criterio 68).
+
+### Límites conocidos
+
+- No hay límite de exportaciones simultáneas ni tope de tiempo para la transacción de la exportación: decisión pendiente del usuario (`specs/009-reportes/spec.md`, «Pendientes al cierre de 9b», (d)).
+- Por confirmar: el signo de las notas de crédito en el Excel, con un contador («Pendientes al cierre de 9a», (b)), y los textos con la forma `_xHHHH_`, abriendo el archivo en Excel («Pendientes al cierre de 9b», (e)).
+- `exceljs` 4.4.0 es la última versión publicada (diciembre de 2024). `pnpm audit` da dos avisos moderados en dependencias transitivas (`uuid` y `glob`), sin parche; ver `specs/009-reportes/plan.md`, «Revisión de 9b (T36)».
+- La pestaña Inventario se decide por el plan de la sucursal activa, no por la del filtro («Pendientes al cierre de 9b», (g)).
+- La descarga del Excel no se reintenta sola: un fallo se muestra y el usuario decide reintentar.
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/` (los archivos de 9b: aislamiento del Excel, alcance y estado del mes, montos del Excel, auditoría de la exportación, y las pruebas de las rondas de ataque y de la revisión).
+- **De desarrollo:** `apps/api/test/reportes/` (inventario, comprobantes, índices, la cabecera CORS del `Content-Disposition` y la medición del Excel, que no es protegida) y `packages/dominio/test/reportes/exportacion.spec.ts`.
+- **E2E:** `apps/app/e2e/reportes-inventario-comprobantes.spec.ts` recorre las pestañas de Inventario y Comprobantes y la descarga del Excel contra la API real.
+
+```bash
+pnpm --filter @restaurante/app e2e reportes-inventario-comprobantes.spec.ts   # E2E de Inventario y Comprobantes
 ```
 
 ## Pruebas
