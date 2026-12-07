@@ -1,6 +1,7 @@
 // spec: 009-reportes (pruebas protegidas)
 //
-// Ayudantes de las pruebas protegidas de la entrega 9a (ventas y control) de la historia 009. Solo usan contratos
+// Ayudantes de las pruebas protegidas de la entrega 9a (ventas y control) y, al final del archivo, de la entrega 9b
+// (stock, comprobantes y exportación a Excel) de la historia 009. Solo usan contratos
 // públicos y las fábricas protegidas de 006 (`fabrica-facturacion.ts`, que se importa y no se modifica): la API real con
 // `RelojManual`, el `SimuladorPse`, las empresas dadas de alta con `POST /plataforma/empresas`, los usuarios con
 // `POST /usuarios`, la carta de ejemplo de 004 (más la Bolsa plástica y la Mandarina de 006) por las rutas de `/carta`, y
@@ -12,6 +13,8 @@
 // la empresa (altas, carta, sesiones) nace en ese instante. Quien mueva el reloj (`Mundo.en`) abre sesiones nuevas con
 // `Mundo.tok`, que las pide y guarda hasta el siguiente movimiento.
 import { randomUUID } from 'node:crypto';
+import ExcelJS from 'exceljs';
+import type request from 'supertest';
 import {
   cuentaRespuestaSchema,
   reporteCajaSchema,
@@ -31,10 +34,13 @@ import {
   type UsuarioDePrueba,
 } from '../acceso/fabrica-plataforma';
 import { expect } from 'vitest';
+import { llamar } from '../carta-critica/fabrica-permisos-carta';
+import { emitirNota } from '../facturacion-critica/fabrica-notas';
 import { crearZona } from '../salon-critica/fabrica-p0p1';
 import {
   abrirTurno,
   activarSimulado,
+  admin,
   agregar,
   api,
   arrancarFact,
@@ -504,6 +510,8 @@ export class Mundo {
       /** Pagos y redondeo exactos (por ejemplo, el débito de `"40.00"` más el Yape de `"29.20"`). */
       literal?: { pagos: Libre[]; redondeo: string };
       rng?: () => number;
+      /** El cliente del comprobante (9b); sin él, una factura lleva `CLIENTE_RUC` y una boleta no lleva cliente. */
+      cliente?: Libre;
     } = {},
   ): Promise<{ comprobanteId: string; cobroId: string; total: string; cuerpo: Libre }> {
     const parte = o.parte ?? { tipo: 'TOTAL' };
@@ -518,7 +526,7 @@ export class Mundo {
       parte,
       formato,
       tipo,
-      ...(tipo === 'FACTURA' ? { cliente: CLIENTE_RUC } : {}),
+      ...(o.cliente ? { cliente: o.cliente } : tipo === 'FACTURA' ? { cliente: CLIENTE_RUC } : {}),
       pagos,
       redondeo,
     });
@@ -1103,4 +1111,805 @@ export function verificarCuadreDeVentas(r: ReporteVentas): void {
   }
   expect(r.ventasNetas).toBe(montoDe(centimos(v.total) - centimos(r.notasCredito.total)));
   expect(sumaDe(r.porSucursal, (x) => x.notasCredito)).toBe(r.notasCredito.total);
+}
+
+// ================================================================================================
+// Entrega 9b: stock, comprobantes y exportación a Excel
+// ================================================================================================
+
+export const RUTA_COMPROBANTES = '/reportes/comprobantes';
+export const RUTA_EXPORTACION = '/reportes/comprobantes/exportacion';
+export const RUTAS_9B = {
+  stock: '/reportes/inventario/stock',
+  kardex: '/reportes/inventario/kardex',
+  mermas: '/reportes/inventario/mermas',
+  comprobantes: RUTA_COMPROBANTES,
+  exportacion: RUTA_EXPORTACION,
+} as const;
+/** Las cinco rutas de 9b tal como las registra Nest (el kardex lleva el `:productoId`). */
+export const RUTAS_NEST_9B = [
+  '/reportes/inventario/stock',
+  '/reportes/inventario/kardex/:productoId',
+  '/reportes/inventario/mermas',
+  RUTA_COMPROBANTES,
+  RUTA_EXPORTACION,
+] as const;
+export const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** El mes del día D (`2026-12`). */
+export const MES_D = '2026-12';
+
+// ------------------------------------------------------------------------------------------------
+// Descargas y lectura del archivo con `exceljs`
+// ------------------------------------------------------------------------------------------------
+
+export interface Descarga {
+  status: number;
+  headers: Res['headers'];
+  /** El cuerpo tal como llegó (el archivo `.xlsx` o el JSON de un error). */
+  cuerpo: Buffer;
+  /** El cuerpo como texto si es JSON; vacío si no. */
+  texto: string;
+  /** El cuerpo ya leído si es JSON; `null` si no. */
+  json: Libre | null;
+}
+
+/** `GET` binario: devuelve el cuerpo sin interpretarlo (un `.xlsx` no es JSON). */
+export async function descargar(
+  ctx: AppFact,
+  token: string | undefined,
+  ruta: string,
+  consulta: Consulta = {},
+): Promise<Descarga> {
+  const peticion = llamar(ctx, token, {
+    metodo: 'get',
+    ruta: `${ruta}${cadena(consulta)}`,
+  }) as unknown as request.Test;
+  const res = await peticion.buffer(true).parse((r, terminar) => {
+    const trozos: Buffer[] = [];
+    r.on('data', (trozo: Buffer) => trozos.push(trozo));
+    r.on('end', () => terminar(null, Buffer.concat(trozos)));
+  });
+  const cuerpo = Buffer.isBuffer(res.body) ? (res.body as Buffer) : Buffer.alloc(0);
+  const esJson = String(res.headers['content-type'] ?? '').includes('json');
+  const texto = esJson ? cuerpo.toString('utf8') : '';
+  return {
+    status: res.status,
+    headers: res.headers,
+    cuerpo,
+    texto,
+    json: esJson && texto !== '' ? (JSON.parse(texto) as Libre) : null,
+  };
+}
+
+/** Exige 200 con el tipo de contenido de un `.xlsx` y devuelve el libro leído de vuelta. */
+export async function leerLibro(
+  d: Descarga,
+  contexto = 'la exportación',
+): Promise<ExcelJS.Workbook> {
+  if (d.status !== 200) {
+    throw new Error(
+      `${contexto} debía responder 200 y respondió ${d.status}: ${d.texto.slice(0, 300)}`,
+    );
+  }
+  expect(String(d.headers['content-type']), contexto).toContain(TIPO_XLSX);
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(d.cuerpo as unknown as ExcelJS.Buffer);
+  return libro;
+}
+
+/** El texto de una celda (una fecha, en ISO; una celda vacía, `''`). */
+export function textoDe(c: ExcelJS.Cell): string {
+  const v = c.value;
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === 'object') return c.text;
+  return String(v);
+}
+
+/** El valor de una celda de monto como texto con 2 decimales (`null` si está vacía); falla si no es numérica. */
+export function montoDeCelda(c: ExcelJS.Cell): string | null {
+  const v = c.value;
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'number') {
+    throw new Error(
+      `La celda ${c.address} debía ser un número y es ${typeof v}: ${JSON.stringify(v)}`,
+    );
+  }
+  const texto = v.toFixed(2);
+  return texto === '-0.00' ? '0.00' : texto;
+}
+
+export const HOJA_COMPROBANTES = 'Comprobantes';
+export const HOJA_RESUMEN = 'Resumen';
+
+/** Los 21 encabezados de la hoja "Comprobantes", en orden (criterio 66); el 18 se reconoce por su texto. */
+export const ENCABEZADOS_EXCEL: ReadonlyArray<string | RegExp> = [
+  'Fecha de emisión',
+  'Tipo',
+  'Serie',
+  'Número',
+  'Tipo de documento del cliente',
+  'Número de documento',
+  'Cliente',
+  'Moneda',
+  'Op. gravadas',
+  'Op. exoneradas',
+  'Op. inafectas',
+  'Op. gratuitas',
+  'Descuentos',
+  'IGV',
+  'ICBPER',
+  'Total',
+  'Estado ante SUNAT',
+  /modifica|reemplaza/i,
+  'Motivo',
+  'Sucursal',
+  'RUC del emisor',
+];
+
+export const CAMPOS_MONTO = [
+  'op_gravadas',
+  'op_exoneradas',
+  'op_inafectas',
+  'op_gratuitas',
+  'descuentos',
+  'igv',
+  'icbper',
+  'total',
+] as const;
+export type CampoMonto = (typeof CAMPOS_MONTO)[number];
+/** La columna (desde 1) de cada monto en la hoja "Comprobantes". */
+export const COLUMNA_DE_MONTO: Record<CampoMonto, number> = {
+  op_gravadas: 9,
+  op_exoneradas: 10,
+  op_inafectas: 11,
+  op_gratuitas: 12,
+  descuentos: 13,
+  igv: 14,
+  icbper: 15,
+  total: 16,
+};
+
+export const ETIQUETA_DE_TIPO: Record<string, string> = {
+  BOLETA: 'Boleta',
+  FACTURA: 'Factura',
+  NOTA_CREDITO_BOLETA: 'Nota de crédito (boleta)',
+  NOTA_CREDITO_FACTURA: 'Nota de crédito (factura)',
+};
+export const ETIQUETA_DE_ESTADO: Record<string, string> = {
+  POR_ENVIAR: 'Por enviar',
+  ENVIADO: 'Enviado',
+  ACEPTADO: 'Aceptado',
+  RECHAZADO: 'Rechazado',
+  ANULADO: 'Anulado',
+};
+
+export interface FilaDeExcel {
+  /** El número de fila en la hoja. */
+  n: number;
+  celdas: ExcelJS.Cell[];
+  fecha: Date | null;
+  tipo: string;
+  serie: string;
+  numero: number;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  cliente: string;
+  moneda: string;
+  montos: Record<CampoMonto, string | null>;
+  formatos: Record<CampoMonto, string | undefined>;
+  estado: string;
+  documento: string;
+  motivo: string;
+  sucursal: string;
+  ruc: string;
+}
+
+/** Los encabezados de la fila 1 y las filas de datos de la hoja "Comprobantes". */
+export function leerComprobantes(libro: ExcelJS.Workbook): {
+  hoja: ExcelJS.Worksheet;
+  encabezados: string[];
+  filas: FilaDeExcel[];
+} {
+  const hoja = libro.getWorksheet(HOJA_COMPROBANTES);
+  if (!hoja) throw new Error(`El libro no tiene la hoja "${HOJA_COMPROBANTES}"`);
+  const encabezados = ENCABEZADOS_EXCEL.map((_, i) => textoDe(hoja.getRow(1).getCell(i + 1)));
+  const filas: FilaDeExcel[] = [];
+  hoja.eachRow({ includeEmpty: false }, (fila, n) => {
+    if (n === 1) return;
+    const celdas = ENCABEZADOS_EXCEL.map((_, i) => fila.getCell(i + 1));
+    const c = (i: number) => celdas[i - 1]!;
+    const montos = {} as Record<CampoMonto, string | null>;
+    const formatos = {} as Record<CampoMonto, string | undefined>;
+    for (const campo of CAMPOS_MONTO) {
+      montos[campo] = montoDeCelda(c(COLUMNA_DE_MONTO[campo]));
+      formatos[campo] = c(COLUMNA_DE_MONTO[campo]).numFmt;
+    }
+    filas.push({
+      n,
+      celdas,
+      fecha: c(1).value instanceof Date ? (c(1).value as Date) : null,
+      tipo: textoDe(c(2)),
+      serie: textoDe(c(3)),
+      numero: Number(textoDe(c(4))),
+      tipoDocumento: textoDe(c(5)),
+      numeroDocumento: textoDe(c(6)),
+      cliente: textoDe(c(7)),
+      moneda: textoDe(c(8)),
+      montos,
+      formatos,
+      estado: textoDe(c(17)),
+      documento: textoDe(c(18)),
+      motivo: textoDe(c(19)),
+      sucursal: textoDe(c(20)),
+      ruc: textoDe(c(21)),
+    });
+  });
+  return { hoja, encabezados, filas };
+}
+
+export const claveDeFila = (f: { ruc: string; serie: string; numero: number }): string =>
+  `${f.ruc}|${f.serie}|${f.numero}`;
+
+/** El orden del archivo (criterio 66): RUC del emisor, serie y número, con comparación simple de texto. */
+export const porRucSerieNumero = (
+  a: { ruc: string; serie: string; numero: number },
+  b: { ruc: string; serie: string; numero: number },
+): number =>
+  a.ruc < b.ruc
+    ? -1
+    : a.ruc > b.ruc
+      ? 1
+      : a.serie < b.serie
+        ? -1
+        : a.serie > b.serie
+          ? 1
+          : a.numero - b.numero;
+
+/** Todo el texto de las celdas de las dos hojas del libro, para buscar lo que no debe estar. */
+export function textoDelLibro(libro: ExcelJS.Workbook): string {
+  const partes: string[] = [];
+  libro.eachSheet((hoja) => {
+    partes.push(hoja.name);
+    hoja.eachRow({ includeEmpty: false }, (fila) => {
+      fila.eachCell({ includeEmpty: false }, (celda) => partes.push(textoDe(celda)));
+    });
+  });
+  return partes.join('\n');
+}
+
+// ------------------------------------------------------------------------------------------------
+// Lo guardado: las filas de `comprobante` que el archivo debe reflejar (solo lectura)
+// ------------------------------------------------------------------------------------------------
+
+export type Guardado = {
+  id: string;
+  sucursal_id: string;
+  tipo: string;
+  serie: string;
+  numero: number;
+  fecha: string;
+  cliente_tipo_documento: string | null;
+  cliente_numero: string | null;
+  cliente_nombre: string | null;
+  moneda: string;
+  op_gravadas: string | null;
+  op_exoneradas: string | null;
+  op_inafectas: string | null;
+  op_gratuitas: string | null;
+  descuentos: string;
+  igv: string;
+  icbper: string;
+  total: string;
+  estado: string;
+  simulado: boolean;
+  afecta_a_id: string | null;
+  reemplaza_a_id: string | null;
+  motivo_nota: string | null;
+  motivo_reemplazo: string | null;
+  ruc: string;
+  sucursal_nombre: string;
+  o_tipo: string | null;
+  o_serie: string | null;
+  o_numero: number | null;
+};
+
+/**
+ * Los comprobantes de las sucursales con `fecha_emision` en el mes (`AAAA-MM`), tal como están guardados (montos como
+ * texto de `NUMERIC`). Sin los simulados, salvo que se pidan.
+ */
+export async function comprobantesGuardados(
+  empresaId: string,
+  mes: string,
+  sucursalIds: readonly string[],
+  opciones: { conSimulados?: boolean } = {},
+): Promise<Guardado[]> {
+  const r = await filas<Guardado>(
+    `SELECT c.id, c.sucursal_id, c.tipo, c.serie, c.numero::int AS numero, c.fecha_emision::text AS fecha,
+            c.cliente_tipo_documento, c.cliente_numero, c.cliente_nombre, c.moneda::text AS moneda,
+            c.op_gravadas::text AS op_gravadas, c.op_exoneradas::text AS op_exoneradas,
+            c.op_inafectas::text AS op_inafectas, c.op_gratuitas::text AS op_gratuitas,
+            c.descuentos::text AS descuentos, c.igv::text AS igv, c.icbper::text AS icbper, c.total::text AS total,
+            c.estado, c.simulado, c.afecta_a_id, c.reemplaza_a_id, c.motivo_nota, c.motivo_reemplazo,
+            c.emisor->>'ruc' AS ruc, c.sucursal->>'nombre' AS sucursal_nombre,
+            o.tipo AS o_tipo, o.serie AS o_serie, o.numero::int AS o_numero
+       FROM comprobante c
+       LEFT JOIN comprobante o ON o.empresa_id = c.empresa_id AND o.id = COALESCE(c.afecta_a_id, c.reemplaza_a_id)
+      WHERE c.empresa_id = $1
+        AND to_char(c.fecha_emision, 'YYYY-MM') = $2
+        AND c.sucursal_id = ANY($3::uuid[])
+        AND ($4::boolean OR NOT c.simulado)`,
+    [empresaId, mes, [...sucursalIds], opciones.conSimulados ?? false],
+  );
+  return r.sort(porRucSerieNumero);
+}
+
+/** El monto del archivo para un monto guardado: las notas de crédito van en negativo (criterio 67). */
+export const montoEsperadoEnExcel = (tipo: string, guardado: string): string => {
+  if (!tipo.startsWith('NOTA_CREDITO')) return guardado;
+  if (/^0+\.00$/.test(guardado)) return '0.00';
+  return `-${guardado}`;
+};
+
+/**
+ * Compara fila por fila (en el mismo orden) lo leído del archivo con lo guardado: la fecha como fecha, el tipo, la serie, el
+ * número, el cliente, los montos con su formato, el estado, el documento que modifica o reemplaza, el motivo, la
+ * sucursal y el RUC.
+ */
+export function compararConGuardados(filasDelArchivo: FilaDeExcel[], guardados: Guardado[]): void {
+  const esperados = [...guardados].sort(porRucSerieNumero);
+  expect(filasDelArchivo.map(claveDeFila)).toEqual(esperados.map(claveDeFila));
+  const CODIGO_SUNAT: Record<string, string> = { DNI: '1', CE: '4', RUC: '6', PASAPORTE: '7' };
+  filasDelArchivo.forEach((f, i) => {
+    const g = esperados[i]!;
+    const nombre = `${g.tipo} ${g.serie}-${g.numero}`;
+    expect(f.fecha, `${nombre}: la fecha es una fecha de Excel`).toBeInstanceOf(Date);
+    expect(f.fecha!.toISOString().slice(0, 10), `${nombre}: fecha de emisión`).toBe(g.fecha);
+    expect(f.celdas[0]!.numFmt, `${nombre}: formato de la fecha`).toMatch(/^dd\/mm\/yyyy$/i);
+    expect(f.tipo, `${nombre}: tipo`).toBe(ETIQUETA_DE_TIPO[g.tipo]);
+    expect(f.estado, `${nombre}: estado`).toBe(ETIQUETA_DE_ESTADO[g.estado]);
+    expect(f.moneda, `${nombre}: moneda`).toMatch(/PEN|sol/i);
+    expect(f.sucursal, `${nombre}: sucursal`).toBe(g.sucursal_nombre);
+    expect(f.ruc, `${nombre}: RUC del emisor`).toBe(g.ruc);
+    if (g.cliente_numero) {
+      expect(f.numeroDocumento, `${nombre}: documento del cliente`).toBe(g.cliente_numero);
+      expect(f.cliente, `${nombre}: nombre del cliente`).toBe(g.cliente_nombre);
+      expect(
+        [g.cliente_tipo_documento, CODIGO_SUNAT[g.cliente_tipo_documento!]],
+        `${nombre}: tipo de documento del cliente (${f.tipoDocumento})`,
+      ).toContain(f.tipoDocumento);
+    }
+    for (const campo of CAMPOS_MONTO) {
+      const guardado = g[campo];
+      if (guardado === null) {
+        expect(
+          [null, '0.00'],
+          `${nombre}: ${campo} sin valor guardado (Nuevo RUS) sale vacío o en cero`,
+        ).toContain(f.montos[campo]);
+        continue;
+      }
+      expect(f.montos[campo], `${nombre}: ${campo}`).toBe(montoEsperadoEnExcel(g.tipo, guardado));
+      expect(f.formatos[campo], `${nombre}: formato de ${campo}`).toBe('#,##0.00');
+    }
+    if (g.o_serie !== null) {
+      expect(f.documento, `${nombre}: documento que modifica o reemplaza`).toMatch(
+        new RegExp(`${g.o_serie}[^0-9]*0*${g.o_numero}(?![0-9])`),
+      );
+      expect(f.documento, `${nombre}: el tipo del documento`).toMatch(/boleta|factura/i);
+    } else {
+      expect(f.documento, `${nombre}: sin documento que modifique o reemplace`).toBe('');
+    }
+    if (g.motivo_nota !== null)
+      expect(f.motivo, `${nombre}: motivo de la nota`).toBe(g.motivo_nota);
+    if (g.motivo_nota === null && g.reemplaza_a_id === null) {
+      expect(f.motivo, `${nombre}: sin motivo`).toBe('');
+    }
+  });
+}
+
+// ------------------------------------------------------------------------------------------------
+// Escrituras por SQL (las únicas de la fase B de 9b): siempre con un actor fijado
+// ------------------------------------------------------------------------------------------------
+
+async function escribirComoAdmin(
+  empresaId: string,
+  sql: string,
+  parametros: unknown[] = [],
+  sinDisparadores = false,
+): Promise<number> {
+  const c = await admin();
+  await c.query('BEGIN');
+  try {
+    await c.query('SELECT fijar_contexto_empresa($1)', [empresaId]);
+    await c.query(`SELECT fijar_contexto_actor(NULL, NULL, NULL, 'prueba-reportes-9b')`);
+    if (sinDisparadores) await c.query('SET LOCAL session_replication_role = replica');
+    const r = await c.query(sql, parametros);
+    await c.query('COMMIT');
+    return r.rowCount ?? 0;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Deja como no simulados (`simulado = false`) los comprobantes de la empresa, salvo los dados. El modo de facturación de un
+ * emisor solo pasa de "sin configurar" a `SIMULADO` y nunca vuelve (006, criterio 122), y sin `SIMULADO` el simulador del
+ * PSE no acepta ni anula nada: el único modo de tener, en una prueba, notas de crédito, anulados, rechazados y
+ * reemisiones que no sean simulados es declararlos así después de emitirlos por las rutas de la API.
+ */
+export async function declararNoSimulados(
+  empresaId: string,
+  excepto: readonly string[] = [],
+): Promise<void> {
+  await escribirComoAdmin(
+    empresaId,
+    'UPDATE comprobante SET simulado = false WHERE empresa_id = $1 AND simulado AND id <> ALL($2::uuid[])',
+    [empresaId, [...excepto]],
+  );
+}
+
+/**
+ * Fabrica volumen: `cantidad` comprobantes de la fecha dada copiando el de `plantillaId` (sin cobro ni orden), con números
+ * que empiezan en `base + 1`. Sin disparadores, como en la medición de 9a.
+ */
+export async function fabricarComprobantes(
+  empresaId: string,
+  plantillaId: string,
+  cantidad: number,
+  base: number,
+  fecha: string,
+): Promise<void> {
+  const columnas = (
+    await filas<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'comprobante' ORDER BY ordinal_position`,
+    )
+  ).map((c) => c.column_name);
+  const cambios: Record<string, string> = {
+    id: 'gen_random_uuid()',
+    cobro_id: 'gen_random_uuid()',
+    orden_id: 'NULL',
+    numero_parte: 'NULL',
+    numero: `${base} + g`,
+    fecha_emision: `'${fecha}'::date`,
+    dia_operativo: `'${fecha}'::date`,
+    emitido_en: `('${fecha}'::date + time '12:00') AT TIME ZONE 'America/Lima'`,
+  };
+  const valores = columnas.map((c) => cambios[c] ?? `t.${c}`).join(', ');
+  await escribirComoAdmin(
+    empresaId,
+    `INSERT INTO comprobante (${columnas.join(', ')})
+     SELECT ${valores} FROM comprobante t CROSS JOIN generate_series(1, ${cantidad}) g WHERE t.id = '${plantillaId}'`,
+    [],
+    true,
+  );
+}
+
+/** Quita los comprobantes fabricados con `fabricarComprobantes` (los de esa fecha, salvo los de las plantillas). */
+export async function quitarFabricados(
+  empresaId: string,
+  fecha: string,
+  plantillas: readonly string[],
+): Promise<void> {
+  await escribirComoAdmin(
+    empresaId,
+    'DELETE FROM comprobante WHERE empresa_id = $1 AND fecha_emision = $2::date AND id <> ALL($3::uuid[])',
+    [empresaId, fecha, [...plantillas]],
+    true,
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// El libro de ejemplo de comprobantes de A en el mes de D (por las rutas de la API)
+// ------------------------------------------------------------------------------------------------
+
+export const CLIENTE_DNI_ALFA = {
+  tipoDocumento: 'DNI',
+  numero: '40000001',
+  nombre: 'Cliente Alfa Uno',
+};
+
+export interface Libro9b {
+  /** Los comprobantes por nombre: S1, S2 y S3, con sus notas, reemisión y factura de cambio. */
+  ids: Record<string, string>;
+  /** Los que se dejaron simulados (el modo del emisor E1 al emitirlos). */
+  simulados: string[];
+  turnoS1: string;
+  turnoS2: string;
+  turnoS3: string;
+}
+
+const libros = new WeakMap<Mundo, Promise<Libro9b>>();
+
+/**
+ * Arma una sola vez por mundo los comprobantes de A en diciembre de 2026 (el día D): en S1 una boleta aceptada, una con DNI,
+ * una factura, una por enviar, una enviada, un rechazado con su reemisión, una anulada con su nota, una devolución parcial
+ * y un cambio a factura; en S3, dos boletas; en S2 (otro emisor, Nuevo RUS), dos por enviar; más dos simulados (una boleta y
+ * su nota). Todo lo demás de E1 queda declarado como no simulado (ver `declararNoSimulados`).
+ */
+export function libro9b(m: Mundo): Promise<Libro9b> {
+  let p = libros.get(m);
+  if (!p) {
+    p = armarLibro9b(m);
+    libros.set(m, p);
+  }
+  return p;
+}
+
+async function armarLibro9b(m: Mundo): Promise<Libro9b> {
+  const A = m.A;
+  const ids: Record<string, string> = {};
+  const simulados: string[] = [];
+  const supervisor = await m.tok('A', 'supervisor', 'S1');
+  const mozo = await m.tok('A', 'mozo', 'S1');
+  const cajero = await m.tok('A', 'cajero', 'S1');
+  const turnoS1 = await m.abrirTurnoDe('A', 'cajero', 'S1', 'caja1');
+
+  const vender = async (
+    sucursal: Sucursal,
+    mozoToken: string,
+    cajeroToken: string,
+    turno: string,
+    o: { tipo?: 'BOLETA' | 'FACTURA'; cliente?: Libre; lineas?: Array<[NombreLinea, number]> } = {},
+  ) => {
+    const cuenta = o.lineas
+      ? await m.cuenta('A', sucursal, mozoToken, o.lineas)
+      : await m.cuentaC('A', sucursal, mozoToken);
+    const r = await m.cobrarParte(cuenta, cajeroToken, turno, {
+      pagos: 'EFECTIVO',
+      ...(o.tipo ? { tipo: o.tipo } : {}),
+      ...(o.cliente ? { cliente: o.cliente } : {}),
+    });
+    return {
+      id: r.comprobanteId,
+      total: r.total,
+      numero: (r.cuerpo.comprobante as Libre).numero as string,
+    };
+  };
+  const aceptar = (id: string) => procesar(m.ctx, A.id, id);
+  const anular = async (token: string, id: string, total: string, motivo: string) => {
+    await aceptar(id);
+    const nota = await emitirNota(m.ctx, token, {
+      comprobanteId: id,
+      tipo: 'ANULACION',
+      total,
+      motivo,
+    });
+    const notaId = (nota.nota as Libre).id as string;
+    await aceptar(notaId);
+    return notaId;
+  };
+  const hijoDe = async (columna: 'afecta_a_id' | 'reemplaza_a_id', id: string): Promise<string> => {
+    const r = await filas<{ id: string }>(`SELECT id FROM comprobante WHERE ${columna} = $1`, [id]);
+    if (r.length !== 1) throw new Error(`Se esperaba un comprobante con ${columna} = ${id}`);
+    return r[0]!.id;
+  };
+
+  // S1 (emisor E1, `SIMULADO` al emitir: se declaran no simulados al final)
+  const aceptada = await vender('S1', mozo, cajero, turnoS1);
+  await aceptar(aceptada.id);
+  ids.s1Aceptada = aceptada.id;
+  const conDni = await vender('S1', mozo, cajero, turnoS1, { cliente: CLIENTE_DNI_ALFA });
+  await aceptar(conDni.id);
+  ids.s1ConDni = conDni.id;
+  const factura = await vender('S1', mozo, cajero, turnoS1, { tipo: 'FACTURA' });
+  await aceptar(factura.id);
+  ids.s1Factura = factura.id;
+  ids.s1PorEnviar = (await vender('S1', mozo, cajero, turnoS1)).id;
+
+  m.ctx.pse.reglas.responderPendiente(1);
+  const enviado = await vender('S1', mozo, cajero, turnoS1);
+  await aceptar(enviado.id);
+  m.ctx.pse.reglas.limpiar();
+  ids.s1Enviado = enviado.id;
+
+  const rechazada = await vender('S1', mozo, cajero, turnoS1);
+  m.ctx.pse.reglas.rechazarNumero(rechazada.numero, {
+    codigo: '2800',
+    mensaje: 'Rechazo de prueba',
+  });
+  await aceptar(rechazada.id);
+  m.ctx.pse.reglas.limpiar();
+  exigirEstado(
+    await api(
+      m.ctx,
+      supervisor,
+      'post',
+      `/facturacion/comprobantes/${rechazada.id}/reemision`,
+      { tipo: 'BOLETA' },
+      { 'Idempotency-Key': randomUUID() },
+    ),
+    201,
+    'Reemitir el rechazado (006)',
+  );
+  ids.s1Rechazada = rechazada.id;
+  ids.s1Reemision = await hijoDe('reemplaza_a_id', rechazada.id);
+  await aceptar(ids.s1Reemision);
+
+  const anulada = await vender('S1', mozo, cajero, turnoS1);
+  ids.s1Anulada = anulada.id;
+  ids.s1NotaAnulacion = await anular(supervisor, anulada.id, anulada.total, 'Venta mal digitada');
+
+  const devuelta = await vender('S1', mozo, cajero, turnoS1);
+  await aceptar(devuelta.id);
+  const detalle = await api(m.ctx, supervisor, 'get', `/facturacion/comprobantes/${devuelta.id}`);
+  exigirEstado(detalle, 200, 'Detalle del comprobante (006)');
+  const nota = await emitirNota(m.ctx, supervisor, {
+    comprobanteId: devuelta.id,
+    tipo: 'DEVOLUCION',
+    motivo: 'El lomo llegó frío',
+    total: '28.00',
+    lineas: [{ posicion: posicionDe(detalle.body, /Lomo/), cantidad: 1 }],
+    devolucion: {
+      turnoId: turnoS1,
+      pagos: [{ medio: 'EFECTIVO', monto: '28.00' }],
+      redondeo: '0.00',
+    },
+  });
+  ids.s1Devuelta = devuelta.id;
+  ids.s1NotaDevolucion = (nota.nota as Libre).id as string;
+  await aceptar(ids.s1NotaDevolucion);
+
+  const cambiada = await vender('S1', mozo, cajero, turnoS1);
+  await aceptar(cambiada.id);
+  await emitirNota(m.ctx, supervisor, {
+    comprobanteId: cambiada.id,
+    tipo: 'CAMBIO_A_FACTURA',
+    motivo: 'El cliente pidió factura',
+    total: cambiada.total,
+    cliente: CLIENTE_RUC,
+  });
+  ids.s1Cambiada = cambiada.id;
+  ids.s1NotaCambio = await hijoDe('afecta_a_id', cambiada.id);
+  ids.s1FacturaDeCambio = await hijoDe('reemplaza_a_id', cambiada.id);
+
+  // Dos simulados: una boleta y su nota de crédito (se quedan con la marca con que se emitieron).
+  const simulada = await vender('S1', mozo, cajero, turnoS1);
+  ids.s1Simulada = simulada.id;
+  ids.s1NotaSimulada = await anular(supervisor, simulada.id, simulada.total, 'Nota de un simulado');
+  simulados.push(ids.s1Simulada, ids.s1NotaSimulada);
+
+  // S3 (mismo emisor E1, otras series)
+  const supervisorS3 = await m.tok('A', 'supervisorS3', 'S3');
+  const cajeroS3 = await m.tok('A', 'cajeroS3', 'S3');
+  const turnoS3 = await m.abrirTurnoDe('A', 'cajeroS3', 'S3', 'caja1');
+  const s3a = await vender('S3', supervisorS3, cajeroS3, turnoS3);
+  await aceptar(s3a.id);
+  ids.s3Aceptada = s3a.id;
+  ids.s3PorEnviar = (await vender('S3', supervisorS3, cajeroS3, turnoS3)).id;
+
+  // S2 (emisor E2, Nuevo RUS, sin modo de facturación: nunca simulados, siempre por enviar)
+  const supervisorS2 = await m.tok('A', 'supervisorS2', 'S2');
+  const turnoS2 = await abrirTurno(m.ctx, supervisorS2, (await A.cajas()).S2!.caja1, '100.00');
+  ids.s2Uno = (await vender('S2', supervisorS2, supervisorS2, turnoS2)).id;
+  ids.s2Dos = (await vender('S2', supervisorS2, supervisorS2, turnoS2)).id;
+
+  await declararNoSimulados(A.id, simulados);
+  return { ids, simulados, turnoS1, turnoS2, turnoS3 };
+}
+
+/**
+ * Dos cobros de S1 en el borde de dos meses, con el reloj de la API movido hacia adelante (por eso se arma al final): uno a las
+ * 23:30 del 31 de diciembre (diciembre; en UTC ya es enero) y otro a las 00:30 del 1 de enero (enero de fecha de emisión, aunque
+ * su día operativo es el 31 de diciembre por la hora de corte de las 05:00).
+ */
+export async function bordeDeMes(
+  m: Mundo,
+  simulados: readonly string[] = [],
+): Promise<{ finDeDiciembre: string; inicioDeEnero: string }> {
+  await m.en('2026-12-31T23:30:00-05:00');
+  const turno = await m.abrirTurnoDe('A', 'cajero2', 'S1', 'caja2');
+  const unaVenta = async () => {
+    const cuenta = await m.cuentaC('A', 'S1', await m.tok('A', 'mozo', 'S1'));
+    const r = await m.cobrarParte(cuenta, await m.tok('A', 'cajero2', 'S1'), turno, {
+      pagos: 'EFECTIVO',
+    });
+    return r.comprobanteId;
+  };
+  const finDeDiciembre = await unaVenta();
+  await m.en('2027-01-01T00:30:00-05:00');
+  const inicioDeEnero = await unaVenta();
+  await declararNoSimulados(m.A.id, simulados);
+  return { finDeDiciembre, inicioDeEnero };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Productos con precio al azar (propiedad de montos) y una venta de un producto
+// ------------------------------------------------------------------------------------------------
+
+export interface ProductoAlAzar {
+  id: string;
+  precio: string;
+  afectacion: 'GRAVADO' | 'EXONERADO' | 'INAFECTO';
+}
+
+/** `n` productos con precio entre `"0.01"` y `"99999.99"` (el primero y el segundo, justo los extremos) y afectación al azar. */
+export async function crearProductosAlAzar(
+  m: Mundo,
+  rng: () => number,
+  n: number,
+): Promise<ProductoAlAzar[]> {
+  const admin = await m.tok('A', 'admin', null);
+  const familia = await api(m.ctx, admin, 'post', '/carta/familias', {
+    nombre: `Precios al azar ${randomUUID().slice(0, 6)}`,
+  });
+  exigirEstado(familia, 201, 'Crear la familia (003)');
+  const afectaciones = ['GRAVADO', 'EXONERADO', 'INAFECTO'] as const;
+  const productos: ProductoAlAzar[] = [];
+  for (let i = 0; i < n; i++) {
+    const centimosDelPrecio =
+      i === 0
+        ? 1n
+        : i === 1
+          ? 9_999_999n
+          : BigInt(entre(rng, 1, Math.min(9_999_999, 10 ** entre(rng, 1, 7) - 1)));
+    const precio = montoDe(centimosDelPrecio);
+    const afectacion = afectaciones[i < 2 ? 0 : entre(rng, 0, 2)]!;
+    const res = await api(m.ctx, admin, 'post', '/carta/productos', {
+      familiaId: familia.body.id,
+      tipo: 'SIMPLE',
+      nombre: `Producto ${i + 1} ${randomUUID().slice(0, 6)}`,
+      precio,
+      estacionId: null,
+      tipoControlStock: 'SIN_CONTROL',
+      afectacionIgv: afectacion,
+    });
+    exigirEstado(res, 201, `Crear el producto de ${precio} (003)`);
+    productos.push({ id: res.body.id as string, precio, afectacion });
+  }
+  return productos;
+}
+
+/** Vende una unidad de un producto en una mesa nueva y la cobra en efectivo (una factura si pasa de `"700.00"`). */
+export async function venderProducto(
+  m: Mundo,
+  sucursal: Sucursal,
+  mozoToken: string,
+  cajeroToken: string,
+  turno: string,
+  producto: ProductoAlAzar,
+): Promise<{ comprobanteId: string; total: string }> {
+  const mesaId = await m.mesaNueva('A', sucursal);
+  const abrir = await escribir(m.ctx, mozoToken, 'post', '/ordenes', {
+    id: randomUUID(),
+    mesaId,
+    comensales: 1,
+  });
+  exigirEstado(abrir, 201, 'Abrir la mesa (004)');
+  const ordenId = abrir.body.id as string;
+  exigirEstado(
+    await escribir(m.ctx, mozoToken, 'post', `/ordenes/${ordenId}/envios`, {
+      id: randomUUID(),
+      lineas: [{ productoId: producto.id, modificadorIds: [], cantidad: 1 }],
+    }),
+    201,
+    'Enviar la comanda (004)',
+  );
+  const r = await m.cobrarParte({ ordenId }, cajeroToken, turno, {
+    pagos: 'EFECTIVO',
+    tipo: centimos(producto.precio) > 70_000n ? 'FACTURA' : 'BOLETA',
+  });
+  return { comprobanteId: r.comprobanteId, total: r.total };
+}
+
+/** Emite la nota de crédito que anula un comprobante (lo acepta antes) y la acepta; devuelve el id de la nota. */
+export async function anularConNota(
+  m: Mundo,
+  empresa: 'A' | 'B',
+  supervisorToken: string,
+  comprobanteId: string,
+  total: string,
+  motivo: string,
+): Promise<string> {
+  await procesar(m.ctx, m.empresa(empresa).id, comprobanteId);
+  const nota = await emitirNota(m.ctx, supervisorToken, {
+    comprobanteId,
+    tipo: 'ANULACION',
+    total,
+    motivo,
+  });
+  const id = (nota.nota as Libre).id as string;
+  await procesar(m.ctx, m.empresa(empresa).id, id);
+  return id;
 }

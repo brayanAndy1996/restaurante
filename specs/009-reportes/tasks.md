@@ -94,10 +94,10 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`.
 
-- [ ] P1b · test-writer · `aislamiento-exportacion.spec.ts`: ninguna fila, nombre ni RUC de B en el archivo de A, con 20 exportaciones de A y B a la vez; `sucursalId` de B 404 sin archivo. (criterio 72)
-- [ ] P2b · test-writer · `alcance-reportes-9b.spec.ts`: el estado del mes para Supervisor, Administrador y Cajero, sucursal de B (63); la exportación solo para el Administrador, los demás roles 403, encabezados (65); con sucursales suspendidas (73). (criterios 63, 65, 73)
-- [ ] P3b · test-writer · `exportacion-montos.spec.ts`: una fila por comprobante no simulado del mes por fecha de emisión, en orden, con las columnas exactas (66); montos leídos de vuelta iguales a los guardados con montos al azar, notas en negativo, fechas como fecha (67); "Resumen" igual a la suma de las filas (69). (criterios 66, 67, 69)
-- [ ] P4b · test-writer · `exportacion-auditoria.spec.ts`: una fila `exportar_comprobantes` exacta por exportación con 200, ninguna con rechazos ni con el 422. (criterio 71)
+- [x] P1b · test-writer · `aislamiento-exportacion.spec.ts`: ninguna fila, nombre ni RUC de B en el archivo de A, con 20 exportaciones de A y B a la vez; `sucursalId` de B 404 sin archivo. (criterio 72)
+- [x] P2b · test-writer · `alcance-reportes-9b.spec.ts`: el estado del mes para Supervisor, Administrador y Cajero, sucursal de B (63); la exportación solo para el Administrador, los demás roles 403, encabezados (65); con sucursales suspendidas (73). (criterios 63, 65, 73)
+- [x] P3b · test-writer · `exportacion-montos.spec.ts`: una fila por comprobante no simulado del mes por fecha de emisión, en orden, con las columnas exactas (66); montos leídos de vuelta iguales a los guardados con montos al azar, notas en negativo, fechas como fecha (67); "Resumen" igual a la suma de las filas (69). (criterios 66, 67, 69)
+- [x] P4b · test-writer · `exportacion-auditoria.spec.ts`: una fila `exportar_comprobantes` exacta por exportación con 200, ninguna con rechazos ni con el 422. (criterio 71)
 - [ ] R2 · tester · Confirmar que P1b a P4b fallan por la razón esperada y que todo lo demás sigue en verde. La fase B se commitea entera.
 
 ### Fase C · Implementación por grupo

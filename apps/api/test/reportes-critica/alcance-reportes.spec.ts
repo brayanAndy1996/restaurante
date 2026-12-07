@@ -1,6 +1,6 @@
 // spec: 009-reportes (pruebas protegidas)
 //
-// P2a · Alcance por rol (ruta crítica), 009 criterios 1 a 8, sobre las cinco rutas de la entrega 9a:
+// P2a · Alcance por rol (ruta crítica), 009 criterios 1 a 8, sobre las cinco rutas de la entrega 9a (y, en el criterio 1, las de 9b):
 // `GET /reportes/ventas/{resumen,turnos,productos,mozos}` y `GET /reportes/control`.
 //
 // - 1: rutas (todas GET bajo `/reportes`, con la guarda de módulo y alcance, ninguna pública, el módulo sin rutas fuera).
@@ -12,6 +12,11 @@
 // - 6: rango por defecto, inválido, invertido, de más de 93 días y en el futuro.
 // - 7: con sucursales suspendidas, los reportes responden igual.
 // - 8: solo lectura: sin escrituras, `Cache-Control: private, no-store`, un cobro simultáneo no espera.
+//
+// Ajuste (9b, fase B): el test del criterio 1 "las rutas de 9a y 9b existen…" ahora exige las diez rutas del módulo (las cinco
+// de 9a y las cinco de 9b de `RUTAS_NEST_9B`: stock, kardex, mermas, comprobantes y exportación). Las nueve de lectura tienen
+// alcance `SUCURSAL`; la exportación a Excel (`/reportes/comprobantes/exportacion`) tiene alcance `EMPRESA` (solo el
+// Administrador, criterio 65). La segunda prueba pide al menos diez rutas en el módulo. Ningún otro criterio de 9a cambia.
 //
 // Lecturas de la especificación:
 // - "Todas las rutas de 9a" son las cinco de arriba. Las guardas se leen de los metadatos de Nest de cada ruta
@@ -52,7 +57,9 @@ import {
   leer,
   Mundo,
   pedir,
+  RUTA_EXPORTACION,
   RUTAS_9A,
+  RUTAS_NEST_9B,
   TODAS_LAS_RUTAS_9A,
   type Consulta,
   type Ejemplo,
@@ -156,15 +163,15 @@ describe('criterio 1 · rutas', () => {
     return alMetodo ?? (Reflect.getMetadata(clave, r.controlador) as unknown);
   };
 
-  it('las cinco rutas de 9a existen, son GET bajo /reportes y llevan la guarda de módulo, de sucursal y de alcance, y ninguna es pública', () => {
+  it('las diez rutas de 9a y 9b existen, son GET bajo /reportes y llevan la guarda de módulo, de sucursal y de alcance, y ninguna es pública', () => {
     const rutas = rutasDeNest(m.ctx.app).filter((r) => r.ruta.startsWith('/reportes'));
-    for (const esperada of TODAS_LAS_RUTAS_9A) {
+    for (const esperada of [...TODAS_LAS_RUTAS_9A, ...RUTAS_NEST_9B]) {
       expect(
         rutas.some((r) => r.ruta === esperada && r.metodo === 'GET'),
         `GET ${esperada} está registrada`,
       ).toBe(true);
     }
-    expect(rutas.length).toBeGreaterThanOrEqual(5);
+    expect(rutas.length).toBeGreaterThanOrEqual(10);
     for (const r of rutas) {
       const nombre = `${r.metodo} ${r.ruta}`;
       expect(r.metodo, nombre).toBe('GET');
@@ -173,10 +180,13 @@ describe('criterio 1 · rutas', () => {
       expect(metadato(ALCANCE_DE_REPORTES, r), `${nombre} tiene alcance de reportes`).toBeDefined();
       expect(metadato(PUBLICA, r), `${nombre} no es pública`).toBeFalsy();
     }
-    // Las cinco de 9a son de alcance SUCURSAL (Supervisor o Administrador).
-    for (const esperada of TODAS_LAS_RUTAS_9A) {
+    // Las de lectura (9a y las cuatro de lectura de 9b) son de alcance SUCURSAL (Supervisor o Administrador); la exportación a
+    // Excel es de alcance EMPRESA (solo el Administrador).
+    for (const esperada of [...TODAS_LAS_RUTAS_9A, ...RUTAS_NEST_9B]) {
       const r = rutas.find((x) => x.ruta === esperada)!;
-      expect(metadato(ALCANCE_DE_REPORTES, r)).toBe('SUCURSAL');
+      expect(metadato(ALCANCE_DE_REPORTES, r), esperada).toBe(
+        esperada === RUTA_EXPORTACION ? 'EMPRESA' : 'SUCURSAL',
+      );
     }
   });
 
@@ -189,7 +199,7 @@ describe('criterio 1 · rutas', () => {
     );
     expect(controladores.size).toBeGreaterThan(0);
     const delModulo = rutasDeNest(m.ctx.app).filter((r) => controladores.has(r.controlador));
-    expect(delModulo.length).toBeGreaterThanOrEqual(5);
+    expect(delModulo.length).toBeGreaterThanOrEqual(10);
     for (const r of delModulo) {
       expect(r.ruta.startsWith('/reportes'), `${r.metodo} ${r.ruta}`).toBe(true);
       expect(r.metodo).toBe('GET');
