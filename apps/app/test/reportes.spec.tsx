@@ -6,6 +6,7 @@ import { guardarTokenDeSesion } from '../src/lib/almacen';
 import { espera } from '../src/lib/api';
 import { json, renderApp, servidor, type Manejador } from './ayudas';
 import {
+  ANA,
   CARLOS,
   GENERADO,
   HOY,
@@ -659,6 +660,54 @@ describe('Reportes › Control (HU-36, criterio 50)', () => {
     await waitFor(() =>
       expect(s.consultas['GET /reportes/control']!.at(-1)!.has('usuarioId')).toBe(false),
     );
+  });
+
+  it('la persona elegida conserva su nombre aunque, al tocar un tipo sin eventos suyos, ya no venga en `usuarios`', async () => {
+    const s = reportes(supervisor(), {
+      // Con un tipo elegido, `usuarios` respeta el filtro: Carlos no tiene eventos de ese tipo y no viene.
+      'GET /reportes/control': (consulta) =>
+        json(
+          200,
+          reporteDeControl(eventos(), {
+            usuarios: consulta.getAll('tipo').length > 0 ? [ANA] : [ANA, CARLOS],
+          }),
+        ),
+    });
+    renderApp('/reportes?ver=control');
+    await screen.findByRole('list', { name: 'Eventos de control' });
+
+    const persona = screen.getByRole('combobox', { name: 'Persona' });
+    await userEvent.selectOptions(persona, 'Carlos');
+    await waitFor(() =>
+      expect(s.consultas['GET /reportes/control']!.at(-1)!.get('usuarioId')).toBe(CARLOS.id),
+    );
+
+    const totales = await screen.findByRole('list', { name: /Eventos por tipo/ });
+    await userEvent.click(within(totales).getByRole('button', { name: /^Descuentos:/ }));
+    await waitFor(() =>
+      expect(s.consultas['GET /reportes/control']!.at(-1)!.getAll('tipo')).toEqual(['DESCUENTO']),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Eventos de control' })).getAllByRole('article'),
+      ).toHaveLength(2),
+    );
+
+    const selector = screen.getByRole('combobox', { name: 'Persona' });
+    expect(selector).toHaveValue(CARLOS.id);
+    expect(within(selector).getByRole('option', { name: 'Carlos' })).toBeInTheDocument();
+    expect(within(selector).queryByRole('option', { name: 'Persona elegida' })).toBeNull();
+  });
+
+  it('si se entra por la dirección con una persona que nunca vino en `usuarios`, el marcador genérico la representa', async () => {
+    reportes(supervisor(), {
+      'GET /reportes/control': () => json(200, reporteDeControl(eventos(), { usuarios: [ANA] })),
+    });
+    renderApp(`/reportes?ver=control&usuario=${CARLOS.id}`);
+    await screen.findByRole('list', { name: 'Eventos de control' });
+    const selector = screen.getByRole('combobox', { name: 'Persona' });
+    expect(selector).toHaveValue(CARLOS.id);
+    expect(within(selector).getByRole('option', { name: 'Persona elegida' })).toBeInTheDocument();
   });
 
   it('en el consolidado, cada evento dice su sucursal; "Cargar más eventos" sigue con el cursor', async () => {

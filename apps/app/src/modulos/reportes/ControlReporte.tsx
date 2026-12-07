@@ -14,6 +14,7 @@ import {
   type TonoEtiqueta,
 } from '@restaurante/ui';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { fechaHoraDeLima } from '../../lib/formato';
 import { montoEsCero } from '../../lib/monto';
 import { soles } from '../caja/turno';
@@ -144,6 +145,9 @@ export function ControlReporte({
     placeholderData: keepPreviousData,
   });
   const paginas = consulta.data?.pages;
+  // `usuarios` respeta el filtro de tipo: si la persona elegida no tiene eventos del tipo que se acaba de tocar, ya no
+  // viene en la lista. Se recuerda su nombre de la última respuesta en que sí vino, sin pedir nada nuevo.
+  const nombresVistos = useRef(new Map<string, string>());
 
   if (consulta.isPending)
     return (
@@ -162,10 +166,17 @@ export function ControlReporte({
   const eventos = paginas.flatMap((p) => p.eventos);
   const conSucursal = primera.sucursales.length > 1;
   const hayFiltros = control.usuarioId !== null || control.tipos.length > 0;
+  for (const u of primera.usuarios) nombresVistos.current.set(u.id, u.nombre);
   const personas =
     primera.usuarios.some((u) => u.id === control.usuarioId) || control.usuarioId === null
       ? primera.usuarios
-      : [...primera.usuarios, { id: control.usuarioId ?? '', nombre: 'Persona elegida' }];
+      : [
+          ...primera.usuarios,
+          {
+            id: control.usuarioId,
+            nombre: nombresVistos.current.get(control.usuarioId) ?? 'Persona elegida',
+          },
+        ];
 
   const alternarTipo = (tipo: TipoEventoControl) =>
     onControl({
