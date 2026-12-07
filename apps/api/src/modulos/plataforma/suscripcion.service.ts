@@ -297,16 +297,38 @@ export class SuscripcionService {
 
   /**
    * Criterio 62 de 009: el consumo guardado de cada sucursal en el mes de Lima `periodo` (`AAAA-MM`) con el plan vigente y
-   * su cuota, en una sola consulta por lote; no recuenta comprobantes. Una sucursal sin suscripción no aparece en el
-   * resultado. **Firma** de la fase A de 9b: la lógica se implementa en el grupo C6 (T28).
+   * su cuota, en una sola consulta por lote; no recuenta comprobantes (lee `consumo_comprobantes`, que suma la emisión de
+   * cada uno). Un mes sin consumo cuenta 0 emitidos. Una sucursal sin suscripción no aparece en el resultado. Corre en la
+   * transacción de la petición (RLS con la empresa fijada) y no bloquea.
    */
-  consumoDeSucursales(
+  async consumoDeSucursales(
     sucursalIds: readonly string[],
     periodo: string,
   ): Promise<Map<string, ConsumoDeSucursal>> {
-    void sucursalIds;
-    void periodo;
-    throw new Error('No implementado');
+    const resultado = new Map<string, ConsumoDeSucursal>();
+    if (sucursalIds.length === 0) return resultado;
+    const filas = await this.conexion.query<{
+      sucursal_id: string;
+      plan_id: string;
+      plan_nombre: string;
+      cuota: number | null;
+      emitidos: number;
+    }>(
+      `SELECT s.sucursal_id, p.id AS plan_id, p.nombre AS plan_nombre, p.cuota_comprobantes_mes AS cuota,
+              coalesce(c.emitidos, 0)::int AS emitidos
+         FROM suscripcion s
+         JOIN plan p ON p.id = s.plan_id
+         LEFT JOIN consumo_comprobantes c ON c.sucursal_id = s.sucursal_id AND c.periodo = $2::text
+        WHERE s.sucursal_id = ANY($1::uuid[])`,
+      { bind: [[...new Set(sucursalIds)], periodo], type: QueryTypes.SELECT },
+    );
+    for (const f of filas) {
+      resultado.set(f.sucursal_id, {
+        plan: { id: f.plan_id, nombre: f.plan_nombre },
+        ...consumoDe(periodo, f.emitidos, f.cuota),
+      });
+    }
+    return resultado;
   }
 
   /**

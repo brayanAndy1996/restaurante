@@ -45,10 +45,15 @@ export class ResolutorDeAlcanceDeReportes {
     @Inject(SucursalesConsultaService) private readonly sucursales: SucursalesConsultaService,
   ) {}
 
+  /**
+   * `modulo` es el módulo del plan que la sucursal debe tener, o la lista de los que debe tener todos: stock, kardex y
+   * mermas piden `REPORTES` **y** `INVENTARIO` en cada sucursal (pregunta 10).
+   */
   async resolver(
     sucursalId: string | undefined,
-    modulo: Modulo = 'REPORTES',
+    modulo: Modulo | readonly Modulo[] = 'REPORTES',
   ): Promise<AlcanceResuelto> {
+    const requeridos = typeof modulo === 'string' ? [modulo] : modulo;
     const principal = this.sesion.principal();
     const activa = this.sesion.sucursalActiva();
     const esAdministrador = principal.esAdministrador || principal.rol === 'ADMINISTRADOR';
@@ -100,8 +105,12 @@ export class ResolutorDeAlcanceDeReportes {
       nombre: s.nombre,
       horaCorte: horas.get(s.id) ?? '00:00',
     });
-    const incluidas = candidatas.filter((s) => (modulos.get(s.id) ?? []).includes(modulo));
-    const sinModulo = candidatas.filter((s) => !(modulos.get(s.id) ?? []).includes(modulo));
+    const incluye = (id: string): boolean => {
+      const delPlan = modulos.get(id) ?? [];
+      return requeridos.every((requerido) => delPlan.includes(requerido));
+    };
+    const incluidas = candidatas.filter((s) => incluye(s.id));
+    const sinModulo = candidatas.filter((s) => !incluye(s.id));
     // Una sucursal pedida por nombre (o la activa del Supervisor) que no tiene el módulo no es un reporte vacío: es 403.
     if (!consolidado && incluidas.length === 0) {
       throw new ErrorAplicacion(

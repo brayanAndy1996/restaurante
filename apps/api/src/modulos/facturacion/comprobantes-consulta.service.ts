@@ -2,13 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PorEstadoDeComprobantes } from '@restaurante/contratos';
 import {
   TIPOS_COMPROBANTE,
+  TIPOS_DOCUMENTO_ELECTRONICO,
   type EstadoComprobante,
   type TipoComprobante,
   type TipoDocumentoCliente,
   type TipoDocumentoElectronico,
 } from '@restaurante/dominio';
+import { sumarMontosPorClave } from '@restaurante/dominio/reportes';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
+import { RELOJ, type Reloj } from '../../nucleo/reloj';
+import { sqlAlerta } from './envios/alertas-sql';
 import type { ResumenTributarioDeTurno } from './comprobantes.service';
 
 /**
@@ -197,7 +201,10 @@ interface FilaDeVentas {
  */
 @Injectable()
 export class ComprobantesConsultaService {
-  constructor(@Inject(CONEXION_API) private readonly conexion: Sequelize) {}
+  constructor(
+    @Inject(CONEXION_API) private readonly conexion: Sequelize,
+    @Inject(RELOJ) private readonly reloj: Reloj,
+  ) {}
 
   /**
    * Los comprobantes con `cobro_id` no nulo de las sucursales con `dia_operativo` en el rango (criterio 12): las sumas por
@@ -463,41 +470,184 @@ export class ComprobantesConsultaService {
 
   /**
    * Criterios 60 y 61 de 009: el estado del mes de cada sucursal pedida (una fila por sucursal, también sin comprobantes).
-   * `mes` es `AAAA-MM`, de Lima, y se compara con `fecha_emision`. **Firma** de la fase A de 9b: la lógica se implementa en
-   * el grupo C6 (T28).
+   * `mes` es `AAAA-MM`, de Lima, y se compara con `fecha_emision` (la fecha de Lima del cobro, la que ve SUNAT). Cuenta
+   * todos los comprobantes del mes (boletas, facturas, notas de crédito, reemisiones, facturas de cambio, simulados
+   * incluidos) por su estado actual; `alertas` usa la misma regla del panel de 006 (`sqlAlerta`) con el instante del reloj
+   * de la API. Una sola consulta, sin bloquear.
    */
-  estadoDelMes(sucursalIds: readonly string[], mes: string): Promise<EstadoDelMesDeSucursal[]> {
-    void sucursalIds;
-    void mes;
-    throw new Error('No implementado');
+  async estadoDelMes(
+    sucursalIds: readonly string[],
+    mes: string,
+  ): Promise<EstadoDelMesDeSucursal[]> {
+    const ids = [...new Set(sucursalIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{
+      sucursal_id: string;
+      estado: EstadoComprobante;
+      tipo: TipoDocumentoElectronico;
+      cantidad: number;
+      simulados: number;
+      alertas: number;
+      total: string;
+    }>(
+      `SELECT t.sucursal_id, t.estado, t.tipo, count(*)::int AS cantidad,
+              (count(*) FILTER (WHERE t.simulado))::int AS simulados,
+              (count(*) FILTER (WHERE t.alerta IS NOT NULL))::int AS alertas,
+              sum(t.total)::numeric(14, 2)::text AS total
+         FROM (SELECT c.sucursal_id, c.estado, c.tipo, c.simulado, c.total, ${sqlAlerta('$3')} AS alerta
+                 FROM comprobante c
+                 LEFT JOIN envio_pse e ON e.comprobante_id = c.id
+                WHERE c.sucursal_id = ANY($1::uuid[])
+                  AND c.fecha_emision >= $2::date AND c.fecha_emision < ($2::date + interval '1 month')) t
+        GROUP BY t.sucursal_id, t.estado, t.tipo`,
+      { bind: [ids, `${mes}-01`, this.reloj.ahora()], type: QueryTypes.SELECT },
+    );
+    return ids.map((sucursalId): EstadoDelMesDeSucursal => {
+      const propias = filas.filter((f) => f.sucursal_id === sucursalId);
+      const porEstado: PorEstadoDeComprobantes = {
+        POR_ENVIAR: 0,
+        ENVIADO: 0,
+        ACEPTADO: 0,
+        RECHAZADO: 0,
+        ANULADO: 0,
+      };
+      for (const f of propias) porEstado[f.estado] += f.cantidad;
+      const totales = sumarMontosPorClave(propias.map((f) => ({ clave: f.tipo, monto: f.total })));
+      return {
+        sucursalId,
+        porEstado,
+        porTipo: TIPOS_DOCUMENTO_ELECTRONICO.flatMap((tipo) => {
+          const cantidad = propias
+            .filter((f) => f.tipo === tipo)
+            .reduce((suma, f) => suma + f.cantidad, 0);
+          return cantidad === 0 ? [] : [{ tipo, cantidad, total: totales.get(tipo) ?? '0.00' }];
+        }),
+        simulados: propias.reduce((suma, f) => suma + f.simulados, 0),
+        alertas: propias.reduce((suma, f) => suma + f.alertas, 0),
+      };
+    });
   }
 
   /**
-   * Criterio 70 de 009: cuántas filas tendría la hoja "Comprobantes" (no simulados con `fecha_emision` en el mes de las
-   * sucursales), para rechazar con 422 antes de generar nada. **Firma** de la fase A de 9b: la lógica se implementa en el
-   * grupo C6 (T28).
+   * Criterio 70 de 009: cuántas filas tendría la hoja "Comprobantes" (los **no simulados** con `fecha_emision` en el mes de
+   * las sucursales), para rechazar con 422 antes de generar nada. Una consulta; no bloquea.
    */
-  contarParaExportar(sucursalIds: readonly string[], mes: string): Promise<number> {
-    void sucursalIds;
-    void mes;
-    throw new Error('No implementado');
+  async contarParaExportar(sucursalIds: readonly string[], mes: string): Promise<number> {
+    const ids = [...new Set(sucursalIds)];
+    if (ids.length === 0) return 0;
+    const filas = await this.conexion.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM comprobante c
+        WHERE c.sucursal_id = ANY($1::uuid[]) AND NOT c.simulado
+          AND c.fecha_emision >= $2::date AND c.fecha_emision < ($2::date + interval '1 month')`,
+      { bind: [ids, `${mes}-01`], type: QueryTypes.SELECT },
+    );
+    return filas[0]?.n ?? 0;
   }
 
   /**
-   * Criterio 66 de 009: una página de la hoja "Comprobantes", ordenada por RUC del emisor, serie y número, a partir de
-   * `despuesDe` (exclusive; `null` en la primera). **Firma** de la fase A de 9b: la lógica se implementa en el grupo C6
-   * (T28).
+   * Criterio 66 de 009: una página de la hoja "Comprobantes", ordenada por RUC del emisor, serie y número (el texto por
+   * código de carácter y el número como número), a partir de `despuesDe` (exclusive; `null` en la primera). Solo los **no
+   * simulados** con `fecha_emision` en el mes. Los montos son el texto `NUMERIC` guardado, siempre positivo. Lee con la
+   * conexión de la petición (RLS con la empresa fijada), sin bloquear.
    */
-  filasDeExportacion(
+  async filasDeExportacion(
     sucursalIds: readonly string[],
     mes: string,
     despuesDe: PosicionDeExportacion | null,
     limite: number,
   ): Promise<FilaDeExportacion[]> {
-    void sucursalIds;
-    void mes;
-    void despuesDe;
-    void limite;
-    throw new Error('No implementado');
+    const ids = [...new Set(sucursalIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<FilaSqlDeExportacion>(
+      `SELECT c.id, c.sucursal_id, to_char(c.fecha_emision, 'YYYY-MM-DD') AS fecha_emision, c.tipo, c.serie,
+              c.numero, c.cliente_tipo_documento, c.cliente_numero, c.cliente_nombre, c.moneda::text AS moneda,
+              c.op_gravadas::text AS op_gravadas, c.op_exoneradas::text AS op_exoneradas,
+              c.op_inafectas::text AS op_inafectas, c.op_gratuitas::text AS op_gratuitas,
+              c.descuentos::text AS descuentos, c.igv::text AS igv, c.icbper::text AS icbper,
+              c.total::text AS total, c.estado,
+              CASE WHEN c.afecta_a_id IS NOT NULL THEN 'MODIFICA'
+                   WHEN c.reemplaza_a_id IS NOT NULL THEN 'REEMPLAZA' END AS relacion,
+              o.tipo AS o_tipo, o.serie AS o_serie, o.numero AS o_numero,
+              coalesce(c.motivo_nota,
+                       CASE c.motivo_reemplazo WHEN 'REEMISION' THEN 'Reemisión'
+                                               WHEN 'CAMBIO_A_FACTURA' THEN 'Cambio a factura' END) AS motivo,
+              c.emisor->>'ruc' AS ruc_emisor
+         FROM comprobante c
+         LEFT JOIN comprobante o
+                ON o.empresa_id = c.empresa_id AND o.id = coalesce(c.afecta_a_id, c.reemplaza_a_id)
+        WHERE c.sucursal_id = ANY($1::uuid[]) AND NOT c.simulado
+          AND c.fecha_emision >= $2::date AND c.fecha_emision < ($2::date + interval '1 month')
+          AND ($3::text IS NULL
+               OR ((c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero)
+                  > ($3::text COLLATE "C", $4::text COLLATE "C", $5::int))
+        ORDER BY (c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero
+        LIMIT $6`,
+      {
+        bind: [
+          ids,
+          `${mes}-01`,
+          despuesDe?.rucEmisor ?? null,
+          despuesDe?.serie ?? '',
+          despuesDe?.numero ?? 0,
+          limite,
+        ],
+        type: QueryTypes.SELECT,
+      },
+    );
+    return filas.map((f): FilaDeExportacion => ({
+      id: f.id,
+      sucursalId: f.sucursal_id,
+      fechaEmision: f.fecha_emision,
+      tipo: f.tipo,
+      serie: f.serie,
+      numero: f.numero,
+      clienteTipoDocumento: f.cliente_tipo_documento,
+      clienteNumero: f.cliente_numero,
+      clienteNombre: f.cliente_nombre,
+      moneda: f.moneda,
+      opGravadas: f.op_gravadas,
+      opExoneradas: f.op_exoneradas,
+      opInafectas: f.op_inafectas,
+      opGratuitas: f.op_gratuitas,
+      descuentos: f.descuentos,
+      igv: f.igv,
+      icbper: f.icbper,
+      total: f.total,
+      estado: f.estado,
+      relacionado:
+        f.relacion === null || f.o_tipo === null || f.o_serie === null || f.o_numero === null
+          ? null
+          : { relacion: f.relacion, tipo: f.o_tipo, serie: f.o_serie, numero: f.o_numero },
+      motivo: f.motivo,
+      rucEmisor: f.ruc_emisor,
+    }));
   }
+}
+
+interface FilaSqlDeExportacion {
+  id: string;
+  sucursal_id: string;
+  fecha_emision: string;
+  tipo: TipoDocumentoElectronico;
+  serie: string;
+  numero: number;
+  cliente_tipo_documento: TipoDocumentoCliente | null;
+  cliente_numero: string | null;
+  cliente_nombre: string | null;
+  moneda: string;
+  op_gravadas: string | null;
+  op_exoneradas: string | null;
+  op_inafectas: string | null;
+  op_gratuitas: string | null;
+  descuentos: string;
+  igv: string;
+  icbper: string;
+  total: string;
+  estado: EstadoComprobante;
+  relacion: 'MODIFICA' | 'REEMPLAZA' | null;
+  o_tipo: TipoDocumentoElectronico | null;
+  o_serie: string | null;
+  o_numero: number | null;
+  motivo: string | null;
+  ruc_emisor: string;
 }

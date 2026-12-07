@@ -104,13 +104,13 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 
 #### C5 · Stock, kardex y mermas (RF-81)
 
-- [ ] T26 · backend · `stockDeSucursal`, `kardexDeSucursal` (los actuales delegan sin cambiar su resultado; las protegidas de 007 en verde) y `mermas` con el cierre pendiente; `inventario.controller.ts` de reportes con el filtro de `INVENTARIO`. Pruebas del desarrollador de 54 a 59. (criterios 54 a 59)
+- [x] T26 · backend · `stockDeSucursal`, `kardexDeSucursal` (los actuales delegan sin cambiar su resultado; las protegidas de 007 en verde) y `mermas` con el cierre pendiente; `inventario.controller.ts` de reportes con el filtro de `INVENTARIO`. Pruebas del desarrollador de 54 a 59. (criterios 54 a 59)
 - [ ] T27 · tester · Suite, lint y tipos; P1b a P4b pueden seguir en rojo.
 
 #### C6 · Estado de comprobantes, cuota y Excel (RF-82, RF-83, HU-37)
 
-- [ ] T28 · backend · Migración 2 (índice por fecha de emisión); `estadoDelMes`; `consumoDeSucursales`; `comprobantes.controller.ts` y `comprobantes.service.ts`. Pruebas del desarrollador de 60 a 62 y 64. (criterios 60 a 64)
-- [ ] T29 · backend · `ExportacionService` con `exceljs` según "Excel" de `plan.md` (conteo previo y 422, páginas de 2 000, resumen con `decimal.js`, auditoría, encabezados); medición del Excel de 20 000 comprobantes anotada en `plan.md`. (criterios 65 a 73)
+- [x] T28 · backend · Migración 2 (índice por fecha de emisión); `estadoDelMes`; `consumoDeSucursales`; `comprobantes.controller.ts` y `comprobantes.service.ts`. Pruebas del desarrollador de 60 a 62 y 64. (criterios 60 a 64)
+- [x] T29 · backend · `ExportacionService` con `exceljs` según "Excel" de `plan.md` (conteo previo y 422, páginas de 2 000, resumen con `decimal.js`, auditoría, encabezados); medición del Excel de 20 000 comprobantes anotada en `plan.md`. (criterios 65 a 73)
 - [ ] T30 · tester · Suite, lint y tipos; P1b a P4b en verde.
 
 #### C7 · PWA (RF-81, RF-82, RF-83)

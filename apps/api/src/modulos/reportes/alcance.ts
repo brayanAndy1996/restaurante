@@ -52,7 +52,7 @@ export class AlcanceDeReporteService {
 
   async resolver(
     entrada: EntradaDeAlcance,
-    modulo: Modulo = 'REPORTES',
+    modulo: Modulo | readonly Modulo[] = 'REPORTES',
   ): Promise<AlcanceDeReporte> {
     const { desde, hasta } = await this.rango(entrada);
     const resuelto = await this.alcance.resolver(entrada.sucursalId, modulo);

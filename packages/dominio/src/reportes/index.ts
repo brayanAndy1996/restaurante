@@ -38,3 +38,14 @@ export type {
   VentasPorMedio,
   VentasPorTipo,
 } from './cuadre';
+export {
+  CAMPOS_DE_MONTO_DE_EXPORTACION,
+  ResumenDeExportacion,
+  esNotaDeCredito,
+  montoDeExportacion,
+} from './exportacion';
+export type {
+  CampoDeMontoDeExportacion,
+  FilaDeResumenDeExportacion,
+  MontosDeExportacion,
+} from './exportacion';

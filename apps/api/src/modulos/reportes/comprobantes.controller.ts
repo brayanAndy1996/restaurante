@@ -7,6 +7,7 @@ import {
   type ReporteComprobantes,
 } from '@restaurante/contratos';
 import { PipeZod } from '../../nucleo/errores/pipes';
+import { AlcanceDeReportes, RequiereModulo } from '../seguridad';
 import { AlcanceDeReporteService } from './alcance';
 import { ReporteComprobantesService } from './comprobantes.service';
 import { ExportacionService } from './excel/exportacion.service';
@@ -16,9 +17,11 @@ import { ExportacionService } from './excel/exportacion.service';
  * `GET /reportes/comprobantes` y `GET /reportes/comprobantes/exportacion`. Después de validar la entrada, cada ruta resuelve
  * el alcance con el módulo `REPORTES` (criterios 4, 5 y 63); aquí solo cuenta `sucursalId`, el mes lo usa el servicio.
  *
- * Fase A de 9b: las rutas están registradas **sin** guardas y los servicios lanzan `Error('No implementado')`. En la fase C
- * (T28 y T29) el estado del mes lleva `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('SUCURSAL')`, y la exportación
- * `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('EMPRESA')` (solo el Administrador, criterio 65).
+ * Guardas (criterios 1 a 3 y 65), en cada ruta y no en la clase, porque difieren en el alcance: el estado del mes lleva
+ * `@RequiereModulo('REPORTES')` arriba y `@AlcanceDeReportes('SUCURSAL')` abajo (Supervisor y Administrador), y la
+ * exportación el mismo módulo con `@AlcanceDeReportes('EMPRESA')` (solo el Administrador: el Supervisor, aunque mande
+ * `sucursalId`, recibe 403 antes de validar la entrada). Arriba va el módulo y abajo el alcance para que el rechazo por rol
+ * vaya antes que el de módulo.
  */
 @Controller('reportes/comprobantes')
 export class ComprobantesReporteController {
@@ -30,6 +33,8 @@ export class ComprobantesReporteController {
 
   /** 200 `reporteComprobantes`; 400 (mes); 403; 404. */
   @Get()
+  @RequiereModulo('REPORTES')
+  @AlcanceDeReportes('SUCURSAL')
   async estadoDelMes(
     @Query(new PipeZod(comprobantesReporteEntradaSchema))
     consulta: ComprobantesReporteEntradaValidada,
@@ -40,6 +45,8 @@ export class ComprobantesReporteController {
 
   /** 200 `.xlsx`; 400 (mes); 403; 404; 422 `EXPORTACION_DEMASIADO_GRANDE`. */
   @Get('exportacion')
+  @RequiereModulo('REPORTES')
+  @AlcanceDeReportes('EMPRESA')
   async exportar(
     @Query(new PipeZod(exportacionEntradaSchema)) consulta: ExportacionEntradaValidada,
   ): Promise<StreamableFile> {

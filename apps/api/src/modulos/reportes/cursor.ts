@@ -5,7 +5,7 @@ import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 
 /**
  * Posición de una lista de reportes: el último elemento entregado, por (`instante`, `id`) (turnos por `abiertoEn`,
- * eventos de control por `ocurrido_en`).
+ * eventos de control por `ocurrido_en`, mermas por `fecha`).
  */
 export interface PosicionDeCursor {
   /** Instante ISO 8601 del último elemento. */
@@ -19,7 +19,7 @@ export interface PosicionDeCursor {
  * consulta (criterios 21, 40 y 43): uno de otro filtro o de otra empresa no verifica.
  */
 export interface FiltroDeCursor {
-  lista: 'turnos' | 'control';
+  lista: 'turnos' | 'control' | 'mermas';
   empresaId: string;
   sucursalIds: readonly string[];
   desde: string;
