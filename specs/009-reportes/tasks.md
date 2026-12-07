@@ -76,7 +76,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 - [x] T21 · orquestador · `git diff` desde el commit de la fase B: ningún commit de implementación tocó los archivos de P1a a P4a (ni las protegidas de 001 a 008).
 **Notas del orquestador (2026-12-07).** T19: la PWA (vitest, presupuesto) y el E2E completo los corrió `frontend` en T18 (109 de 109) y el resto `tester` en T12/T14; `tester` los repite en T23. T20: dos rondas; la ronda 1 dio F1 a F3 (decisiones en `plan.md`, pruebas en `apps/api/test/reportes-critica/ronda1-*` y `packages/dominio/test/reportes/ronda1-*`, corrección en `6647c33`); la ronda 2 no encontró fallas. T21: desde la fase B (`9dfdff8`) solo cuatro commits tocaron pruebas protegidas, todos de test-writer: `926aadf`, `e05db9f`, `70a6661` y `5958a96`.
 
-- [ ] T22 · revisor · Comparar el cambio con `spec.md` (criterios 1 a 53) y con `CLAUDE.md`: el módulo de reportes sin SQL, montos sin coma flotante, nada de Redis, índices sin escribir datos.
+- [x] T22 · revisor · Comparar el cambio con `spec.md` (criterios 1 a 53) y con `CLAUDE.md`: el módulo de reportes sin SQL, montos sin coma flotante, nada de Redis, índices sin escribir datos.
 - [ ] T23 · tester · Suite completa de la API en grupos (ver `CLAUDE.md`), dominio, contratos, PWA, lint, tipos, presupuesto y E2E.
 - [ ] T24 · documentador · Commit de cierre de 9a y documentación del repositorio (README del módulo `reportes`, estado en `spec.md` y `plan.md`).
 

@@ -22,8 +22,10 @@ import { ReporteVentasService } from './ventas.service';
  * transacción de la petición con la empresa fijada (criterios 42 a 45). Ningún módulo lo importa.
  *
  * Entrega 9a (ventas y control): `GET /reportes/ventas/(resumen|turnos|productos|mozos)` y `GET /reportes/control`. Todas
- * las rutas llevan `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('SUCURSAL')` (T7); los servicios de ventas y control se
- * implementan en C2 y C3 (hasta entonces lanzan `Error('No implementado')`). En 9b se suman inventario (`InventarioModule`) y comprobantes con la exportación a Excel.
+ * las rutas llevan `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('SUCURSAL')` (T7); los servicios de ventas
+ * (`ReporteVentasService`, `ReporteTurnosService`, `ReporteProductosService`, `ReporteMozosService`) y de control
+ * (`ReporteControlService`) ya están implementados. En 9b se suman inventario (`InventarioModule`) y comprobantes con la
+ * exportación a Excel.
  */
 @Module({
   imports: [

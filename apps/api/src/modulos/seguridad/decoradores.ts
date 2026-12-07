@@ -101,7 +101,7 @@ export const RequiereModulo = (modulo: Modulo) =>
  * @AlcanceDeReportes('SUCURSAL')
  * ```
  *
- * Fase A de 9a: el decorador existe pero el interceptor aún no rechaza nada y ninguna ruta lo usa.
+ * Lo usan las rutas de `/reportes/ventas/*` y `/reportes/control`.
  */
 export const AlcanceDeReportes = (minimo: AlcanceMinimoDeReportes) =>
   applyDecorators(

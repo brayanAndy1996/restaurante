@@ -170,9 +170,9 @@ export class ReporteControlService {
           solicitante:
             fila.actorUsuarioId !== null
               ? { tipo: 'PERSONA', ...persona(fila.actorUsuarioId) }
-              : fila.actorSistema !== null
-                ? { tipo: 'SISTEMA' }
-                : { tipo: 'SOPORTE' },
+              : fila.actorSuperadministradorId !== null
+                ? { tipo: 'SOPORTE' }
+                : { tipo: 'SISTEMA' },
           autorizadoPor: fila.autorizadoPorId === null ? null : persona(fila.autorizadoPorId),
           conClave: fila.autorizacionId !== null,
           motivo: fila.motivo,

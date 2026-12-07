@@ -1,3 +1,9 @@
+/**
+ * Cuadre de montos de los reportes de ventas (historia 009, criterios 14, 15 y 17): sumas con `decimal.js`, nunca con
+ * números de coma flotante, para combinar los resultados de varias sucursales o de dos módulos. Todo monto es texto con
+ * 2 decimales.
+ */
+
 import Decimal from 'decimal.js';
 import {
   MEDIOS_PAGO,
@@ -17,12 +23,6 @@ function aTexto(valor: Decimal): string {
 function sumar(a: string, b: string): string {
   return aTexto(new D(a).plus(b));
 }
-
-/**
- * Cuadre de montos de los reportes de ventas (historia 009, criterios 14, 15 y 17): sumas con `decimal.js`, nunca con
- * números de coma flotante, para combinar los resultados de varias sucursales o de dos módulos. Todo monto es texto con
- * 2 decimales.
- */
 
 export interface VentasPorTipo {
   tipo: TipoComprobante;

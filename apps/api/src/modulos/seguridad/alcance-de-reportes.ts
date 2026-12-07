@@ -88,7 +88,7 @@ export class ResolutorDeAlcanceDeReportes {
         candidatas = [...propias].map(([id, nombre]) => ({ id, nombre }));
       }
     }
-    candidatas.sort((a, b) => a.nombre.localeCompare(b.nombre) || a.id.localeCompare(b.id));
+    candidatas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id));
 
     const ids = candidatas.map((s) => s.id);
     const [modulos, horas] = await Promise.all([
