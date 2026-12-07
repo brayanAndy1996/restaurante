@@ -375,6 +375,14 @@ Lo que queda abierto al cerrar 9a. Los puntos (a) y (b) esperan una decisión; e
 - **(b) Por confirmar con el contador (9b):** el signo de las notas de crédito en el Excel, que van en negativo (criterio 67 y pregunta 16).
 - **(c) Observaciones aceptadas de las rondas de ataque:** las O1 a O8 de la ronda 1 (en `plan.md`) y, de la ronda 2, O1 (los años 0001 a 0099 responden 400 "La fecha no existe": el esquema de fechas de `packages/contratos` usa `Date.UTC`, que lee esos años como 1900 a 1999; el dominio sí las acepta) y O3 (la huella del cursor de turnos y de control no incluye la hora de corte).
 
+## Pendientes al cierre de 9b
+
+Tras las dos rondas de ataque de 9b (la ronda 1 dio F1, F2 y O3, corregidas en `bfb970c` con sus pruebas `ronda1b-*`; la ronda 2 no encontró fallas). Decisiones en `plan.md` ("Decisiones tras la ronda 1 de ataque de 9b").
+
+- **(d) Decisión de diseño pendiente del usuario:** no hay límite de exportaciones simultáneas ni tope de tiempo para la transacción de la exportación (ronda 1, O1 y O2). Medido con un pool de 2 conexiones: dos exportaciones de 30 001 filas de una empresa demoraron una consulta de otra empresa de 17 ms a 5,4 s. Propuesta del orquestador: un semáforo por instancia (una o dos exportaciones a la vez, 429 con `Retry-After` al resto) y un `statement_timeout` para esa transacción.
+- **(e) Por verificar abriendo el archivo en Excel:** un texto con la forma `_xHHHH_` (por ejemplo un cliente llamado `_x0041_`) podría verse como el carácter escapado (ronda 2, O2).
+- **(f) Observaciones aceptadas:** el 405 del HEAD no trae cabecera `Allow`; la fila de auditoría queda aunque el cliente corte la descarga (el dato ya salió de la base); un cierre de porciones registrado entre dos lecturas de mermas podría contarse dos veces o ninguna (no reproducido); el kardex de Reportes con `desde` mayor que `hasta` responde 200 vacío, igual que el de 007 (criterio 56).
+
 ## Decisiones del especificador
 
 No son reglas de negocio nuevas, sino cómo se concretan las de las fuentes. Pendientes de la aprobación del usuario junto con la especificación.
