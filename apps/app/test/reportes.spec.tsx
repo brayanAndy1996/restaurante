@@ -483,7 +483,7 @@ describe('Reportes › Ventas › Productos y Mozos (criterio 49)', () => {
     renderApp('/reportes?ver=productos');
     const lista = await screen.findByRole('list', { name: 'Ventas por producto' });
     const lomo = within(lista).getByText('Lomo saltado').closest('div') as HTMLElement;
-    expect(lomo).toHaveTextContent('Fondos · 4 · 1 cortesía vendidos');
+    expect(lomo).toHaveTextContent('Fondos · 4 vendidos · 1 cortesía');
     expect(lomo).toHaveTextContent(soles('112.00'));
     const sin = screen.getByText('Sin desglose (partes iguales)').closest('li') as HTMLElement;
     expect(sin).toHaveTextContent(soles('8.00'));
@@ -491,6 +491,42 @@ describe('Reportes › Ventas › Productos y Mozos (criterio 49)', () => {
     expect(screen.getByText('ICBPER (bolsas)').closest('li')).toHaveTextContent(soles('2.00'));
     expect(screen.getByText('Total vendido').closest('li')).toHaveTextContent(soles('140.00'));
     expect(s.consultas['GET /reportes/ventas/productos']!.at(-1)!.get('agrupar')).toBe('PRODUCTO');
+  });
+
+  it('Productos: un producto que solo salió de cortesía se lee sin "vendidos" ni un 0 delante', async () => {
+    reportes(supervisor(), {
+      'GET /reportes/ventas/productos': () =>
+        json(
+          200,
+          reporteDeProductos({
+            filas: [
+              {
+                id: uuid(603),
+                nombre: 'Chicha morada',
+                familia: { id: uuid(702), nombre: 'Bebidas' },
+                cantidad: 0,
+                cantidadCortesia: 1,
+                importe: '0.00',
+              },
+              {
+                id: uuid(604),
+                nombre: 'Picarones',
+                familia: { id: uuid(703), nombre: 'Postres' },
+                cantidad: 1,
+                cantidadCortesia: 0,
+                importe: '12.00',
+              },
+            ],
+          }),
+        ),
+    });
+    renderApp('/reportes?ver=productos');
+    const lista = await screen.findByRole('list', { name: 'Ventas por producto' });
+    const chicha = within(lista).getByText('Chicha morada').closest('div') as HTMLElement;
+    expect(chicha).toHaveTextContent('Bebidas · 1 cortesía');
+    expect(chicha).not.toHaveTextContent('vendido');
+    const picarones = within(lista).getByText('Picarones').closest('div') as HTMLElement;
+    expect(picarones).toHaveTextContent('Postres · 1 vendido');
   });
 
   it('el selector Producto/Familia pide `agrupar=FAMILIA` y vuelve a Producto', async () => {
@@ -775,7 +811,11 @@ describe('Reportes › Control (HU-36, criterio 50)', () => {
     expect(
       await screen.findByText('No hay eventos de control en este periodo'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Con estos filtros no hay anulaciones/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Ningún evento coincide con estos filtros. Quita un filtro o prueba con otro periodo.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
   });
 

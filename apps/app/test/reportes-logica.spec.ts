@@ -12,6 +12,7 @@ import {
   seccionPedida,
   sumaDeMontos,
   textoDeAutorizador,
+  textoDeCantidad,
   textoDePorcentaje,
   textoDeQueEs,
   textoDeSolicitante,
@@ -184,5 +185,23 @@ describe('textos de control (criterios 35 y 50)', () => {
         ]),
       ),
     ).toBe(true);
+  });
+});
+
+describe('cantidad de un producto en palabras (criterio 49)', () => {
+  it('solo vendidos: singular y plural, sin hablar de cortesías', () => {
+    expect(textoDeCantidad(1, 0)).toBe('1 vendido');
+    expect(textoDeCantidad(4, 0)).toBe('4 vendidos');
+    expect(textoDeCantidad(0, 0)).toBe('0 vendidos');
+  });
+
+  it('vendidos más cortesías: cada cifra con su palabra, separadas por un punto medio', () => {
+    expect(textoDeCantidad(4, 1)).toBe('4 vendidos · 1 cortesía');
+    expect(textoDeCantidad(1, 2)).toBe('1 vendido · 2 cortesías');
+  });
+
+  it('solo cortesías: no dice "vendidos" ni pone un 0 delante', () => {
+    expect(textoDeCantidad(0, 1)).toBe('1 cortesía');
+    expect(textoDeCantidad(0, 3)).toBe('3 cortesías');
   });
 });

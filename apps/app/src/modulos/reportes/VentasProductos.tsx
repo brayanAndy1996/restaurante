@@ -20,6 +20,7 @@ import {
   CLAVES_REPORTES,
   consultarProductos,
   plural,
+  textoDeCantidad,
   type AgruparProductos,
   type FiltrosDeReporte,
 } from './reportes';
@@ -28,9 +29,6 @@ const AGRUPACIONES: readonly OpcionDeSegmento<AgruparProductos>[] = [
   { valor: 'PRODUCTO', etiqueta: 'Producto' },
   { valor: 'FAMILIA', etiqueta: 'Familia' },
 ];
-
-const textoDeCantidad = (cantidad: number, cortesia: number) =>
-  cortesia > 0 ? `${cantidad} · ${plural(cortesia, 'cortesía', 'cortesías')}` : String(cantidad);
 
 /**
  * Reportes › Ventas › Productos (criterio 49): cantidad, cortesías e importe de cada producto o familia, y al final lo que
@@ -116,10 +114,7 @@ export function VentasProductos({
                 <span className="reportes__producto-texto">
                   <b>{f.nombre}</b>
                   <span className="texto-ayuda">
-                    {[
-                      f.familia?.nombre,
-                      `${textoDeCantidad(f.cantidad, f.cantidadCortesia)} vendidos`,
-                    ]
+                    {[f.familia?.nombre, textoDeCantidad(f.cantidad, f.cantidadCortesia)]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>

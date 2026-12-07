@@ -233,7 +233,7 @@ export function ControlReporte({
         {eventos.length === 0 ? (
           <EstadoVacio icono={IconoControl} titulo="No hay eventos de control en este periodo">
             {hayFiltros
-              ? 'Con estos filtros no hay anulaciones, descuentos ni cortesías. Quita un filtro o prueba con otro periodo.'
+              ? 'Ningún evento coincide con estos filtros. Quita un filtro o prueba con otro periodo.'
               : 'No hubo anulaciones, descuentos, cortesías ni notas de crédito. Prueba con otro periodo.'}
           </EstadoVacio>
         ) : (

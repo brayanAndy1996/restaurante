@@ -289,6 +289,17 @@ export const textoDeDestinoDeStock = (destino: 'VUELVE' | 'MERMA' | null): strin
 export const plural = (cantidad: number, uno: string, varios: string): string =>
   cantidad === 1 ? `1 ${uno}` : `${cantidad} ${varios}`;
 
+/**
+ * Lo vendido de un producto en palabras (criterio 49): "4 vendidos", "4 vendidos · 1 cortesía" o, si solo salió de
+ * cortesía, "2 cortesías". La cortesía no cuenta como vendida, así que nunca se mezcla con la cantidad.
+ */
+export const textoDeCantidad = (cantidad: number, cortesia: number): string => {
+  const vendidos = plural(cantidad, 'vendido', 'vendidos');
+  if (cortesia <= 0) return vendidos;
+  const cortesias = plural(cortesia, 'cortesía', 'cortesías');
+  return cantidad > 0 ? `${vendidos} · ${cortesias}` : cortesias;
+};
+
 /** "mié 03/12" a partir de "2026-12-03" (sin pasar por la zona horaria de la persona). */
 export function etiquetaDeDia(dia: string): string {
   const [anio, mes, diaDelMes] = dia.split('-').map(Number);
