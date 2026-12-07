@@ -186,6 +186,7 @@ export function comprobantesDeSucursal(
 export function reporteDeComprobantes(
   sucursales: ComprobantesDeSucursal[],
   mes = '2026-12',
+  sucursalesSinModulo: ReporteComprobantes['sucursalesSinModulo'] = [],
 ): ReporteComprobantes {
   const porEstado = { ...sinEstados };
   for (const s of sucursales)
@@ -195,6 +196,7 @@ export function reporteDeComprobantes(
     generadoEn: GENERADO,
     mes,
     sucursales,
+    sucursalesSinModulo,
     totales: { porEstado, cantidad: Object.values(porEstado).reduce((a, b) => a + b, 0) },
   };
 }

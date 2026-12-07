@@ -87,6 +87,8 @@ export function MermasReporte({ alcance, filtros, origen, onOrigen, direccionDeK
 
   const primera = paginas[0];
   const mermas = paginas.flatMap((p) => p.mermas);
+  // Dos mermas idénticas darían la misma clave: el lugar en la lista las distingue.
+  const claves = new Map(mermas.map((m, i) => [m, `${claveDeMerma(m)}|${i}`]));
   const conSucursal = primera.sucursales.length > 1;
   const totales = totalesDeMermas(primera.totales, origen);
   const hayCostoPendiente = totales.some((t) => t.sinCosto > 0);
@@ -145,7 +147,7 @@ export function MermasReporte({ alcance, filtros, origen, onOrigen, direccionDeK
           <TablaResponsiva
             etiqueta="Mermas"
             filas={mermas}
-            clave={claveDeMerma}
+            clave={(m) => claves.get(m) ?? claveDeMerma(m)}
             filaEnLista={(m) => (
               <Link
                 to={direccionDeKardex(m.producto.id, m.sucursal.id)}

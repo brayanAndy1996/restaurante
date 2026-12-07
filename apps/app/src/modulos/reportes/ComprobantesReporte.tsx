@@ -15,6 +15,7 @@ import { soles } from '../caja/turno';
 import { NOMBRE_DE_ESTADO, NOMBRE_DE_TIPO_DOCUMENTO } from '../facturacion/facturacion';
 import {
   AvisoDeDatosViejos,
+  AvisoDeSucursalesSinModulo,
   BloqueDeReporte,
   ErrorDeReporte,
   FilaDeLibro,
@@ -84,6 +85,7 @@ export function ComprobantesReporte({ alcance, mes, sucursalId, direccionDelPane
         actualizando={consulta.isFetching}
         onActualizar={() => void consulta.refetch()}
       />
+      <AvisoDeSucursalesSinModulo sucursales={r.sucursalesSinModulo} />
 
       {r.totales.cantidad === 0 ? (
         <EstadoVacio
@@ -150,8 +152,8 @@ function SucursalDelMes({
             etiqueta={cuota.principal}
             ayuda={
               cuota.excedente === null
-                ? `Tu plan: ${cuota.plan}`
-                : `Tu plan: ${cuota.plan} · La cuota no bloquea la emisión`
+                ? cuota.lineaDelPlan
+                : `${cuota.lineaDelPlan} · La cuota no bloquea la emisión`
             }
             valor={
               cuota.excedente !== null ? (

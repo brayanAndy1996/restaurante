@@ -147,6 +147,17 @@ describe('cuota del plan (criterio 75 y 62)', () => {
     expect(usoDeLaCuota({ ...c, cuota: 0 })).toBeNull();
   });
 
+  it('con plan, la línea dice "Tu plan: …"; sin suscripción (nombre vacío) dice "Sin plan asignado"', () => {
+    const c = { plan, cuota: 500, emitidos: 3, excedente: 0 };
+    expect(textoDeCuota(c).lineaDelPlan).toBe('Tu plan: Plan Local');
+    expect(textoDeCuota({ ...c, cuota: null }).lineaDelPlan).toBe('Tu plan: Plan Local (sin cuota)');
+    for (const nombre of ['', '   ']) {
+      const sin = textoDeCuota({ plan: { id: S1, nombre }, cuota: null, emitidos: 3, excedente: 0 });
+      expect(sin.lineaDelPlan).toBe('Sin plan asignado');
+      expect(sin.plan).toBe('Sin plan asignado');
+    }
+  });
+
   it('los miles con coma', () => {
     expect(cantidadConMiles(1200)).toBe('1,200');
     expect(cantidadConMiles(312)).toBe('312');

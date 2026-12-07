@@ -43,7 +43,7 @@ Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números 
   - `src/modulos/facturacion/`: `ComprobantesConsultaService.estadoDelMes`, `contarParaExportar`, `filasDeExportacion`.
   - `src/modulos/plataforma/`: `SuscripcionService.consumoDeSucursales(sucursalIds, periodo)`.
   - Migración del índice 5.
-- `apps/app/src/modulos/reportes/`: `InventarioReporte`, `KardexReporte` (reusa los componentes del kardex de `modulos/inventario/`), `ComprobantesReporte`, `BotonExportar` (descarga con `fetch` y `Blob`).
+- `apps/app/src/modulos/reportes/`: `StockReporte`, `MermasReporte`, `KardexReporte`, `ComprobantesReporte`, `BotonExportar` (descarga con `fetch` y `Blob`) y `exportacion.ts`; el stock y el kardex reusan las piezas `PiezasDeStock` y `PiezasDeKardex` de `modulos/inventario/`.
 
 ## Diseño
 

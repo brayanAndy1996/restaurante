@@ -500,6 +500,52 @@ describe('Reportes › Comprobantes (criterios 60 a 64 y 75)', () => {
     expect(await screen.findByText('No hay comprobantes en octubre de 2026')).toBeInTheDocument();
   });
 
+  it('avisa de las sucursales que no tienen Reportes en su plan', async () => {
+    reportes(conInventario('A'), {
+      'GET /reportes/comprobantes': () =>
+        json(200, reporteDeComprobantes([comprobantesDeSucursal(S1)], '2026-12', [S2])),
+    });
+    renderApp('/reportes?ver=comprobantes');
+    await screen.findByText('312 de 500 comprobantes del plan');
+    expect(screen.getByText('Faltan sucursales en este reporte')).toBeInTheDocument();
+    expect(
+      screen.getByText(`${S2.nombre} no tiene Reportes en su plan, así que sus cifras no suman aquí.`),
+    ).toBeInTheDocument();
+  });
+
+  it('sin sucursales fuera del plan no hay aviso', async () => {
+    reportes(conInventario('A'), {
+      'GET /reportes/comprobantes': () =>
+        json(200, reporteDeComprobantes([comprobantesDeSucursal(S1)])),
+    });
+    renderApp('/reportes?ver=comprobantes');
+    await screen.findByText('312 de 500 comprobantes del plan');
+    expect(screen.queryByText('Faltan sucursales en este reporte')).toBeNull();
+  });
+
+  it('una sucursal sin suscripción dice "Sin plan asignado", no "Tu plan:" en blanco', async () => {
+    reportes(conInventario('S'), {
+      'GET /reportes/comprobantes': () =>
+        json(
+          200,
+          reporteDeComprobantes([
+            comprobantesDeSucursal(S1, {
+              cuota: {
+                plan: { id: uuid(60), nombre: '' },
+                cuota: null,
+                emitidos: 12,
+                excedente: 0,
+              },
+            }),
+          ]),
+        ),
+    });
+    renderApp('/reportes?ver=comprobantes');
+    expect(await screen.findByText('12 comprobantes emitidos')).toBeInTheDocument();
+    expect(screen.getByText('Sin plan asignado')).toBeInTheDocument();
+    expect(screen.queryByText(/Tu plan/)).toBeNull();
+  });
+
   it('un error de carga se reintenta en la misma pantalla', async () => {
     let falla = true;
     reportes(conInventario('S'), {

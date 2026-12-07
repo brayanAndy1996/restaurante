@@ -123,6 +123,6 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 
 - [x] T34 · adversarial · Recibe `spec.md`, `plan.md` y el código de 9b. Buscar al menos: filas de B o de sucursales fuera del alcance en el Excel; un Supervisor o Cajero que exporte; montos del Excel distintos de los guardados (redondeos de coma flotante, signos, notas, reemisiones); simulados que se cuelen; un archivo que se genere sin auditoría o con dos filas; un mes que tome comprobantes de otro por la zona horaria; agotar memoria o la conexión con meses grandes. Cada falla se convierte en una prueba nueva y se vuelve a la fase C.
 - [x] T35 · orquestador · `git diff` desde el commit de la fase B de 9b: ningún commit de implementación tocó P1b a P4b ni las protegidas anteriores.
-- [ ] T36 · revisor · Comparar con `spec.md` (criterios 54 a 77) y `CLAUDE.md`.
+- [x] T36 · revisor · Comparar con `spec.md` (criterios 54 a 77) y `CLAUDE.md`.
 - [ ] T37 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
 - [ ] T38 · documentador · Commit de cierre de 9b y documentación; el orquestador lleva "Cambios propuestos a los documentos compartidos" a los documentos (paso 8).

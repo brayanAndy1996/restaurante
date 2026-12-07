@@ -623,15 +623,26 @@ export function textoDeCuota(cuota: ComprobantesDeSucursal['cuota']): {
   principal: string;
   excedente: string | null;
   plan: string;
+  /** La línea de ayuda del plan: "Tu plan: Plan Local", o "Sin plan asignado" si la sucursal no tiene suscripción. */
+  lineaDelPlan: string;
 } {
   const emitidos = cantidadConMiles(cuota.emitidos);
+  // Sin suscripción la API manda el plan con el nombre vacío: se dice, no se deja "Tu plan: " en blanco.
+  const nombrePlan = cuota.plan.nombre.trim();
+  const plan =
+    nombrePlan === ''
+      ? 'Sin plan asignado'
+      : cuota.cuota === null
+        ? `${nombrePlan} (sin cuota)`
+        : nombrePlan;
   return {
     principal:
       cuota.cuota === null
         ? `${emitidos} ${cuota.emitidos === 1 ? 'comprobante emitido' : 'comprobantes emitidos'}`
         : `${emitidos} de ${cantidadConMiles(cuota.cuota)} comprobantes del plan`,
     excedente: cuota.excedente > 0 ? `Excedente: ${cantidadConMiles(cuota.excedente)}` : null,
-    plan: cuota.cuota === null ? `${cuota.plan.nombre} (sin cuota)` : cuota.plan.nombre,
+    plan,
+    lineaDelPlan: nombrePlan === '' ? plan : `Tu plan: ${plan}`,
   };
 }
 
