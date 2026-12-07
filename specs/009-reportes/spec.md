@@ -416,6 +416,8 @@ No son reglas de negocio nuevas, sino cómo se concretan las de las fuentes. Pen
 
 Texto propuesto según las recomendaciones; se ajusta con las respuestas del usuario. El orquestador los lleva a los documentos en el paso 8.
 
+**Aplicados (2026-12-07, cierre de 9b):** los cambios de abajo ya están en los dos documentos compartidos (requerimientos, revisión 77; diseño, revisión 55). El documento de diseño no tiene una sección de navegación: la ubicación de "Reportes" en la barra quedó en la viñeta del módulo Reportes.
+
 **Requerimientos**
 
 - **RF-79:** "…con el consolidado de la empresa. Las ventas son los comprobantes nacidos de un cobro, por día operativo; las notas de crédito se muestran aparte; también por tipo de orden y canal" (preguntas 5 y 6).
