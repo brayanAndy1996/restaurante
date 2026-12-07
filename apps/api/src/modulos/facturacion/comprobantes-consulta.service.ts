@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import type { TipoComprobante } from '@restaurante/dominio';
+import { Inject, Injectable } from '@nestjs/common';
+import { TIPOS_COMPROBANTE, type TipoComprobante } from '@restaurante/dominio';
+import { QueryTypes, type Sequelize } from 'sequelize';
+import { CONEXION_API } from '../../nucleo/base-de-datos';
 import type { ResumenTributarioDeTurno } from './comprobantes.service';
 
 /**
@@ -41,11 +43,18 @@ export interface NotaDelRango {
   id: string;
   sucursalId: string;
   total: string;
+  /**
+   * Los ids de comprobante en los que caja guardó lo devuelto por esta nota: ella misma y, si reemplazó a una rechazada,
+   * las que reemplazó (la devolución fue la de la nota rechazada, 006 criterio 134).
+   */
+  idsDeDevolucion: string[];
 }
 
 /** El resumen tributario de un turno más los cobros de sus comprobantes (para sumar sus pagos con caja). */
 export interface ResumenDeTurnoConCobros extends ResumenTributarioDeTurno {
   cobroIds: string[];
+  /** Los ids donde caja guarda lo devuelto por las notas del turno (ver `NotaDelRango.idsDeDevolucion`). */
+  idsDeDevolucion: string[];
 }
 
 /** Las líneas de los comprobantes de venta del rango agrupadas por ítem (criterio 26). */
@@ -64,36 +73,149 @@ export interface LineasDelRango {
   icbper: string;
 }
 
+/** Las ventas de un comprobante con sus cortesías ya sumadas: lo que comparten las dos formas de `ventasAgrupadas`. */
+const VENTAS_DEL_RANGO = `
+  SELECT c.id, c.cobro_id, c.sucursal_id, c.dia_operativo, c.orden_id, c.tipo, c.simulado, c.total, c.descuentos,
+         c.igv, c.icbper,
+         coalesce((SELECT sum(l.valor_referencial) FROM comprobante_linea l
+                    WHERE l.comprobante_id = c.id AND l.gratuita), 0) AS cortesias
+    FROM comprobante c
+   WHERE c.sucursal_id = ANY($1::uuid[]) AND c.dia_operativo BETWEEN $2::date AND $3::date
+     AND c.cobro_id IS NOT NULL`;
+
+/**
+ * La nota de crédito sin reemplazo (la que cuenta) y la cadena de ids donde caja guardó su devolución: ella y las que
+ * reemplazó. `condicion` filtra las notas candidatas (por turno, o por sucursal y rango) y es SQL fijo del servicio.
+ */
+function notasQueCuentan(condicion: string): string {
+  return `
+  notas AS (
+    SELECT n.id, n.turno_id, n.sucursal_id, n.total
+      FROM comprobante n
+     WHERE ${condicion} AND n.afecta_a_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM comprobante r WHERE r.reemplaza_a_id = n.id)
+  ),
+  cadena (nota_id, id) AS (
+    SELECT id, id FROM notas
+    UNION ALL
+    SELECT c.nota_id, r.reemplaza_a_id
+      FROM cadena c JOIN comprobante r ON r.id = c.id AND r.reemplaza_a_id IS NOT NULL
+  )`;
+}
+
+interface FilaDeVentas {
+  forma: 'G' | 'C';
+  sucursal_id: string;
+  dia: string;
+  tipo: TipoComprobante;
+  simulado: boolean;
+  cantidad: number;
+  total: string;
+  descuentos: string | null;
+  cortesias: string | null;
+  igv: string | null;
+  icbper: string | null;
+  id: string | null;
+  cobro_id: string | null;
+  orden_id: string | null;
+}
+
 /**
  * Lecturas de `comprobante` y `comprobante_linea` para otros módulos (historia 009): `facturacion` es dueño de las
  * tablas y nadie más las consulta. Corren en la transacción de la empresa del contexto activo (RLS con la empresa
  * fijada), no bloquean, suman en `NUMERIC` y devuelven texto; reciben los ids por lotes. `desde` y `hasta` son días
  * operativos `AAAA-MM-DD`, inclusive, comparados con el `dia_operativo` guardado en el comprobante.
- *
- * Fase A de 9a: solo las firmas; cada método lanza `Error('No implementado')` hasta T9.
  */
 @Injectable()
 export class ComprobantesConsultaService {
+  constructor(@Inject(CONEXION_API) private readonly conexion: Sequelize) {}
+
   /**
    * Los comprobantes con `cobro_id` no nulo de las sucursales con `dia_operativo` en el rango (criterio 12): las sumas por
    * (sucursal, día, tipo, simulado) y la lista de comprobantes, en una sola sentencia. Ni notas de crédito, ni
    * reemisiones, ni facturas de cambio.
    */
   async ventasAgrupadas(
-    _sucursalIds: readonly string[],
-    _desde: string,
-    _hasta: string,
+    sucursalIds: readonly string[],
+    desde: string,
+    hasta: string,
   ): Promise<VentasDelRango> {
-    throw new Error('No implementado');
+    const resultado: VentasDelRango = { grupos: [], comprobantes: [] };
+    if (sucursalIds.length === 0) return resultado;
+    // Una sola sentencia con el conjunto materializado: las sumas y la lista leen exactamente los mismos comprobantes.
+    const filas = await this.conexion.query<FilaDeVentas>(
+      `WITH v AS MATERIALIZED (${VENTAS_DEL_RANGO})
+       SELECT 'G' AS forma, sucursal_id, to_char(dia_operativo, 'YYYY-MM-DD') AS dia, tipo, simulado,
+              count(*)::int AS cantidad,
+              sum(total)::numeric(14, 2)::text AS total,
+              sum(descuentos)::numeric(14, 2)::text AS descuentos,
+              sum(cortesias)::numeric(14, 2)::text AS cortesias,
+              sum(igv)::numeric(14, 2)::text AS igv,
+              sum(icbper)::numeric(14, 2)::text AS icbper,
+              NULL::uuid AS id, NULL::uuid AS cobro_id, NULL::uuid AS orden_id
+         FROM v GROUP BY sucursal_id, dia_operativo, tipo, simulado
+       UNION ALL
+       SELECT 'C', sucursal_id, to_char(dia_operativo, 'YYYY-MM-DD'), tipo, simulado, 1, total::text,
+              NULL, NULL, NULL, NULL, id, cobro_id, orden_id
+         FROM v`,
+      { bind: [[...new Set(sucursalIds)], desde, hasta], type: QueryTypes.SELECT },
+    );
+    for (const f of filas) {
+      if (f.forma === 'G') {
+        resultado.grupos.push({
+          sucursalId: f.sucursal_id,
+          diaOperativo: f.dia,
+          tipo: f.tipo,
+          simulado: f.simulado,
+          cantidad: f.cantidad,
+          total: f.total,
+          descuentos: f.descuentos ?? '0.00',
+          cortesias: f.cortesias ?? '0.00',
+          igv: f.igv ?? '0.00',
+          icbper: f.icbper ?? '0.00',
+        });
+      } else {
+        resultado.comprobantes.push({
+          id: f.id!,
+          cobroId: f.cobro_id!,
+          sucursalId: f.sucursal_id,
+          diaOperativo: f.dia,
+          ordenId: f.orden_id,
+          total: f.total,
+        });
+      }
+    }
+    return resultado;
   }
 
   /** Las notas de crédito de las sucursales con `dia_operativo` en el rango, sin la reemplazada por una reemisión (criterio 16). */
   async notasDelRango(
-    _sucursalIds: readonly string[],
-    _desde: string,
-    _hasta: string,
+    sucursalIds: readonly string[],
+    desde: string,
+    hasta: string,
   ): Promise<NotaDelRango[]> {
-    throw new Error('No implementado');
+    if (sucursalIds.length === 0) return [];
+    const filas = await this.conexion.query<{
+      id: string;
+      sucursal_id: string;
+      total: string;
+      ids: string[];
+    }>(
+      `WITH RECURSIVE ${notasQueCuentan(
+        'n.sucursal_id = ANY($1::uuid[]) AND n.dia_operativo BETWEEN $2::date AND $3::date',
+      )}
+       SELECT n.id, n.sucursal_id, n.total::text AS total,
+              (SELECT array_agg(x.id::text) FROM cadena x WHERE x.nota_id = n.id) AS ids
+         FROM notas n
+        ORDER BY n.id`,
+      { bind: [[...new Set(sucursalIds)], desde, hasta], type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => ({
+      id: f.id,
+      sucursalId: f.sucursal_id,
+      total: f.total,
+      idsDeDevolucion: f.ids,
+    }));
   }
 
   /**
@@ -101,17 +223,148 @@ export class ComprobantesConsultaService {
    * `turno_id` (`ComprobantesService.resumenDeTurno` delega aquí, criterio 22). Un turno sin comprobantes sale en cero.
    */
   async resumenDeTurnos(
-    _turnoIds: readonly string[],
+    turnoIds: readonly string[],
   ): Promise<Map<string, ResumenDeTurnoConCobros>> {
-    throw new Error('No implementado');
+    const unicos = [...new Set(turnoIds)];
+    const resumenes = new Map<string, ResumenDeTurnoConCobros>();
+    for (const id of unicos) {
+      resumenes.set(id, {
+        cantidad: 0,
+        total: '0.00',
+        porTipo: [],
+        descuentos: '0.00',
+        cortesias: '0.00',
+        igv: '0.00',
+        icbper: '0.00',
+        notasCredito: { cantidad: 0, total: '0.00' },
+        cobroIds: [],
+        idsDeDevolucion: [],
+      });
+    }
+    if (unicos.length === 0) return resumenes;
+    const filas = await this.conexion.query<{
+      turno_id: string;
+      tipo: TipoComprobante | null;
+      es_total: boolean;
+      cantidad: number;
+      total: string;
+      descuentos: string;
+      cortesias: string;
+      igv: string;
+      icbper: string;
+      cobros: string[] | null;
+    }>(
+      `WITH v AS MATERIALIZED (
+         SELECT c.turno_id, c.tipo, c.cobro_id, c.total, c.descuentos, c.igv, c.icbper,
+                (SELECT coalesce(sum(l.valor_referencial), 0)
+                   FROM comprobante_linea l
+                  WHERE l.comprobante_id = c.id AND l.gratuita) AS cortesias
+           FROM comprobante c
+          WHERE c.turno_id = ANY($1::uuid[]) AND c.cobro_id IS NOT NULL)
+       SELECT turno_id, tipo, GROUPING(tipo) = 1 AS es_total, count(*)::int AS cantidad,
+              coalesce(sum(total), 0)::numeric(14, 2)::text AS total,
+              coalesce(sum(descuentos), 0)::numeric(14, 2)::text AS descuentos,
+              coalesce(sum(cortesias), 0)::numeric(14, 2)::text AS cortesias,
+              coalesce(sum(igv), 0)::numeric(14, 2)::text AS igv,
+              coalesce(sum(icbper), 0)::numeric(14, 2)::text AS icbper,
+              CASE WHEN GROUPING(tipo) = 1 THEN array_agg(cobro_id::text) END AS cobros
+         FROM v GROUP BY turno_id, ROLLUP (tipo)`,
+      { bind: [unicos], type: QueryTypes.SELECT },
+    );
+    const notas = await this.conexion.query<{
+      turno_id: string;
+      cantidad: number;
+      total: string;
+      ids: string[];
+    }>(
+      `WITH RECURSIVE ${notasQueCuentan('n.turno_id = ANY($1::uuid[])')},
+       totales AS (
+         SELECT turno_id, count(*)::int AS cantidad, coalesce(sum(total), 0)::numeric(14, 2)::text AS total
+           FROM notas GROUP BY turno_id),
+       ids AS (
+         SELECT n.turno_id, array_agg(x.id::text) AS ids
+           FROM cadena x JOIN notas n ON n.id = x.nota_id GROUP BY n.turno_id)
+       SELECT t.turno_id, t.cantidad, t.total, i.ids
+         FROM totales t JOIN ids i ON i.turno_id = t.turno_id`,
+      { bind: [unicos], type: QueryTypes.SELECT },
+    );
+    for (const turnoId of unicos) {
+      const propias = filas.filter((f) => f.turno_id === turnoId);
+      const resumen = resumenes.get(turnoId)!;
+      const total = propias.find((f) => f.es_total);
+      if (total !== undefined) {
+        resumen.cantidad = total.cantidad;
+        resumen.total = total.total;
+        resumen.descuentos = total.descuentos;
+        resumen.cortesias = total.cortesias;
+        resumen.igv = total.igv;
+        resumen.icbper = total.icbper;
+        resumen.cobroIds = total.cobros ?? [];
+      }
+      resumen.porTipo = TIPOS_COMPROBANTE.flatMap((tipo) => {
+        const fila = propias.find((f) => !f.es_total && f.tipo === tipo);
+        return fila === undefined ? [] : [{ tipo, cantidad: fila.cantidad, total: fila.total }];
+      });
+      const nota = notas.find((n) => n.turno_id === turnoId);
+      if (nota !== undefined) {
+        resumen.notasCredito = { cantidad: nota.cantidad, total: nota.total };
+        resumen.idsDeDevolucion = nota.ids;
+      }
+    }
+    return resumenes;
   }
 
   /** Las líneas de los comprobantes de venta del rango agrupadas por ítem y el ICBPER total (criterios 26 y 27). */
   async lineasPorItem(
-    _sucursalIds: readonly string[],
-    _desde: string,
-    _hasta: string,
+    sucursalIds: readonly string[],
+    desde: string,
+    hasta: string,
   ): Promise<LineasDelRango> {
-    throw new Error('No implementado');
+    if (sucursalIds.length === 0) return { filas: [], icbper: '0.00' };
+    const filas = await this.conexion.query<{
+      item_id: string | null;
+      cantidad: number;
+      cantidad_gratuita: number;
+      neto: string;
+      comprobantes: number;
+      icbper: string;
+    }>(
+      `WITH v AS MATERIALIZED (
+         SELECT c.id, c.icbper
+           FROM comprobante c
+          WHERE c.sucursal_id = ANY($1::uuid[]) AND c.dia_operativo BETWEEN $2::date AND $3::date
+            AND c.cobro_id IS NOT NULL)
+       SELECT l.item_id,
+              coalesce(sum(l.cantidad) FILTER (WHERE NOT l.gratuita), 0)::int AS cantidad,
+              coalesce(sum(l.cantidad) FILTER (WHERE l.gratuita), 0)::int AS cantidad_gratuita,
+              coalesce(sum(l.neto), 0)::numeric(14, 2)::text AS neto,
+              count(DISTINCT l.comprobante_id) FILTER (WHERE l.item_id IS NULL)::int AS comprobantes,
+              (SELECT coalesce(sum(icbper), 0)::numeric(14, 2)::text FROM v) AS icbper
+         FROM comprobante_linea l JOIN v ON v.id = l.comprobante_id
+        GROUP BY l.item_id`,
+      { bind: [[...new Set(sucursalIds)], desde, hasta], type: QueryTypes.SELECT },
+    );
+    let icbper = filas[0]?.icbper;
+    if (icbper === undefined) {
+      // Sin líneas no hay filas que traigan el ICBPER: se pide aparte (también sería cero, pero no se supone).
+      const [suma] = await this.conexion.query<{ icbper: string }>(
+        `SELECT coalesce(sum(c.icbper), 0)::numeric(14, 2)::text AS icbper
+           FROM comprobante c
+          WHERE c.sucursal_id = ANY($1::uuid[]) AND c.dia_operativo BETWEEN $2::date AND $3::date
+            AND c.cobro_id IS NOT NULL`,
+        { bind: [[...new Set(sucursalIds)], desde, hasta], type: QueryTypes.SELECT },
+      );
+      icbper = suma?.icbper ?? '0.00';
+    }
+    return {
+      filas: filas.map((f) => ({
+        itemId: f.item_id,
+        cantidad: f.cantidad,
+        cantidadGratuita: f.cantidad_gratuita,
+        neto: f.neto,
+        comprobantes: f.comprobantes,
+      })),
+      icbper,
+    };
   }
 }

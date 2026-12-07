@@ -52,9 +52,9 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C2 · Ventas (HU-35, RF-79)
 
-- [ ] T9 · backend · `ComprobantesConsultaService` (`ventasAgrupadas`, `notasDelRango`, `resumenDeTurnos`, `lineasPorItem`) y `resumenDeTurno` delegando en `resumenDeTurnos([id])` sin cambiar su resultado (las protegidas de 006 en verde); `CobrosConsultaService` (`pagosPorGrupo`, `turnosDelRango`, `devueltoDeNotas`); `PedidosConsultaService.datosDeOrdenes` y `productosDeItems`; `CartaConsultaService.productosParaReporte`. (criterios 12, 13, 16, 22, 26)
-- [ ] T10 · backend · `ventas.controller.ts`, `ventas.service.ts`, `turnos.service.ts`, `productos.service.ts` y `mozos.service.ts` con el flujo de `plan.md`. (criterios 9 a 32)
-- [ ] T11 · backend · T-medición: los tres escenarios de "Mediciones" de `plan.md` que tocan 9a, anotados en `plan.md`; si no se cumplen, avisar al orquestador antes de cambiar el rango máximo. (criterio 10)
+- [x] T9 · backend · `ComprobantesConsultaService` (`ventasAgrupadas`, `notasDelRango`, `resumenDeTurnos`, `lineasPorItem`) y `resumenDeTurno` delegando en `resumenDeTurnos([id])` sin cambiar su resultado (las protegidas de 006 en verde); `CobrosConsultaService` (`pagosPorGrupo`, `turnosDelRango`, `devueltoDeNotas`); `PedidosConsultaService.datosDeOrdenes` y `productosDeItems`; `CartaConsultaService.productosParaReporte`. (criterios 12, 13, 16, 22, 26)
+- [x] T10 · backend · `ventas.controller.ts`, `ventas.service.ts`, `turnos.service.ts`, `productos.service.ts` y `mozos.service.ts` con el flujo de `plan.md`. (criterios 9 a 32)
+- [x] T11 · backend · T-medición: los tres escenarios de "Mediciones" de `plan.md` que tocan 9a, anotados en `plan.md`; si no se cumplen, avisar al orquestador antes de cambiar el rango máximo. (criterio 10)
 - [ ] T12 · tester · Suite, lint y tipos; P3a en verde; P1a y P4a pueden seguir en rojo.
 
 #### C3 · Control (HU-36, RF-80)

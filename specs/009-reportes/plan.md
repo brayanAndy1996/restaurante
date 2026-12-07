@@ -178,3 +178,16 @@ Comprobar que las pruebas de catálogo de 001 y 002 (si enumeran índices) sigue
 - Resumen consolidado de 2 sucursales con 20 000 comprobantes en 93 días: menos de 3 s (criterio 10).
 - Control con 10 000 eventos: primera página en menos de 1 s.
 - Excel de 20 000 comprobantes: menos de 10 s y menos de 150 MB de memoria adicional. Si no se cumple, se baja el tope del criterio 70 o se pasa a pg-boss (consultar al orquestador).
+
+**Resultados de 9a, C2 (T11, 2026-12-07).** Prueba no protegida `apps/api/test/reportes/medicion-ventas.spec.ts` (PostgreSQL 16 local, API y base en la misma máquina, pool de 6 conexiones, 3 repeticiones tras una de calentamiento). Siembra 20 000 boletas reales copiadas (10 000 por sucursal, S1 y S2, repartidas en los 93 días del 2026-09-01 al 2026-12-02), cada una con su orden, 4 ítems propios, cobro, pago en efectivo y 4 líneas (80 000 ítems y 80 000 líneas en total), y comprueba que los totales son exactos (`"1384000.00"`, 20 000 comprobantes, 93 filas de `porDia`).
+
+| Escenario | Criterio | Resultado | Cumple |
+| --- | --- | --- | --- |
+| Resumen consolidado, Administrador, 2 sucursales, 20 000 comprobantes, 93 días | menos de 3 s | 444, 376 y 466 ms (mediana 444 ms) | sí |
+| Productos, mismo rango (80 000 ítems distintos, 16 lotes de 5 000 hacia pedidos) | menos de 3 s (misma meta) | 1 125 ms | sí |
+| Mozos, mismo rango (4 lotes de órdenes) | menos de 3 s (misma meta) | 245 ms | sí |
+| Turnos, primera página, mismo rango | menos de 3 s (misma meta) | 12 ms (la siembra reutiliza el turno de cada ejemplo) | sí |
+| Control con 10 000 eventos, primera página | menos de 1 s | pendiente: el reporte de control es C3 (T13) | por medir |
+| Excel de 20 000 comprobantes | menos de 10 s y 150 MB | pendiente: es 9b | por medir |
+
+Consultas por petición (no dependen del volumen, criterio 10): resumen, 2 de facturación (`ventasAgrupadas` en una sola sentencia con el conjunto materializado, y `notasDelRango`), 2 de caja (`pagosPorGrupo` y `devueltoDeNotas`) y ⌈órdenes / 5 000⌉ de pedidos (4 aquí); mozos, 1 de facturación y los mismos lotes de pedidos más 1 de seguridad; productos, 1 de facturación, ⌈ítems / 5 000⌉ de pedidos y ⌈productos / 5 000⌉ de carta; turnos, 1 de caja (más 1 si hay turnos cerrados), 2 de facturación y 2 de caja por página de 50. El rango máximo (93 días) no cambia.

@@ -197,17 +197,39 @@ export class PedidosConsultaService implements OnModuleInit {
 
   /**
    * De cada orden pedida, su tipo, su canal y su mozo vigente (historia 009, criterios 15 y 31). Una orden de otra
-   * empresa o inexistente no aparece. Una sola consulta por lote de ids. Pendiente (9a, T9).
+   * empresa o inexistente no aparece. Una sola consulta por lote de ids.
    */
-  async datosDeOrdenes(_ordenIds: readonly string[]): Promise<DatosDeOrdenParaReporte[]> {
-    throw new Error('No implementado');
+  async datosDeOrdenes(ordenIds: readonly string[]): Promise<DatosDeOrdenParaReporte[]> {
+    const ids = [...new Set(ordenIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{
+      id: string;
+      tipo: TipoOrden;
+      canal: CanalOrden;
+      mozo_id: string | null;
+    }>('SELECT id, tipo, canal, mozo_id FROM orden WHERE id = ANY($1::uuid[])', {
+      bind: [ids],
+      type: QueryTypes.SELECT,
+    });
+    return filas.map((f) => ({
+      ordenId: f.id,
+      tipo: f.tipo,
+      canal: f.canal,
+      mozoId: f.mozo_id,
+    }));
   }
 
   /**
    * De cada ítem pedido, su producto y el nombre guardado (historia 009, criterio 26). Un ítem de otra empresa o
-   * inexistente no aparece. Una sola consulta por lote de ids. Pendiente (9a, T9).
+   * inexistente no aparece. Una sola consulta por lote de ids.
    */
-  async productosDeItems(_itemIds: readonly string[]): Promise<ProductoDeItemParaReporte[]> {
-    throw new Error('No implementado');
+  async productosDeItems(itemIds: readonly string[]): Promise<ProductoDeItemParaReporte[]> {
+    const ids = [...new Set(itemIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{ id: string; producto_id: string; nombre: string }>(
+      'SELECT id, producto_id, nombre FROM item WHERE id = ANY($1::uuid[])',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => ({ itemId: f.id, productoId: f.producto_id, nombre: f.nombre }));
   }
 }
