@@ -139,11 +139,17 @@ export interface FilaDeExportacion {
   rucEmisor: string;
 }
 
-/** La última fila de una página de la exportación: el orden es (RUC del emisor, serie, número). */
+/**
+ * La última fila de una página de la exportación: el orden es (RUC del emisor, serie, número, tipo, id). El número solo es
+ * único por serie y tipo (una boleta y una nota de crédito de boleta pueden compartir RUC, serie y número), así que el tipo
+ * y el id desempatan y el cursor nunca salta ni repite una fila.
+ */
 export interface PosicionDeExportacion {
   rucEmisor: string;
   serie: string;
   numero: number;
+  tipo: TipoDocumentoElectronico;
+  id: string;
 }
 
 /** Las ventas de un comprobante con sus cortesías ya sumadas: lo que comparten las dos formas de `ventasAgrupadas`. */
@@ -546,7 +552,7 @@ export class ComprobantesConsultaService {
 
   /**
    * Criterio 66 de 009: una página de la hoja "Comprobantes", ordenada por RUC del emisor, serie y número (el texto por
-   * código de carácter y el número como número), a partir de `despuesDe` (exclusive; `null` en la primera). Solo los **no
+   * código de carácter y el número como número) y, para que el orden sea total, por tipo e id; a partir de `despuesDe` (exclusive; `null` en la primera). Solo los **no
    * simulados** con `fecha_emision` en el mes. Los montos son el texto `NUMERIC` guardado, siempre positivo. Lee con la
    * conexión de la petición (RLS con la empresa fijada), sin bloquear.
    */
@@ -578,10 +584,10 @@ export class ComprobantesConsultaService {
         WHERE c.sucursal_id = ANY($1::uuid[]) AND NOT c.simulado
           AND c.fecha_emision >= $2::date AND c.fecha_emision < ($2::date + interval '1 month')
           AND ($3::text IS NULL
-               OR ((c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero)
-                  > ($3::text COLLATE "C", $4::text COLLATE "C", $5::int))
-        ORDER BY (c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero
-        LIMIT $6`,
+               OR ((c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero, c.tipo COLLATE "C", c.id)
+                  > ($3::text COLLATE "C", $4::text COLLATE "C", $5::int, $6::text COLLATE "C", $7::uuid))
+        ORDER BY (c.emisor->>'ruc') COLLATE "C", c.serie COLLATE "C", c.numero, c.tipo COLLATE "C", c.id
+        LIMIT $8`,
       {
         bind: [
           ids,
@@ -589,6 +595,8 @@ export class ComprobantesConsultaService {
           despuesDe?.rucEmisor ?? null,
           despuesDe?.serie ?? '',
           despuesDe?.numero ?? 0,
+          despuesDe?.tipo ?? '',
+          despuesDe?.id ?? null,
           limite,
         ],
         type: QueryTypes.SELECT,

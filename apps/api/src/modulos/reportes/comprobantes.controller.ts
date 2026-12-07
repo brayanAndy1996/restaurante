@@ -1,4 +1,11 @@
-import { Controller, Get, Inject, Query, type StreamableFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Inject,
+  Query,
+  type StreamableFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   comprobantesReporteEntradaSchema,
   exportacionEntradaSchema,
@@ -11,6 +18,7 @@ import { AlcanceDeReportes, RequiereModulo } from '../seguridad';
 import { AlcanceDeReporteService } from './alcance';
 import { ReporteComprobantesService } from './comprobantes.service';
 import { ExportacionService } from './excel/exportacion.service';
+import { SoloGetInterceptor } from './solo-get.interceptor';
 
 /**
  * Estado de los comprobantes del mes y exportación a Excel (historia 009, entrega 9b, criterios 60 a 73):
@@ -43,8 +51,12 @@ export class ComprobantesReporteController {
     return this.comprobantes.comprobantes(consulta, alcance);
   }
 
-  /** 200 `.xlsx`; 400 (mes); 403; 404; 422 `EXPORTACION_DEMASIADO_GRANDE`. */
+  /**
+   * 200 `.xlsx`; 400 (mes); 403; 404; 405 (`HEAD`: no es una exportación, criterio 71); 422 `EXPORTACION_DEMASIADO_GRANDE`.
+   * `@UseInterceptors(SoloGetInterceptor)` va arriba de todo para que el 405 llegue después del rechazo por rol y módulo.
+   */
   @Get('exportacion')
+  @UseInterceptors(SoloGetInterceptor)
   @RequiereModulo('REPORTES')
   @AlcanceDeReportes('EMPRESA')
   async exportar(

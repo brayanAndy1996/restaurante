@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 import ExcelJS from 'exceljs';
-import type { FilaDeExportacion } from '../../facturacion';
+import type { FilaDeExportacion, PosicionDeExportacion } from '../../facturacion';
 import {
   CAMPOS_DE_MONTO_DE_EXPORTACION,
   ResumenDeExportacion,
@@ -31,9 +31,24 @@ export interface DatosDelLibro {
 
 /** Una página de filas a partir de la última entregada; vacía cuando ya no hay más. */
 export type LectorDePaginas = (
-  despuesDe: { rucEmisor: string; serie: string; numero: number } | null,
+  despuesDe: PosicionDeExportacion | null,
   limite: number,
 ) => Promise<FilaDeExportacion[]>;
+
+/**
+ * Lo que XML 1.0 admite en un texto: tabulación, salto de línea, retorno de carro y los caracteres de U+0020 a U+D7FF, de
+ * U+E000 a U+FFFD y los de planos superiores. Con la bandera `u`, un sustituto suelto cuenta como un carácter propio (fuera
+ * de esos rangos) y se elimina, y un par válido se conserva.
+ */
+const PROHIBIDOS_EN_XML = /[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu;
+
+/**
+ * El texto sin los caracteres que XML 1.0 prohíbe (controles, U+FFFE, U+FFFF, sustitutos sueltos): un solo carácter así
+ * deja la hoja mal formada y el archivo ya no se abre. Se aplica a todo texto que entra a una celda (criterios 66, 67 y 71).
+ */
+export function textoParaXml<T extends string | null>(texto: T): T {
+  return (texto === null ? texto : texto.replace(PROHIBIDOS_EN_XML, '')) as T;
+}
 
 /** El archivo armado y cuántas filas de comprobantes lleva (sin el encabezado). */
 export interface LibroArmado {
@@ -126,7 +141,7 @@ export async function armarLibro(
   encabezados.font = { bold: true };
   encabezados.commit();
 
-  let ultima: { rucEmisor: string; serie: string; numero: number } | null = null;
+  let ultima: PosicionDeExportacion | null = null;
   for (;;) {
     const pagina = await leerPagina(ultima, tamanoDePagina);
     for (const f of pagina) {
@@ -136,18 +151,18 @@ export async function armarLibro(
       const fila = hoja.addRow([
         fechaDeExcel(f.fechaEmision),
         ETIQUETA_DE_TIPO[f.tipo],
-        f.serie,
+        textoParaXml(f.serie),
         f.numero,
         f.clienteTipoDocumento,
-        f.clienteNumero,
-        f.clienteNombre,
-        f.moneda,
+        textoParaXml(f.clienteNumero),
+        textoParaXml(f.clienteNombre),
+        textoParaXml(f.moneda),
         ...montos,
         ETIQUETA_DE_ESTADO[f.estado],
-        documentoRelacionado(f),
-        f.motivo,
-        nombresDeSucursal.get(f.sucursalId) ?? '',
-        f.rucEmisor,
+        textoParaXml(documentoRelacionado(f)),
+        textoParaXml(f.motivo),
+        textoParaXml(nombresDeSucursal.get(f.sucursalId) ?? ''),
+        textoParaXml(f.rucEmisor),
       ]);
       fila.getCell(1).numFmt = FORMATO_DE_FECHA;
       for (let i = 0; i < montos.length; i++) fila.getCell(9 + i).numFmt = FORMATO_DE_MONTO;
@@ -157,7 +172,13 @@ export async function armarLibro(
     }
     const final = pagina[pagina.length - 1];
     if (final === undefined || pagina.length < tamanoDePagina) break;
-    ultima = { rucEmisor: final.rucEmisor, serie: final.serie, numero: final.numero };
+    ultima = {
+      rucEmisor: final.rucEmisor,
+      serie: final.serie,
+      numero: final.numero,
+      tipo: final.tipo,
+      id: final.id,
+    };
   }
   hoja.commit();
 
@@ -191,7 +212,7 @@ function escribirResumen(
   generado.getCell(2).numFmt = FORMATO_DE_FECHA_Y_HORA;
   generado.commit();
   datos.sucursales.forEach((s, i) =>
-    texto([i === 0 ? 'Sucursales incluidas' : null, s.nombre]).commit(),
+    texto([i === 0 ? 'Sucursales incluidas' : null, textoParaXml(s.nombre)]).commit(),
   );
   texto([]).commit();
 
