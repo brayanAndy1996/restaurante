@@ -21,6 +21,10 @@
 //   actor fijado y sin disparadores, como la medición de 9a) 50 001 comprobantes de junio de 2025 repartidos entre S1, S2 y S3
 //   (16 667 por sucursal), y se borran al terminar. No se prueba el borde exacto de 50 000 filas (un archivo de ese tamaño tarda
 //   demasiado para una prueba): sí que 50 001 responde 422 y que una sola sucursal de 16 667 filas responde 200.
+// - Armado: S4 no tiene el módulo REPORTES (criterio 5: el consolidado incluye solo las sucursales con el módulo). La
+//   fábrica crea S4 con el "Plan base", que trae todos los módulos, así que el `beforeAll` le cambia el plan a uno sin
+//   REPORTES (`cambiarPlan`), como hacen `alcance-reportes` y `alcance-reportes-9b`. Corrección de armado (la prueba suponía
+//   un estado que no creaba); no cambia ninguna aserción.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -47,6 +51,7 @@ vi.setConfig({ testTimeout: 900_000, hookTimeout: 900_000 });
 
 const ACCION = 'exportar_comprobantes';
 const MES = '2026-12';
+const SIN_REPORTES = ['SALON', 'COCINA', 'CAJA', 'FACTURACION', 'PEDIDOS_WEB', 'INVENTARIO'];
 
 let m: Mundo;
 let libro: Libro9b;
@@ -54,6 +59,8 @@ let libro: Libro9b;
 beforeAll(async () => {
   m = await Mundo.crear();
   libro = await libro9b(m);
+  // S4 sin el módulo REPORTES en su plan (el "Plan base" de la fábrica los trae todos), como en alcance-reportes.
+  await m.cambiarPlan('A', 'S4', SIN_REPORTES);
   // Una venta de B en el mes, para que su exportación no sea vacía.
   const mozo = await m.tok('B', 'mozo', 'S1');
   const cajero = await m.tok('B', 'cajero', 'S1');

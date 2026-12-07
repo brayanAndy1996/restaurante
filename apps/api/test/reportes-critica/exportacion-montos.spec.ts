@@ -32,6 +32,10 @@
 // - El tipo de documento del cliente sale como el nombre (`DNI`, `RUC`) o como el código de SUNAT (`1`, `6`).
 // - El mes es el de la fecha de emisión (Lima): el cobro de las 23:30 del 31 de diciembre (ya 1 de enero en UTC) es de
 //   diciembre; el de las 00:30 del 1 de enero, de enero aunque su día operativo sea el 31 de diciembre.
+// - Armado: S4 no tiene el módulo REPORTES (criterio 5: el consolidado incluye solo las sucursales con el módulo). La
+//   fábrica crea S4 con el "Plan base", que trae todos los módulos, así que el `beforeAll` le cambia el plan a uno sin
+//   REPORTES (`cambiarPlan`), como hacen `alcance-reportes` y `alcance-reportes-9b`. Corrección de armado (la prueba suponía
+//   un estado que no creaba); no cambia ninguna aserción.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   aleatorio,
@@ -71,6 +75,8 @@ import type ExcelJS from 'exceljs';
 
 vi.setConfig({ testTimeout: 600_000, hookTimeout: 600_000 });
 
+const SIN_REPORTES = ['SALON', 'COCINA', 'CAJA', 'FACTURACION', 'PEDIDOS_WEB', 'INVENTARIO'];
+
 let m: Mundo;
 let libro: Libro9b;
 let productos: ProductoAlAzar[] = [];
@@ -85,6 +91,8 @@ let borde: { finDeDiciembre: string; inicioDeEnero: string };
 beforeAll(async () => {
   m = await Mundo.crear();
   libro = await libro9b(m);
+  // S4 sin el módulo REPORTES en su plan (el "Plan base" de la fábrica los trae todos), como en alcance-reportes.
+  await m.cambiarPlan('A', 'S4', SIN_REPORTES);
   const rng = aleatorio(9066);
   // Ventas al azar de S3 (descuentos, cortesías, partes por ítems e iguales, medios combinados).
   const quien = { mozo: 'supervisorS3', cajero: 'cajeroS3', supervisor: 'supervisorS3' };
