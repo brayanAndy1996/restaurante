@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 7b, el mismo módulo lleva los proveedores, los ingresos de mercadería, el costo promedio del kardex y las alertas de stock mínimo (ver «Inventario: compras y costo promedio (7b)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 7b, el mismo módulo lleva los proveedores, los ingresos de mercadería, el costo promedio del kardex y las alertas de stock mínimo (ver «Inventario: compras y costo promedio (7b)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). Desde la 9a, `reportes` no tiene tablas: compone los reportes con los servicios de consulta de los demás módulos (ver «Reportes: ventas y control (9a)» más abajo). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -80,6 +80,8 @@ La entrega 7a de la especificación 007, «Inventario: stock en la operación» 
 La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y ya está en `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a y 8b)» más abajo.
 
 La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada e integrada en `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
+
+La entrega 9a de la especificación 009, «Reportes: ventas y control» (HU-35 y HU-36 completas; RF-79 y RF-80), está terminada **en la rama `claude/gracious-brahmagupta-k7330c`, todavía no integrada en `main`**. Su especificación, plan y tareas están en [`specs/009-reportes/`](specs/009-reportes/). Incluye la revisión y dos rondas de ataque adversarial sobre la ruta crítica (aislamiento, alcance por rol, cuadre de montos y fidelidad del control), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/ventas/resumen`, `/reportes/ventas/turnos`, `/reportes/ventas/productos`, `/reportes/ventas/mozos` y `/reportes/control`, y el destino **Reportes** de la PWA (`/reportes`), con Resumen, Turnos, Productos, Mozos y Control. Reportes entra en la barra del Supervisor y del Administrador: «Disponibilidad» queda dentro de Cocina para el Supervisor, y «Carta» dentro de Ajustes para el Administrador. La 9b (stock, kardex y mermas, estado de los comprobantes y el Excel del contador) está pendiente. Ver «Reportes: ventas y control (9a)» más abajo.
 
 ## Requisitos
 
@@ -819,6 +821,48 @@ pnpm --filter @restaurante/api exec vitest run test/delivery-critica # pruebas p
 pnpm --filter @restaurante/app e2e pedidos.spec.ts                   # E2E de para llevar y delivery
 pnpm --filter @restaurante/web e2e pedido.spec.ts                    # E2E del pedido web (8b) con la API falsa
 E2E_API_URL=http://localhost:3000 pnpm --filter @restaurante/web e2e pedido-punta-a-punta.spec.ts   # de punta a punta (8b; necesita PostgreSQL)
+```
+
+## Reportes: ventas y control (9a)
+
+La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`) y la pantalla **Reportes** de la PWA (`apps/app/src/modulos/reportes/`, más `TurnoReportePagina` en Caja). El módulo no tiene tablas ni SQL: compone lo que le dan los servicios de consulta de los módulos dueños. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/), y el plan guarda las decisiones de las dos rondas de ataque adversarial.
+
+### Qué hace
+
+- **Resumen de ventas** (RF-79, HU-35): `GET /reportes/ventas/resumen?desde&hasta&sucursalId`. Las ventas son los comprobantes nacidos de un cobro, por día operativo guardado. El resumen trae el total, la cantidad, los medios de pago, los tipos de comprobante, el día, la sucursal, el tipo de orden y el canal, con descuentos, cortesías, IGV, ICBPER, redondeos y vueltos. Las notas de crédito van aparte, con lo devuelto, y las ventas netas son las ventas menos las notas.
+- **Turnos, productos y mozos** (HU-35): `GET /reportes/ventas/turnos` (lista paginada con cursor; cada turno tiene las mismas cifras que su X o su Z), `GET /reportes/ventas/productos?agrupar=PRODUCTO|FAMILIA` (con la fila `sinDesglose` para las partes iguales) y `GET /reportes/ventas/mozos` (con «Sin mozo» para mostrador, para llevar y delivery).
+- **Control** (HU-36, RF-80): `GET /reportes/control?desde&hasta&sucursalId&usuarioId&tipo&cursor` lista cada anulación de ítem y de orden, descuento, cortesía y nota de crédito (y también cuando se quita un descuento o una cortesía), con quién la pidió, quién la autorizó (con la clave de supervisor o con el permiso de su rol), el equipo, el motivo y el monto guardado. Los totales por tipo aplican todos los filtros salvo `tipo`, no solo la página.
+- **Alcance:** el Supervisor ve solo su sucursal activa; el Administrador ve el consolidado de sus sucursales, o una con `sucursalId`. El Cajero, el Mozo y Cocina/Barra reciben 403. Ninguna ruta escribe datos, deja auditoría ni pide clave de supervisor, y todas responden con `Cache-Control: private, no-store`.
+- **Rango:** días operativos `AAAA-MM-DD`, inclusive, de 93 días como máximo. Sin fechas, es el día operativo actual de la sucursal activa; con un solo extremo, el que falta toma ese día.
+
+### Cómo se relaciona con los demás módulos
+
+- **Sin tablas ni SQL propio.** Lee por los servicios de consulta de cada módulo dueño, dentro de la transacción de la petición (con la empresa fijada para la RLS): `ComprobantesConsultaService` (facturación), `CobrosConsultaService` (caja), `PedidosConsultaService` (pedidos), `CartaConsultaService` (carta), `AuditoriaService` (auditoría), `UsuariosConsultaService` y `EquiposConsultaService` (seguridad), y `SucursalesConsultaService` (plataforma). Una prueba revisa que ningún archivo de la carpeta tenga SQL.
+- **Turnos iguales a su X o a su Z.** `ComprobantesService.resumenDeTurno` delega en `resumenDeTurnos([id])`, la misma consulta que usa la lista de turnos.
+- **Alcance y cursor.** `AlcanceDeReporteService` valida el rango y pide las sucursales al resolutor de seguridad (`ResolutorDeAlcanceDeReportes`, con `@AlcanceDeReportes`). Los cursores van firmados con una clave derivada de `PIN_PEPPER`: uno alterado o de otro filtro responde 400.
+- **Pantalla de un turno.** Desde la lista de turnos, «reporte X» o «reporte Z» abre `/caja/turnos/:id` (`TurnoReportePagina`), el mismo reporte de `GET /turnos/:id/reporte`. Solo enlaza los turnos de la sucursal activa.
+
+### Decisiones de negocio tomadas
+
+- Las ventas son los comprobantes con cobro, por día operativo guardado. Las notas de crédito, las reemisiones y las facturas de cambio no son ventas (criterio 16).
+- El control sale de la auditoría, no de las tablas de pedidos: guarda al solicitante, al autorizador y al equipo, y es inmutable (criterio 41).
+- Lo cobrado en partes iguales no dice de qué producto es: va en «Sin desglose» y no se reparte (pregunta 3).
+
+### Límites conocidos
+
+- Pendiente de la 9b: stock, kardex, mermas, estado de los comprobantes y cuota, y el Excel del contador.
+- Un cambio de boleta a factura baja las ventas netas aunque no se devuelva dinero: pregunta abierta al usuario (ver `specs/009-reportes/spec.md`, «Pendientes al cierre de 9a»).
+- Las fechas de los años 0001 a 0099 responden 400 «La fecha no existe», y la huella del cursor no incluye la hora de corte. Son observaciones aceptadas de la ronda 2 de ataque.
+- Los reportes leen en `READ COMMITTED`: cada respuesta cuadra por dentro, pero dos reportes pedidos durante cobros pueden diferir entre sí (riesgo de la especificación).
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/` (la API contra PostgreSQL real: aislamiento, alcance por rol, cuadre de montos y fidelidad del control, con las pruebas de las rondas de ataque) y `packages/dominio/test/reportes/` (reglas puras de rango, instantes, cuadre y control). Las de desarrollo están en `apps/api/test/reportes/`, con una medición de volumen que no es protegida.
+- **E2E:** `apps/app/e2e/reportes.spec.ts` recorre Reportes contra la API real.
+
+```bash
+pnpm --filter @restaurante/api exec vitest run test/reportes-critica   # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
+pnpm --filter @restaurante/app e2e reportes.spec.ts                    # E2E de Reportes
 ```
 
 ## Pruebas

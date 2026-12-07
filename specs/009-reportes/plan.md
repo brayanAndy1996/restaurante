@@ -1,6 +1,6 @@
 # 009 · Plan técnico
 
-Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 9a completa y después 9b. **Estado (2026-12-06):** borrador, pendiente de aprobación.
+Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 9a completa y después 9b. **Estado (2026-12-07):** 9a cerrada: implementada, atacada en dos rondas (la segunda sin fallas) y verificada en T23. 9b pendiente. Los nombres de esta sección son los del código de 9a.
 
 ## Módulos afectados
 
@@ -10,24 +10,25 @@ Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números 
   - `src/reportes/rango.ts`: `MAXIMO_DIAS_REPORTE = 93`, `validarRango(desde, hasta)` (fechas válidas, orden, máximo), `diasDelRango(desde, hasta)` (para `porDia` con ceros, criterio 15), `periodosRapidos(hoy)` (Hoy, Ayer, Esta semana de lunes a hoy, Este mes, Mes anterior; criterio 47).
   - `src/reportes/instantes.ts`: `intervaloDeDiasOperativos(desde, hasta, horaCorte)` → `[inicioDeDiaOperativo(desde), inicioDeDiaOperativo(hasta + 1))` (criterio 37).
   - `src/reportes/cuadre.ts`: `sumarMontosPorClave`, `combinarVentas` (suma campo a campo de dos resúmenes con `decimal.js`, para el consolidado y los desgloses; criterios 14, 15, 17).
-  - `src/reportes/control.ts`: `TIPOS_EVENTO_CONTROL`, la correspondencia acción de auditoría → tipo, y `montoDeDetalle(accion, detalle)`, `cantidadDeDetalle`, `descripcionDeDetalle` (criterio 36), puras y tolerantes a filas viejas (`null` si falta el campo).
-  - Entrada `@restaurante/dominio/reportes` (sin `decimal.js` en lo que usa la PWA: `rango` y `control` salvo `montoDeDetalle`).
+  - `src/reportes/control.ts`: `TIPOS_EVENTO_CONTROL`, `tipoDeAccion` y `accionDeTipo` (la correspondencia acción de auditoría → tipo), `CAMPO_DE_MONTO_POR_ACCION`, y `montoDeDetalle(accion, detalle)`, `cantidadDeDetalle`, `descripcionDeDetalle` (criterio 36), puras y tolerantes a filas viejas (`null` si falta el campo).
+  - Entrada `@restaurante/dominio/reportes`: exporta `rango`, `instantes`, `control` y `cuadre`. La PWA no importa `cuadre`, que es el único módulo de la entrada que usa `decimal.js`.
   - Pruebas unitarias en `test/reportes/` (las de `cuadre.ts` y `control.ts` son protegidas: P3 y P4).
 - `packages/contratos`:
-  - `src/reportes.ts` (nuevo): `rangoReporteEntrada` (estricto; `desde`, `hasta`, `sucursalId?`; refina con `validarRango`), `turnosReporteEntrada`, `productosReporteEntrada`, `controlReporteEntrada` (`tipo` como arreglo), `reporteVentas`, `reporteTurnos`, `turnoDeReporte`, `reporteProductos`, `reporteMozos`, `reporteControl`, `eventoDeControl`.
+  - `src/reportes.ts` (nuevo): esquemas zod con sufijo `Schema`: `rangoReporteEntradaSchema` (estricto; `desde`, `hasta`, `sucursalId?`; refina con `validarRango`), `turnosReporteEntradaSchema`, `productosReporteEntradaSchema`, `controlReporteEntradaSchema` (`tipo` como arreglo), `reporteVentasSchema`, `reporteTurnosSchema`, `turnoDeReporteSchema`, `reporteProductosSchema`, `reporteMozosSchema`, `reporteControlSchema`, `eventoDeControlSchema`; además `LIMITE_PAGINA_REPORTE` (50) y `montoDeReporteSchema` (texto con 2 decimales).
 - `apps/api`:
   - `src/modulos/reportes/` (nuevo, sin tablas): ver "Estructura".
-  - `src/modulos/seguridad/`: `decoradores.ts` gana `@AlcanceDeReportes(minimo)`; `alcance-reportes.interceptor.ts` (nuevo); `alcance-de-reportes.ts` (nuevo: el resolutor del alcance, a partir del patrón de `facturacion/alcance-del-panel.ts`, con `sesiones.sucursalesElegibles` y los módulos de cada sucursal); `equipos-consulta.service.ts` (nuevo: `nombres(ids)`), exportado.
+  - `src/modulos/seguridad/`: `decoradores.ts` gana `@AlcanceDeReportes(minimo)`; `alcance-reportes.interceptor.ts` (nuevo); `alcance-de-reportes.ts` (nuevo: `ResolutorDeAlcanceDeReportes`, a partir del patrón de `facturacion/alcance-del-panel.ts`; usa `sesiones.sucursalesElegibles`, los módulos de cada sucursal (`modulosDeSucursales`) y las horas de corte (`horasDeCorte`)); `equipos-consulta.service.ts` (nuevo: `nombres(ids)`), exportado.
   - `src/modulos/facturacion/`: `comprobantes-consulta.service.ts` (nuevo; ver "Servicios de consulta"); `ComprobantesService.resumenDeTurno` delega en `resumenDeTurnos([id])` (decisión 6).
   - `src/modulos/caja/`: `cobros-consulta.service.ts` (nuevo).
   - `src/modulos/pedidos/`: `PedidosConsultaService.datosDeOrdenes`, `productosDeItems`.
   - `src/modulos/carta/`: `CartaConsultaService.productosParaReporte`.
   - `src/modulos/auditoria/`: `AuditoriaService.eventosDeControl`, `totalesDeControl`, `usuariosDeControl`.
-  - `src/modulos/plataforma/`: `SucursalesConsultaService.horasDeCorte(ids)` (por lote), si no alcanza con `horaCorte`.
+  - `src/modulos/plataforma/`: `SucursalesConsultaService.horasDeCorte(ids)` (por lote, para el consolidado) y `horaCorte(id)` (para el día operativo actual de la sucursal activa).
   - `src/migraciones/`: ver "Migraciones".
   - Pruebas protegidas en `test/reportes-critica/`; no protegidas en `test/reportes/`.
 - `apps/app`:
-  - `src/modulos/reportes/` (nuevo, bajo demanda): `ReportesPagina` (segmentos Ventas y Control), `FiltrosDeReporte`, `VentasResumen`, `VentasTurnos`, `VentasProductos`, `VentasMozos`, `ControlPagina`, `BarrasCss`, `reportes.ts` (consultas con TanStack Query, sin persistencia).
+  - `src/modulos/reportes/` (nuevo, bajo demanda): `ReportesPagina` (segmentos Ventas y Control; dentro de Ventas, Resumen, Turnos, Productos y Mozos), `FiltrosDeReporte`, `VentasResumen`, `VentasTurnos`, `VentasProductos`, `VentasMozos`, `ControlReporte` (la sección de Control), `piezas.tsx` (bloques, libros, barras con CSS y avisos), `reportes.css` y `reportes.ts` (las consultas a la API con `api.get`; las pantallas las piden con TanStack Query y no guardan nada).
+  - `src/modulos/caja/TurnoReportePagina.tsx`: la ruta `/caja/turnos/:id`, el reporte X o Z de un turno (criterio 49).
   - `src/modulos/acceso/navegacion.ts`: `veLosReportes(sesion)` (`alcanceReportes(rol)` en `SUCURSAL` o `EMPRESA` y el módulo `REPORTES`), destino `reportes`, "Disponibilidad" del Supervisor a Cocina y "Carta" del Administrador a Ajustes (pregunta 12).
   - `src/modulos/cocina/` y `src/modulos/administracion/`: los accesos movidos.
   - E2E en `apps/app/e2e/reportes.spec.ts` (53).
@@ -50,18 +51,21 @@ Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números 
 
 ```
 apps/api/src/modulos/reportes/
-  reportes.module.ts            importa Facturación, Caja, Pedidos, Carta, Auditoría, Inventario, Plataforma, Seguridad
-  alcance.ts                    AlcanceDeReporte { sucursales[{id,nombre,horaCorte}], sinModulo[], consolidado } a partir
-                                de la sesión y `sucursalId` (usa el resolutor de seguridad); valida la entrada
+  reportes.module.ts            importa Facturación, Caja, Pedidos, Carta, Auditoría, Plataforma y Seguridad (9a); Inventario, en 9b
+  alcance.ts                    AlcanceDeReporteService: valida el rango (400) y arma { desde, hasta, sucursales[{id,nombre,horaCorte}],
+                                sucursalesSinModulo[], consolidado } con el resolutor de seguridad, a partir de la sesión y `sucursalId`
   ventas.controller.ts          /reportes/ventas/(resumen|turnos|productos|mozos)
   ventas.service.ts             resumen y desgloses (compone facturación + caja + pedidos)
   turnos.service.ts             lista de turnos (caja + facturación)
   productos.service.ts          ventas por producto y familia (facturación + pedidos + carta)
   mozos.service.ts              ventas por mozo (facturación + pedidos + seguridad)
   control.controller.ts         /reportes/control
-  control.service.ts            auditoría + nombres de personas, equipos y sucursales
-  cursor.ts                     cursor opaco firmado con HMAC (empresa, filtro, último (instante, id)); 400 si no verifica
-  lotes.ts                      partir arreglos de ids en lotes de 5 000
+  control.service.ts            ReporteControlService: auditoría + nombres de personas, equipos y sucursales
+  cursor.ts                     CursorDeReportes: cursor firmado con HMAC-SHA256 (clave derivada por HKDF de `PIN_PEPPER`); 400 si no verifica
+  lotes.ts                      enLotes y porLotes: partir arreglos de ids en lotes de 5 000
+  montos.ts                     sumas de montos en texto (`sumar`, `sumarPorClave`, `centimos`), con `sumarMontosPorClave` de dominio
+  encabezado.ts                 `encabezadoDe`: generadoEn, desde, hasta, sucursales y sucursalesSinModulo
+  index.ts                      barrel: exporta `ReportesModule`
   (9b)
   inventario.controller.ts      /reportes/inventario/(stock|kardex/:productoId|mermas)
   comprobantes.controller.ts    /reportes/comprobantes, /reportes/comprobantes/exportacion
@@ -75,7 +79,8 @@ Ningún archivo de `reportes/` importa `CONEXION_API` ni escribe SQL (criterio 4
 ### Alcance (criterios 1 a 7)
 
 - `@AlcanceDeReportes('SUCURSAL' | 'EMPRESA')` deja metadatos; su interceptor corre después de `@RequiereModulo` (respeta el orden de rechazos del criterio 3: 401, 409, 403 de rol, 403 de módulo). Con `alcanceReportes(rol)` `null` o `TURNO`, 403 `PROHIBIDO`; con mínimo `EMPRESA` y alcance `SUCURSAL`, 403.
-- `ResolutorDeAlcanceDeReportes.resolver(sucursalId?)` (seguridad): Supervisor → la activa (con `sucursalId`, 400); Administrador → sin `sucursalId`, `sucursalesElegibles(usuario, true)` más la activa, separadas por si tienen `REPORTES` (`modulosDeSucursales`, una consulta); con `sucursalId`, 404 si no está entre las elegibles, 403 `MODULO_NO_INCLUIDO` si no tiene el módulo. Devuelve también nombre y hora de corte (`SucursalesConsultaService.listar`).
+- `ResolutorDeAlcanceDeReportes.resolver(sucursalId, modulo)` (seguridad): Supervisor → la activa (con `sucursalId`, 400: «Solo el Administrador puede elegir la sucursal»); Administrador → sin `sucursalId`, las sucursales en las que es Administrador (`sesiones.sucursalesElegibles`) más la activa (consolidado); con `sucursalId`, solo esa, 404 si no está entre ellas. `modulosDeSucursales` (una consulta) separa las que tienen el módulo de `sinModulo`; si la sucursal pedida (o la activa del Supervisor) no lo tiene, 403 `MODULO_NO_INCLUIDO`. Devuelve la hora de corte de cada una (`horasDeCorte`, por lote).
+- `AlcanceDeReporteService.resolver(entrada, modulo)` (`reportes/alcance.ts`): valida el rango primero (400 con `campos`) y después llama al resolutor. Sin `desde` y `hasta`, o con uno solo, el que falta toma el día operativo actual de la sucursal activa, con su hora de corte.
 - Para stock, kardex y mermas, se filtra además por `INVENTARIO` (pregunta 10).
 
 ### Servicios de consulta
@@ -84,16 +89,16 @@ Todos corren en la transacción de la petición (RLS con la empresa fijada), no 
 
 **Facturación, `ComprobantesConsultaService`:**
 
-- `ventasDelRango(sucursalIds, desde, hasta)` → filas por comprobante con cobro: `{ id, cobroId, sucursalId, diaOperativo, turnoId, ordenId, tipo, simulado, total, descuentos, cortesias, igv, icbper }`. Para volumen, la versión agregada `ventasAgrupadas(sucursalIds, desde, hasta)` devuelve en una consulta las sumas por (`sucursal_id`, `dia_operativo`, `tipo`, `simulado`) y, aparte, la lista de `(cobro_id, sucursal_id, dia_operativo, orden_id)` que hace falta para caja y pedidos. Las dos consultas leen el mismo conjunto si se hacen en una sola sentencia (CTE con `MATERIALIZED` que devuelve las dos formas); así facturación no puede contar un comprobante que no esté en la lista de cobros.
-- `notasDelRango(sucursalIds, desde, hasta)` → `{ id, sucursalId, total }` de las notas sin reemplazo (misma condición que `resumenDeTurno`).
-- `resumenDeTurnos(turnoIds)` → `Map<turnoId, ResumenTributarioDeTurno>` con la consulta actual de `resumenDeTurno` agrupada también por `turno_id`, más la lista de `cobro_id` por turno.
-- `lineasPorItem(sucursalIds, desde, hasta)` → `{ itemId | null, cantidad, cantidadGratuita, neto }` agrupado por `item_id` (las líneas sin ítem en una sola fila `null` con la cantidad de comprobantes que las tienen), e `icbper` total. Une `comprobante_linea` con `comprobante` (ambas de facturación).
+- `ventasAgrupadas(sucursalIds, desde, hasta)` → `{ grupos, comprobantes }`, en una sola sentencia con un CTE `MATERIALIZED`, así las sumas y la lista leen exactamente los mismos comprobantes. `grupos` son las sumas por (`sucursal_id`, `dia_operativo`, `tipo`, `simulado`): `cantidad`, `total`, `descuentos`, `cortesias`, `igv` e `icbper`. `comprobantes` es uno por cobro, con `id`, `cobroId`, `sucursalId`, `diaOperativo`, `ordenId` y `total`, para caja y pedidos. Solo cuentan los comprobantes con `cobro_id` (no las notas, las reemisiones ni las facturas de cambio).
+- `notasDelRango(sucursalIds, desde, hasta)` → `{ id, sucursalId, total, idsDeDevolucion }` de las notas sin reemplazo (misma condición que `resumenDeTurno`). `idsDeDevolucion` son los comprobantes donde caja guardó lo devuelto: la nota y las notas rechazadas que reemplazó, en cadena.
+- `resumenDeTurnos(turnoIds)` → `Map<turnoId, ResumenTributarioDeTurno>` con la consulta actual de `resumenDeTurno` agrupada también por `turno_id`, más `cobroIds` e `idsDeDevolucion` de cada turno. `resumenDeTurno(id)` delega en ella sin cambiar su resultado.
+- `lineasPorItem(sucursalIds, desde, hasta)` → `{ filas: [{ itemId, cantidad, cantidadGratuita, neto, comprobantes }], icbper }`, con tres orígenes que no se solapan: las líneas con ítem tal como se guardaron (las cortesías van en `cantidadGratuita`); las líneas «por consumo» de `TOTAL` e `ITEMS` en formato `CONSUMO`, atribuidas con `detalle_parte.porItem` sin las bolsas (que tienen su línea con ítem); y las de partes `IGUALES`, con `itemId` `null` (Sin desglose) y `comprobantes` = cuántos comprobantes las tienen. Une `comprobante_linea` con `comprobante` (ambas de facturación).
 - (9b) `estadoDelMes(sucursalIds, mes)`, `contarParaExportar(sucursalIds, mes)`, `filasDeExportacion(sucursalIds, mes, despuesDe, limite)` (orden por RUC del emisor, serie, número; incluye la serie y número del documento afectado o reemplazado).
 
 **Caja, `CobrosConsultaService`:**
 
 - `pagosPorGrupo(grupos: { clave, cobroIds }[])` → por clave: `porMedio` (cinco medios), `redondeos`, `vueltos`. Una consulta: `unnest($claves, $cobroIds)` unido a `pago` y `cobro`. Reportes arma las claves (por sucursal y día, o una sola) a partir de la lista de facturación (decisión 4).
-- `turnosDelRango(sucursalIds, desde, hasta, cursor, limite)` → turnos con caja, responsable, estado, instantes y `diferencias` de `turno_conteo`.
+- `turnosDelRango(sucursalIds, desde, hasta, despuesDe, limite)` → los turnos cuyo día operativo de apertura está en el rango, del más reciente al más antiguo; `despuesDe` es la posición del cursor (`abiertoEn`, `id`). Trae caja, responsable, estado, instantes y `diferencias` de `turno_conteo`.
 - `devueltoDeNotas(notaIds)` → Σ de los egresos de `movimiento_caja` con esos `comprobante_id`, por nota.
 - Para el turno: `porMedio`, `redondeos` y `vueltos` de cada turno con `pagosPorGrupo` usando los cobros que devuelve `resumenDeTurnos` (mismo conjunto, decisión 4).
 
@@ -103,8 +108,8 @@ Todos corren en la transacción de la petición (RLS con la empresa fijada), no 
 
 **Auditoría:**
 
-- `eventosDeControl({ intervalos: [{ sucursalId, desde, hasta }], acciones, usuarioId?, despuesDe?, limite })` → filas `{ id, accion, ocurridoEn, sucursalId, actorUsuarioId, actorSuperadministradorId, actorSistema, equipoId, autorizadoPorId, autorizacionId, motivo, detalle }` ordenadas por (`ocurrido_en` DESC, `id` DESC). `usuarioId` filtra `actor_usuario_id = $u OR autorizado_por_id = $u`.
-- `totalesDeControl(mismo filtro sin cursor)` → por acción, `count` y Σ del monto del `detalle` en SQL (`(detalle->>'totalAnulado')::numeric` y equivalentes según la acción; la correspondencia es la de `control.ts` y una prueba compara la de SQL con la pura).
+- `eventosDeControl({ intervalos: [{ sucursalId, desde, hasta }], acciones, usuarioId?, despuesDe?, limite })` → filas `{ id, accion, ocurridoEn, sucursalId, actorUsuarioId, actorSuperadministradorId, actorSistema, equipoId, autorizadoPorId, autorizacionId, motivo, entidad, entidadId, detalle }` ordenadas por (`ocurrido_en` DESC, `id` DESC). `usuarioId` filtra `actor_usuario_id = $u OR autorizado_por_id = $u`.
+- `totalesDeControl(mismo filtro sin cursor)` → por acción, `count` y Σ del monto del `detalle` en SQL (en `NUMERIC`, con el campo de cada acción que sale de `CAMPO_DE_MONTO_POR_ACCION` de `control.ts`, la misma tabla que usa `montoDeDetalle`).
 - `usuariosDeControl(filtro sin usuario)` → ids distintos de actor y autorizador.
 
 **Inventario (9b):** `stockDeSucursal`, `kardexDeSucursal` y `mermas({ sucursalIds, desde, hasta, origen?, cursor, limite })` (movimientos `MERMA` guardados más los cierres pendientes calculados como en el kardex, con el mismo `cierreDe`).
@@ -125,17 +130,17 @@ Número de consultas: 2 de facturación, 2 de caja, ⌈órdenes / 5 000⌉ de pe
 
 ### Productos y mozos (criterios 25 a 32)
 
-- Productos: `lineasPorItem` → `productosDeItems` (por lotes) → `productosParaReporte` → agrupar por producto o familia con `decimal.js`. El cuadre del criterio 29 se cumple porque `comprobante.total` = Σ `neto` + Σ `icbper` de sus líneas (`totalesDeLineas` de `packages/dominio/src/caja/partes.ts`); la prueba de propiedad lo confirma con cobros reales.
-- Mozos: la lista de comprobantes (id, orden, total) → `datosDeOrdenes` → agrupar por `mozoId` → `nombres`.
+- Productos: `lineasPorItem` → `productosDeItems` (por lotes) → `productosParaReporte` → agrupar por producto o familia con `decimal.js`. El cuadre del criterio 29 se cumple porque `comprobante.total` = Σ `neto` + Σ `icbper` de sus líneas (`totalesDeLineas` de `packages/dominio/src/caja/partes.ts`); la prueba de propiedad lo confirma con cobros reales. En `TOTAL` e `ITEMS` con formato `CONSUMO`, lo que se atribuye a cada producto sale de `detalle_parte.porItem` (falla F2 de la ronda 1).
+- Mozos: la lista de comprobantes (`ventasAgrupadas`) → `datosDeOrdenes` por lotes → agrupar por `mozoId` → `usuarios.nombres`.
 
 ### Control (criterios 33 a 41)
 
 1. Alcance → por sucursal, `intervaloDeDiasOperativos` con su hora de corte.
-2. Auditoría: `eventosDeControl` (página de 50 + 1 para saber si hay siguiente), `totalesDeControl`, `usuariosDeControl`.
+2. Auditoría: `eventosDeControl` (página de 50 + 1 para saber si hay siguiente), `totalesDeControl` (todos los filtros salvo `tipo`) y `usuariosDeControl` (todos salvo `usuarioId`, así que respeta `tipo`; falla F3 de la ronda 1).
 3. Nombres de personas (también inactivas) y equipos; sucursales del alcance.
-4. Armar `eventoDeControl` con las funciones puras de `control.ts`.
+4. Armar cada `eventoDeControl` (`ReporteControlService`, en `control.service.ts`) con las funciones puras de `control.ts`. El solicitante es `PERSONA`; `SOPORTE` si la fila guarda un superadministrador, y `SISTEMA` si no hubo persona. `ordenId` sale del `detalle` o, en una anulación de orden, de la entidad de la fila (`entidad` y `entidadId` de `FilaDeControl`).
 
-El cursor lleva (`ocurrido_en`, `id`) del último y la huella del filtro, firmado con HMAC (clave de la configuración de la API): uno alterado o de otro filtro no verifica (400). La empresa va dentro de la huella (criterio 43).
+El cursor lo firma `CursorDeReportes` (`cursor.ts`) con HMAC-SHA256 y una clave derivada por HKDF de `PIN_PEPPER` (`cursor-reportes:v1`). Lleva el último (`ocurrido_en`, `id`) y la huella del filtro (`huellaDeFiltro`): lista, empresa, sucursales, rango, `usuarioId` en minúsculas y tipos. Uno alterado o de otro filtro no verifica (400). La empresa va dentro de la huella (criterio 43). La huella no incluye la hora de corte (ronda 2, O3): un cursor sigue valiendo si la hora de corte cambia entre páginas.
 
 ### Excel (9b, criterios 65 a 73; decisión 8)
 
@@ -156,7 +161,7 @@ El cursor lleva (`ocurrido_en`, `id`) del último y la huella del filtro, firmad
 
 Todas solo índices, con `up` y `down`, sin escribir datos:
 
-1. (9a) `202612070001-indices-reportes.ts`: `comprobante (sucursal_id, dia_operativo)`; `turno (sucursal_id, dia_operativo)`; `auditoria (empresa_id, accion, ocurrido_en DESC, id DESC)`; `movimiento_caja (comprobante_id) WHERE comprobante_id IS NOT NULL` si no existe ya uno equivalente (revisar 6b).
+1. (9a) `202612070001-indices-reportes.ts`: `comprobante_sucursal_dia_idx` (`comprobante (sucursal_id, dia_operativo)`), `turno_sucursal_dia_idx` (`turno (sucursal_id, dia_operativo)`) y `auditoria_empresa_accion_ocurrido_idx` (`auditoria (empresa_id, accion, ocurrido_en DESC, id DESC)`). El índice de `movimiento_caja (comprobante_id)` no se creó: ya existe desde 6b (`movimiento_caja_comprobante_idx`, en `202611060001-facturacion-electronica`).
 2. (9b) `202612xx0001-indices-reportes-comprobantes.ts`: `comprobante (sucursal_id, fecha_emision)`.
 
 Comprobar que las pruebas de catálogo de 001 y 002 (si enumeran índices) siguen en verde y el ciclo subir, revertir y subir.
@@ -169,7 +174,7 @@ Comprobar que las pruebas de catálogo de 001 y 002 (si enumeran índices) sigue
 | Sumas en SQL, combinaciones con `decimal.js` | Nunca coma flotante (convención) | — |
 | Turnos con `resumenDeTurnos` compartido con el X | Igualdad con el X por construcción | Cambiar `resumenDeTurno` toca la ruta crítica de 006: sus pruebas protegidas deben seguir en verde sin tocarlas |
 | Control desde auditoría | Inmutable, con solicitante, autorizador y equipo | Filas viejas sin algún campo del `detalle`: `monto: null` |
-| Cursor firmado | No filtra datos ni permite saltar filtros | Cambiar la clave invalida cursores en uso (solo pide recargar) |
+| Cursor firmado | No filtra datos ni permite saltar filtros | Cambiar `PIN_PEPPER` invalida los cursores en uso (solo pide recargar) |
 | Excel en la petición con `exceljs` | Simple, sin almacenamiento | Petición larga con 50 000 filas; se mide |
 | Navegación cambiada | Lugar para Reportes | Costumbre de los usuarios actuales; lo decide el usuario (pregunta 12) |
 
@@ -182,6 +187,15 @@ La ronda 1 encontró tres fallas (F1 a F3) y ocho observaciones. Decisiones del 
 - **F3 · `usuarios` del reporte de control.** Lectura confirmada del criterio 38: `totales` aplica todos los filtros salvo `tipo`; `usuarios` aplica todos salvo `usuarioId` (por lo tanto respeta `tipo`). La prueba protegida de la fase B que afirmaba lo contrario la corrige test-writer.
 
 Observaciones que no cambian código en esta ronda: O1 (cambio de boleta a factura baja las ventas netas; consultada al usuario), O2 (nota reemitida otro día se cuenta en el día de la reemisión, según el criterio 16), O3 (anulación de una orden para llevar o delivery descrita como "Venta de mostrador"), O4 (solicitante sin actor, no alcanzable por la API), O5 y O6 (orden de rechazos con un solo extremo o con la sucursal pedida: se deja como está), O7 (ETag débil junto a `no-store`) y O8 (no existen "sucursal dada de baja" ni "Administrador parcial" en el modelo).
+
+## Ronda 2 de ataque de 9a (T20, 2026-12-07)
+
+Sin fallas. Dos observaciones de la ronda 2 se corrigieron y dos se aceptaron; las O1 a O8 de la ronda 1 siguen como estaban.
+
+- **O2 · cursor de control con `usuarioId` en mayúsculas** (corregida en `413b916`): el reporte normaliza el UUID a minúsculas antes de la huella y de la consulta, así que el mismo filtro escrito en mayúsculas da el mismo cursor.
+- **O4 · textos de la PWA** (corregida en `1b13439`): las cantidades con cortesía y el vacío de Control.
+- **O1 · años 0001 a 0099** (aceptada): responden 400 «La fecha no existe». El esquema de fechas de `packages/contratos` (`fechaSchema`) usa `Date.UTC`, que lee esos años como 1900 a 1999; el dominio sí las acepta.
+- **O3 · hora de corte fuera de la huella del cursor** (aceptada): la huella de turnos y de control no incluye la hora de corte.
 
 ## Mediciones (T-medición)
 
@@ -203,3 +217,5 @@ Observaciones que no cambian código en esta ronda: O1 (cambio de boleta a factu
 Consultas por petición (no dependen del volumen, criterio 10): resumen, 2 de facturación (`ventasAgrupadas` en una sola sentencia con el conjunto materializado, y `notasDelRango`), 2 de caja (`pagosPorGrupo` y `devueltoDeNotas`) y ⌈órdenes / 5 000⌉ de pedidos (4 aquí); mozos, 1 de facturación y los mismos lotes de pedidos más 1 de seguridad; productos, 1 de facturación, ⌈ítems / 5 000⌉ de pedidos y ⌈productos / 5 000⌉ de carta; turnos, 1 de caja (más 1 si hay turnos cerrados), 2 de facturación y 2 de caja por página de 50. El rango máximo (93 días) no cambia.
 
 **Resultados de 9a, C3 (T13, 2026-12-07).** Prueba no protegida `apps/api/test/reportes/medicion-control.spec.ts` (misma máquina y pool que la de ventas). Siembra 10 000 eventos de auditoría de S1 (las siete acciones por turnos, uno cada 13 minutos desde el 2026-09-01, uno de cada tres con clave de supervisor) y pide el rango de 93 días del Administrador. Cada petición hace 3 lecturas de auditoría (`eventosDeControl` de 51 filas, `totalesDeControl` en una sola agregación sobre los 10 000 y `usuariosDeControl`), 1 de seguridad para los nombres de personas y 1 para los de equipos, sin depender del volumen. Los `totales` suman en SQL con `NUMERIC` y su campo de monto sale de `CAMPO_DE_MONTO_POR_ACCION` de dominio, la misma tabla que usa `montoDeDetalle`. Comprueba que los totales cubren los 10 000 eventos y que recorrer las páginas con el cursor da cada evento una vez.
+
+**Medición de cierre de 9a (T23, 2026-12-07).** Presupuesto de la PWA (`pnpm --filter @restaurante/app presupuesto`): paquete inicial de **164.2 kB gzip**, con un margen de 5.8 kB sobre el límite de 170 kB (línea base de T1: 163.7 kB) y 174 bloques bajo demanda.
