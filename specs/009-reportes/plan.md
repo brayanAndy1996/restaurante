@@ -173,6 +173,16 @@ Comprobar que las pruebas de catálogo de 001 y 002 (si enumeran índices) sigue
 | Excel en la petición con `exceljs` | Simple, sin almacenamiento | Petición larga con 50 000 filas; se mide |
 | Navegación cambiada | Lugar para Reportes | Costumbre de los usuarios actuales; lo decide el usuario (pregunta 12) |
 
+## Decisiones tras la ronda 1 de ataque de 9a (T20, 2026-12-07)
+
+La ronda 1 encontró tres fallas (F1 a F3) y ocho observaciones. Decisiones del orquestador; las pruebas protegidas de cada falla van en `apps/api/test/reportes-critica/ronda1-*.spec.ts`.
+
+- **F1 · Rango que termina en 9999-12-29 a 31.** `GET /reportes/control` respondía 500 al calcular el día siguiente al último del calendario. Ningún rango válido para el contrato puede dar 500: las cinco rutas responden 200 con ceros (criterio 6).
+- **F2 · Comprobantes con formato `CONSUMO`.** Lo cobrado en modo `TOTAL` o `ITEMS` con formato "por consumo" caía en "Sin desglose". Decisión: `sinDesglose` es solo para cobros en partes `IGUALES` (pregunta 3 y criterio 27). En `TOTAL` e `ITEMS`, cada producto se atribuye con lo guardado en `comprobante.detalle_parte.porItem`; el total de productos sigue cuadrando con el resumen (criterio 29). Facturación entrega ese desglose por su servicio de consulta; reportes no lee tablas.
+- **F3 · `usuarios` del reporte de control.** Lectura confirmada del criterio 38: `totales` aplica todos los filtros salvo `tipo`; `usuarios` aplica todos salvo `usuarioId` (por lo tanto respeta `tipo`). La prueba protegida de la fase B que afirmaba lo contrario la corrige test-writer.
+
+Observaciones que no cambian código en esta ronda: O1 (cambio de boleta a factura baja las ventas netas; consultada al usuario), O2 (nota reemitida otro día se cuenta en el día de la reemisión, según el criterio 16), O3 (anulación de una orden para llevar o delivery descrita como "Venta de mostrador"), O4 (solicitante sin actor, no alcanzable por la API), O5 y O6 (orden de rechazos con un solo extremo o con la sucursal pedida: se deja como está), O7 (ETag débil junto a `no-store`) y O8 (no existen "sucursal dada de baja" ni "Administrador parcial" en el modelo).
+
 ## Mediciones (T-medición)
 
 - Resumen consolidado de 2 sucursales con 20 000 comprobantes en 93 días: menos de 3 s (criterio 10).
