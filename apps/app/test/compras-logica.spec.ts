@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../src/lib/api';
 import { ErrorApi } from '../src/lib/errores';
 import {
   borradorNuevo,
+  buscarIngresoDelDocumento,
   calcularLinea,
   cantidadEscrita,
   costoEnSoles,
@@ -242,5 +244,33 @@ describe('compras: costos, mínimo y alertas dichos en palabras', () => {
     ]) {
       expect(esPantallaDeInicio(ruta)).toBe(false);
     }
+  });
+});
+
+describe('buscar el ingreso de un documento repetido (criterio 91)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('pide desde el día anterior al del documento: un ingreso de madrugada cae en el día operativo de ayer', async () => {
+    const proveedorId = uuid(8201);
+    const ingreso = {
+      id: uuid(8202),
+      anulacion: null,
+      proveedor: { id: proveedorId },
+      documento: { tipo: 'FACTURA', numero: 'F001-4521' },
+    };
+    const pedidas: string[] = [];
+    vi.spyOn(api, 'get').mockImplementation((ruta: string) => {
+      pedidas.push(ruta);
+      return Promise.resolve({ ingresos: [ingreso], siguiente: null });
+    });
+    const encontrado = await buscarIngresoDelDocumento({
+      proveedorId,
+      tipo: 'FACTURA',
+      numero: 'F001-4521',
+      desde: '2026-12-07',
+    });
+    expect(encontrado?.id).toBe(ingreso.id);
+    expect(pedidas).toHaveLength(1);
+    expect(new URL(pedidas[0] ?? '', 'http://x').searchParams.get('desde')).toBe('2026-12-06');
   });
 });

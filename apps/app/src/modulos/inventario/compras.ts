@@ -403,8 +403,9 @@ export function esDocumentoRepetido(error: unknown): boolean {
 
 /**
  * Busca, entre los ingresos no anulados del proveedor, el que ya tiene ese tipo y número de documento (criterio 91): el
- * 409 no trae su id. Recorre hasta `PAGINAS_PARA_BUSCAR` páginas de 200 desde el día del documento (un ingreso se registra
- * el día del documento o después). Devuelve `null` si no lo encuentra (por ejemplo, es de otra sucursal).
+ * 409 no trae su id. Recorre hasta `PAGINAS_PARA_BUSCAR` páginas de 200 desde el día anterior al del documento: el filtro
+ * `desde` es el día operativo del registro, y un ingreso hecho de madrugada, antes de la hora de corte, cae en el día
+ * operativo de ayer aunque el documento lleve la fecha de hoy. Devuelve `null` si no lo encuentra (por ejemplo, es de otra sucursal).
  */
 const PAGINAS_PARA_BUSCAR = 5;
 export async function buscarIngresoDelDocumento(
@@ -419,7 +420,7 @@ export async function buscarIngresoDelDocumento(
   let cursor: string | null = null;
   for (let pagina = 0; pagina < PAGINAS_PARA_BUSCAR; pagina++) {
     const respuesta: IngresosRespuesta = await consultarIngresos(
-      { proveedorId, desde, limite: 200, antesDe: cursor },
+      { proveedorId, desde: sumarDiasAFecha(desde, -1), limite: 200, antesDe: cursor },
       senal,
     );
     const coincide = respuesta.ingresos.find(
