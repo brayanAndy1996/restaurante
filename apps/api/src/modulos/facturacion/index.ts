@@ -10,9 +10,13 @@ export type { ResumenTributarioDeTurno } from './comprobantes.service';
 export { ComprobantesConsultaService } from './comprobantes-consulta.service';
 export type {
   ComprobanteDeVentaDelRango,
+  DocumentoRelacionadoDeExportacion,
+  EstadoDelMesDeSucursal,
+  FilaDeExportacion,
   LineaAgrupadaPorItem,
   LineasDelRango,
   NotaDelRango,
+  PosicionDeExportacion,
   ResumenDeTurnoConCobros,
   VentasAgrupadasDeComprobantes,
   VentasDelRango,

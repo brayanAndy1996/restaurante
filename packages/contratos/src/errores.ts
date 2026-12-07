@@ -124,6 +124,8 @@ export const CODIGOS_ERROR = [
   'COSTO_ENVIO_REQUERIDO',
   // 429 (con `reintentarEnSegundos` y `Retry-After`):
   'DEMASIADOS_PEDIDOS',
+  // Sección "Reportes" (historia 009, entrega 9b). 422: la exportación a Excel pasa del tope de filas (criterio 70).
+  'EXPORTACION_DEMASIADO_GRANDE',
 ] as const;
 
 export const codigoErrorSchema = z.enum(CODIGOS_ERROR);

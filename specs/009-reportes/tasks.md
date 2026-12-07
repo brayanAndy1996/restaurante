@@ -88,7 +88,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 ### Fase A · Firmas (backend)
 
-- [ ] T25 · backend · `exceljs` en `apps/api`; esquemas de 9b en `packages/contratos/src/reportes.ts` y `EXPORTACION_DEMASIADO_GRANDE` en `errores.ts`; firmas que lanzan `Error('No implementado')`: controladores de 9b sin guardas, `InventarioConsultaService.stockDeSucursal`, `kardexDeSucursal` y `mermas`, `ComprobantesConsultaService.estadoDelMes`, `contarParaExportar` y `filasDeExportacion`, `SuscripcionService.consumoDeSucursales`, `ExportacionService`. (criterios 54, 57, 60, 65)
+- [x] T25 · backend · `exceljs` en `apps/api`; esquemas de 9b en `packages/contratos/src/reportes.ts` y `EXPORTACION_DEMASIADO_GRANDE` en `errores.ts`; firmas que lanzan `Error('No implementado')`: controladores de 9b sin guardas, `InventarioConsultaService.stockDeSucursal`, `kardexDeSucursal` y `mermas`, `ComprobantesConsultaService.estadoDelMes`, `contarParaExportar` y `filasDeExportacion`, `SuscripcionService.consumoDeSucursales`, `ExportacionService`. (criterios 54, 57, 60, 65)
 
 ### Fase B · Pruebas primero (ruta crítica de 9b)
 

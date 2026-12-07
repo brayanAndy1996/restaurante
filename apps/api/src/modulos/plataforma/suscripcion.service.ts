@@ -40,6 +40,20 @@ export interface ConsumoRegistrado {
   excedente: number;
 }
 
+/**
+ * El consumo de una sucursal en un mes de Lima con la cuota del plan vigente (historia 009, criterio 62). `cuota` es
+ * `null` si el plan no la define (y entonces `excedente` es 0).
+ */
+export interface ConsumoDeSucursal {
+  plan: { id: string; nombre: string };
+  /** Mes de Lima (`AAAA-MM`). */
+  periodo: string;
+  emitidos: number;
+  cuota: number | null;
+  /** `max(0, emitidos − cuota)`; 0 si no hay cuota. */
+  excedente: number;
+}
+
 /** Plan con el que nace una suscripción (ya validado: existe y está activo). */
 export interface PlanDeSuscripcion {
   id: string;
@@ -279,6 +293,20 @@ export class SuscripcionService {
       { bind: [sucursalId], type: QueryTypes.SELECT },
     );
     return soloModulos(filas[0]?.modulos);
+  }
+
+  /**
+   * Criterio 62 de 009: el consumo guardado de cada sucursal en el mes de Lima `periodo` (`AAAA-MM`) con el plan vigente y
+   * su cuota, en una sola consulta por lote; no recuenta comprobantes. Una sucursal sin suscripción no aparece en el
+   * resultado. **Firma** de la fase A de 9b: la lógica se implementa en el grupo C6 (T28).
+   */
+  consumoDeSucursales(
+    sucursalIds: readonly string[],
+    periodo: string,
+  ): Promise<Map<string, ConsumoDeSucursal>> {
+    void sucursalIds;
+    void periodo;
+    throw new Error('No implementado');
   }
 
   /**

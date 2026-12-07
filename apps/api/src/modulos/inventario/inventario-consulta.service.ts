@@ -2,11 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   KardexConsultaValidada,
   KardexRespuesta,
+  MermaDeReporte,
   MovimientoKardex,
+  OrigenMerma,
   PorcionesRespuesta,
   StockConsulta,
   StockProducto,
   StockSucursalRespuesta,
+  TotalDeMermas,
 } from '@restaurante/contratos';
 import {
   bajoMinimo,
@@ -78,6 +81,39 @@ interface FilaKardex extends AutorDeFila {
   costo_unitario: string | null;
   costo_total: string | null;
   costo_promedio: string | null;
+}
+
+/**
+ * Dónde sigue la lista de mermas (historia 009, criterio 57): la fecha (ISO) y el id del último movimiento de la página
+ * anterior; la lista va del más nuevo al más antiguo. Lo firma y lo decodifica `CursorDeReportes`, no este servicio.
+ */
+export interface PosicionDeMerma {
+  fecha: string;
+  id: string;
+}
+
+/** Lo que pide el reporte de mermas (historia 009, criterio 57): las sucursales ya filtradas por `INVENTARIO`, el rango de días operativos y la página. */
+export interface FiltroDeMermas {
+  sucursalIds: readonly string[];
+  /** Día operativo `AAAA-MM-DD`, inclusive. */
+  desde: string;
+  /** Día operativo `AAAA-MM-DD`, inclusive. */
+  hasta: string;
+  origen?: OrigenMerma | undefined;
+  /** La última fila de la página anterior; ausente en la primera. */
+  despuesDe?: PosicionDeMerma | undefined;
+  /** Filas por página; el servicio lee una más para saber si hay siguiente. */
+  limite: number;
+}
+
+/** Una merma de la lista: como `mermaDeReporte` pero con el id de la sucursal; el nombre lo pone reportes. */
+export type MermaDeSucursal = Omit<MermaDeReporte, 'sucursal'> & { sucursalId: string };
+
+/** La respuesta de `InventarioConsultaService.mermas`: los totales cubren todo el filtro, no solo la página. */
+export interface MermasDeSucursales {
+  totales: TotalDeMermas[];
+  mermas: MermaDeSucursal[];
+  siguiente: PosicionDeMerma | null;
 }
 
 /**
@@ -383,6 +419,43 @@ export class InventarioConsultaService {
       movimientos,
       siguiente: hayMas ? (pagina[pagina.length - 1]?.numero ?? null) : null,
     };
+  }
+
+  /**
+   * Criterios 54 y 55 de 009: el stock de **cualquier** sucursal de la empresa (no solo la activa), con el mismo cuerpo que
+   * `stock`. Corre en la transacción de la petición, sin bloquear ni escribir. **Firma** de la fase A de 9b: la lógica se
+   * implementa en el grupo C5 (T26), donde `stock` pasa a delegar aquí con la sucursal activa.
+   */
+  stockDeSucursal(sucursalId: string, consulta: StockConsulta): Promise<StockSucursalRespuesta> {
+    void sucursalId;
+    void consulta;
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Criterio 56 de 009: el kardex de un producto en **cualquier** sucursal de la empresa, con el mismo cuerpo que `kardex`
+   * (el cierre pendiente arriba). **Firma** de la fase A de 9b: la lógica se implementa en el grupo C5 (T26), donde `kardex`
+   * pasa a delegar aquí con la sucursal activa.
+   */
+  kardexDeSucursal(
+    productoId: string,
+    sucursalId: string,
+    consulta: KardexConsultaValidada,
+  ): Promise<KardexRespuesta> {
+    void productoId;
+    void sucursalId;
+    void consulta;
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Criterios 57 a 59 de 009: los movimientos `MERMA` guardados de las sucursales con día operativo en el rango, más los
+   * cierres pendientes calculados como en el kardex (con el mismo `cierreDe`), del más nuevo al más antiguo. No escribe.
+   * **Firma** de la fase A de 9b: la lógica se implementa en el grupo C5 (T26).
+   */
+  mermas(filtro: FiltroDeMermas): Promise<MermasDeSucursales> {
+    void filtro;
+    throw new Error('No implementado');
   }
 
   /** El proveedor y el documento de cada ingreso pedido (criterio 84), en una sola consulta. */

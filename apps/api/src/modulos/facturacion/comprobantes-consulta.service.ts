@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { TIPOS_COMPROBANTE, type TipoComprobante } from '@restaurante/dominio';
+import type { PorEstadoDeComprobantes } from '@restaurante/contratos';
+import {
+  TIPOS_COMPROBANTE,
+  type EstadoComprobante,
+  type TipoComprobante,
+  type TipoDocumentoCliente,
+  type TipoDocumentoElectronico,
+} from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import type { ResumenTributarioDeTurno } from './comprobantes.service';
@@ -71,6 +78,68 @@ export interface LineaAgrupadaPorItem {
 export interface LineasDelRango {
   filas: LineaAgrupadaPorItem[];
   icbper: string;
+}
+
+/**
+ * El estado de los comprobantes de una sucursal en un mes (historia 009, criterios 60 y 61): todos los de `fecha_emision`
+ * en el mes de Lima, simulados incluidos, boletas, facturas, notas, reemisiones y facturas de cambio. `porEstado` cuenta
+ * por el estado actual y trae siempre los cinco estados; `porTipo` solo los tipos que tienen comprobantes.
+ */
+export interface EstadoDelMesDeSucursal {
+  sucursalId: string;
+  porEstado: PorEstadoDeComprobantes;
+  porTipo: { tipo: TipoDocumentoElectronico; cantidad: number; total: string }[];
+  /** Cuántos de esos comprobantes son simulados (ya contados arriba). */
+  simulados: number;
+  /** Cuántos tienen alerta vigente según la misma regla del panel de 006. */
+  alertas: number;
+}
+
+/** El comprobante con el que se relaciona una fila del Excel: la nota modifica y la reemisión reemplaza (criterio 66). */
+export interface DocumentoRelacionadoDeExportacion {
+  relacion: 'MODIFICA' | 'REEMPLAZA';
+  tipo: TipoDocumentoElectronico;
+  serie: string;
+  numero: number;
+}
+
+/**
+ * Una fila de la hoja "Comprobantes" del Excel (historia 009, criterio 66): un comprobante **no simulado** del mes. Los
+ * montos son el texto `NUMERIC` guardado, siempre positivo (también en las notas de crédito: el signo lo pone la
+ * exportación). Los montos de operaciones son `null` en un emisor Nuevo RUS.
+ */
+export interface FilaDeExportacion {
+  id: string;
+  sucursalId: string;
+  /** Fecha de emisión de Lima, `AAAA-MM-DD`. */
+  fechaEmision: string;
+  tipo: TipoDocumentoElectronico;
+  serie: string;
+  numero: number;
+  clienteTipoDocumento: TipoDocumentoCliente | null;
+  clienteNumero: string | null;
+  clienteNombre: string | null;
+  moneda: string;
+  opGravadas: string | null;
+  opExoneradas: string | null;
+  opInafectas: string | null;
+  opGratuitas: string | null;
+  descuentos: string;
+  igv: string;
+  icbper: string;
+  total: string;
+  estado: EstadoComprobante;
+  relacionado: DocumentoRelacionadoDeExportacion | null;
+  /** El motivo de la nota de crédito o de la reemisión; `null` en las boletas y facturas de un cobro. */
+  motivo: string | null;
+  rucEmisor: string;
+}
+
+/** La última fila de una página de la exportación: el orden es (RUC del emisor, serie, número). */
+export interface PosicionDeExportacion {
+  rucEmisor: string;
+  serie: string;
+  numero: number;
 }
 
 /** Las ventas de un comprobante con sus cortesías ya sumadas: lo que comparten las dos formas de `ventasAgrupadas`. */
@@ -390,5 +459,45 @@ export class ComprobantesConsultaService {
       })),
       icbper,
     };
+  }
+
+  /**
+   * Criterios 60 y 61 de 009: el estado del mes de cada sucursal pedida (una fila por sucursal, también sin comprobantes).
+   * `mes` es `AAAA-MM`, de Lima, y se compara con `fecha_emision`. **Firma** de la fase A de 9b: la lógica se implementa en
+   * el grupo C6 (T28).
+   */
+  estadoDelMes(sucursalIds: readonly string[], mes: string): Promise<EstadoDelMesDeSucursal[]> {
+    void sucursalIds;
+    void mes;
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Criterio 70 de 009: cuántas filas tendría la hoja "Comprobantes" (no simulados con `fecha_emision` en el mes de las
+   * sucursales), para rechazar con 422 antes de generar nada. **Firma** de la fase A de 9b: la lógica se implementa en el
+   * grupo C6 (T28).
+   */
+  contarParaExportar(sucursalIds: readonly string[], mes: string): Promise<number> {
+    void sucursalIds;
+    void mes;
+    throw new Error('No implementado');
+  }
+
+  /**
+   * Criterio 66 de 009: una página de la hoja "Comprobantes", ordenada por RUC del emisor, serie y número, a partir de
+   * `despuesDe` (exclusive; `null` en la primera). **Firma** de la fase A de 9b: la lógica se implementa en el grupo C6
+   * (T28).
+   */
+  filasDeExportacion(
+    sucursalIds: readonly string[],
+    mes: string,
+    despuesDe: PosicionDeExportacion | null,
+    limite: number,
+  ): Promise<FilaDeExportacion[]> {
+    void sucursalIds;
+    void mes;
+    void despuesDe;
+    void limite;
+    throw new Error('No implementado');
   }
 }

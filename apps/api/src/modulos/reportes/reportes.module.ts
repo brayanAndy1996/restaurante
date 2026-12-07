@@ -3,13 +3,19 @@ import { AuditoriaModule } from '../auditoria';
 import { CajaModule } from '../caja';
 import { CartaModule } from '../carta';
 import { FacturacionModule } from '../facturacion';
+import { InventarioModule } from '../inventario';
 import { PedidosModule } from '../pedidos';
 import { PlataformaModule } from '../plataforma';
 import { SeguridadModule } from '../seguridad';
 import { AlcanceDeReporteService } from './alcance';
+import { ComprobantesReporteController } from './comprobantes.controller';
+import { ReporteComprobantesService } from './comprobantes.service';
 import { ControlReporteController } from './control.controller';
 import { ReporteControlService } from './control.service';
 import { CursorDeReportes } from './cursor';
+import { ExportacionService } from './excel/exportacion.service';
+import { InventarioReporteController } from './inventario.controller';
+import { ReporteInventarioService } from './inventario.service';
 import { ReporteMozosService } from './mozos.service';
 import { ReporteProductosService } from './productos.service';
 import { ReporteTurnosService } from './turnos.service';
@@ -24,8 +30,12 @@ import { ReporteVentasService } from './ventas.service';
  * Entrega 9a (ventas y control): `GET /reportes/ventas/(resumen|turnos|productos|mozos)` y `GET /reportes/control`. Todas
  * las rutas llevan `@RequiereModulo('REPORTES')` y `@AlcanceDeReportes('SUCURSAL')` (T7); los servicios de ventas
  * (`ReporteVentasService`, `ReporteTurnosService`, `ReporteProductosService`, `ReporteMozosService`) y de control
- * (`ReporteControlService`) ya están implementados. En 9b se suman inventario (`InventarioModule`) y comprobantes con la
- * exportación a Excel.
+ * (`ReporteControlService`) ya están implementados.
+ *
+ * Entrega 9b (stock, comprobantes y Excel): `GET /reportes/inventario/(stock|kardex/:productoId|mermas)`,
+ * `GET /reportes/comprobantes` y `GET /reportes/comprobantes/exportacion`, con `InventarioModule` y los servicios
+ * `ReporteInventarioService`, `ReporteComprobantesService` y `ExportacionService`. Fase A (T25): rutas sin guardas y
+ * servicios que lanzan `Error('No implementado')`; las guardas llegan en la fase C.
  */
 @Module({
   imports: [
@@ -33,11 +43,17 @@ import { ReporteVentasService } from './ventas.service';
     CajaModule,
     CartaModule,
     FacturacionModule,
+    InventarioModule,
     PedidosModule,
     PlataformaModule,
     SeguridadModule,
   ],
-  controllers: [VentasReporteController, ControlReporteController],
+  controllers: [
+    VentasReporteController,
+    ControlReporteController,
+    InventarioReporteController,
+    ComprobantesReporteController,
+  ],
   providers: [
     AlcanceDeReporteService,
     CursorDeReportes,
@@ -46,6 +62,9 @@ import { ReporteVentasService } from './ventas.service';
     ReporteProductosService,
     ReporteMozosService,
     ReporteControlService,
+    ReporteInventarioService,
+    ReporteComprobantesService,
+    ExportacionService,
   ],
 })
 export class ReportesModule {}
