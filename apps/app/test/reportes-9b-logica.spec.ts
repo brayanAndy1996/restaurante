@@ -150,9 +150,16 @@ describe('cuota del plan (criterio 75 y 62)', () => {
   it('con plan, la línea dice "Tu plan: …"; sin suscripción (nombre vacío) dice "Sin plan asignado"', () => {
     const c = { plan, cuota: 500, emitidos: 3, excedente: 0 };
     expect(textoDeCuota(c).lineaDelPlan).toBe('Tu plan: Plan Local');
-    expect(textoDeCuota({ ...c, cuota: null }).lineaDelPlan).toBe('Tu plan: Plan Local (sin cuota)');
+    expect(textoDeCuota({ ...c, cuota: null }).lineaDelPlan).toBe(
+      'Tu plan: Plan Local (sin cuota)',
+    );
     for (const nombre of ['', '   ']) {
-      const sin = textoDeCuota({ plan: { id: S1, nombre }, cuota: null, emitidos: 3, excedente: 0 });
+      const sin = textoDeCuota({
+        plan: { id: S1, nombre },
+        cuota: null,
+        emitidos: 3,
+        excedente: 0,
+      });
       expect(sin.lineaDelPlan).toBe('Sin plan asignado');
       expect(sin.plan).toBe('Sin plan asignado');
     }

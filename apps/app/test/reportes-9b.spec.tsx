@@ -509,7 +509,9 @@ describe('Reportes › Comprobantes (criterios 60 a 64 y 75)', () => {
     await screen.findByText('312 de 500 comprobantes del plan');
     expect(screen.getByText('Faltan sucursales en este reporte')).toBeInTheDocument();
     expect(
-      screen.getByText(`${S2.nombre} no tiene Reportes en su plan, así que sus cifras no suman aquí.`),
+      screen.getByText(
+        `${S2.nombre} no tiene Reportes en su plan, así que sus cifras no suman aquí.`,
+      ),
     ).toBeInTheDocument();
   });
 
