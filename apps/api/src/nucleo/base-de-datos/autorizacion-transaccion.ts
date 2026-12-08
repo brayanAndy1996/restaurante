@@ -62,3 +62,31 @@ export function registrarLimitePendiente(transaccion: Transaction): void {
 export function consumirLimitePendiente(transaccion: Transaction): boolean {
   return limitesPendientes.delete(transaccion);
 }
+
+/** `ContextoEmpresa` retira el registro si el envío no llegó a la guarda (para que nadie más lo reutilice). */
+export function descartarLimitePendiente(transaccion: Transaction): void {
+  limitesPendientes.delete(transaccion);
+}
+
+/**
+ * Transacciones que ya tienen su tope de duración (ronda 1 de 9c, falla F1): la marca es de la transacción, no de la
+ * instancia de `ContextoEmpresa` que lo fijó, y la pone la guarda al aceptar la sentencia. Así un segundo
+ * `SQL_LIMITAR_DURACION` se rechaza venga de la instancia que venga (otra instancia de `ContextoEmpresa`, la del pool
+ * separado o un `new ContextoEmpresa(sequelize)` de un módulo).
+ */
+const conLimite = new WeakSet<Transaction>();
+
+/** `true` si la transacción ya tiene su tope de duración fijado (o en camino). */
+export function tieneLimiteFijado(transaccion: Transaction): boolean {
+  return conLimite.has(transaccion);
+}
+
+/** La guarda marca la transacción como limitada, de forma síncrona, al aceptar la sentencia. */
+export function marcarLimiteFijado(transaccion: Transaction): void {
+  conLimite.add(transaccion);
+}
+
+/** La guarda quita la marca si la sentencia que la puso falló: el tope no quedó fijado. */
+export function desmarcarLimiteFijado(transaccion: Transaction): void {
+  conLimite.delete(transaccion);
+}

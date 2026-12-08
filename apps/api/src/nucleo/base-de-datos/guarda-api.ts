@@ -21,6 +21,9 @@ import {
   consumirActorPendiente,
   consumirLimitePendiente,
   consumirPendienteDeAutorizar,
+  desmarcarLimiteFijado,
+  marcarLimiteFijado,
+  tieneLimiteFijado,
 } from './autorizacion-transaccion';
 import {
   contieneControlDeTransaccion,
@@ -77,8 +80,10 @@ function esDuracionValida(valor: unknown): boolean {
  *    `SQL_FIJAR_ACTOR`, que solo pasa si `ContextoEmpresa` la registró como pendiente en el mismo
  *    instante (`autorizacion-transaccion.ts`); cualquier otra mención de la función se rechaza (punto 5).
  *    Lo mismo vale para el tope de duración de las sentencias (historia 009, criterio 91): el texto exacto de
- *    `SQL_LIMITAR_DURACION` pasa una sola vez, registrado por `ContextoEmpresa.limitarDuracionDeSentencias`, con un solo
- *    parámetro entero de 100 a 300 000 (es `set_config('statement_timeout', …, true)`, local a la transacción).
+ *    `SQL_LIMITAR_DURACION` pasa una sola vez por transacción, registrado por `ContextoEmpresa.limitarDuracionDeSentencias`,
+ *    con un solo parámetro entero de 100 a 300 000 (es `set_config('statement_timeout', …, true)`, local a la transacción).
+ *    La marca de "ya limitada" es de la transacción y la pone la guarda (`autorizacion-transaccion.ts`), no una instancia de
+ *    `ContextoEmpresa`: un segundo envío lanza `ContextoEmpresaConflictoError` venga de donde venga; un bind inválido no la marca.
  * 4. Las sentencias de control de transacción (`START TRANSACTION`, `COMMIT`, `ROLLBACK`) pasan solo
  *    antes de la autorización, porque la transacción tiene que abrirse antes de poder fijar la
  *    empresa. Ya autorizada, solo pasan el `COMMIT` y el `ROLLBACK` de `ContextoEmpresa.ejecutar`
@@ -212,7 +217,21 @@ export function instalarGuardaApi(
       if (!Array.isArray(bind) || bind.length !== 1 || !esDuracionValida(bind[0])) {
         throw new ConsultaProhibidaError();
       }
-      return cola.ejecutar(transaccion, () => consultar(sql, opts));
+      // Una sola vez por transacción, venga de la instancia que venga (ronda 1 de 9c, F1): la marca es de la transacción y
+      // se pone aquí, de forma síncrona (sin `await` entre la comprobación y la marca), así que dos envíos a la vez no pasan.
+      if (tieneLimiteFijado(transaccion)) {
+        throw new ContextoEmpresaConflictoError(
+          'El tope de duración de las sentencias de la transacción ya está fijado',
+        );
+      }
+      marcarLimiteFijado(transaccion);
+      try {
+        return await cola.ejecutar(transaccion, () => consultar(sql, opts));
+      } catch (error) {
+        // La sentencia no llegó a fijar el tope: la transacción sigue sin él.
+        desmarcarLimiteFijado(transaccion);
+        throw error;
+      }
     }
 
     if (!autorizadas.has(transaccion)) throw new ContextoEmpresaAusenteError();

@@ -2,9 +2,11 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { uuidSchema } from '@restaurante/contratos';
 import type { Sequelize } from 'sequelize';
 import {
+  descartarLimitePendiente,
   registrarActorPendiente,
   registrarLimitePendiente,
   registrarPendienteDeAutorizar,
+  tieneLimiteFijado,
 } from '../base-de-datos/autorizacion-transaccion';
 import { confirmarPropia, revertirPropia } from '../base-de-datos/cierre-propio';
 import {
@@ -39,8 +41,6 @@ import {
 export class ContextoEmpresa {
   /** Transacciones que ya tienen su actor (se fija una sola vez; la base también lo exige). */
   private readonly conActor = new WeakSet<TransaccionInterna>();
-  /** Transacciones que ya tienen su tope de duración (se fija una sola vez por transacción). */
-  private readonly conLimite = new WeakSet<TransaccionInterna>();
   private readonly logger = new Logger(ContextoEmpresa.name);
 
   constructor(
@@ -179,19 +179,24 @@ export class ContextoEmpresa {
         `La duración máxima de una sentencia debe ser un entero de ${LIMITE_DURACION_MS.minimo} a ${LIMITE_DURACION_MS.maximo} milisegundos`,
       );
     }
-    if (this.conLimite.has(transaccion)) {
+    // "Una sola vez" es de la transacción, no de esta instancia: la marca la lleva la guarda (ronda 1 de 9c, F1).
+    if (tieneLimiteFijado(transaccion)) {
       throw new ContextoEmpresaConflictoError(
         'El tope de duración de las sentencias de la transacción ya está fijado',
       );
     }
-    this.conLimite.add(transaccion);
     // Se registra y se manda en el mismo instante: la guarda consume el registro de forma síncrona. `is_local` es siempre
     // `true`: el tope vale hasta el fin de la transacción y la conexión vuelve al pool sin él.
     registrarLimitePendiente(transaccion);
-    await this.conexion.query(SQL_LIMITAR_DURACION, {
-      bind: [String(ms)],
-      transaction: transaccion,
-    });
+    try {
+      await this.conexion.query(SQL_LIMITAR_DURACION, {
+        bind: [String(ms)],
+        transaction: transaccion,
+      });
+    } finally {
+      // Si la guarda no llegó a consumir el registro, no queda uno pendiente que otro código pueda aprovechar.
+      descartarLimitePendiente(transaccion);
+    }
   }
 
   /** Manda `fijar_contexto_actor` por la transacción; la guarda lo deja pasar solo si se registró aquí. */
