@@ -17,6 +17,8 @@
 // - "Todas las rutas de /reportes" (criterio 2) incluye las de 9b: el Mozo, Cocina/Barra y el Cajero reciben 403 `PROHIBIDO` en
 //   las cinco, con contraseña y con PIN. El Supervisor y el Administrador reciben 200 en las cuatro de lectura; la
 //   exportación es solo del Administrador (criterio 65).
+// - Actualización (9c, T40, criterio 73): en el caso de suspensión, las tres exportaciones de antes y de después de suspender
+//   se piden en serie (el cupo deja dos a la vez por instancia) y cada una sigue exigiendo 200 y el mismo contenido.
 // - El orden de los rechazos de 9a (401, 409, 403 de rol, 403 de módulo, 400, 404) rige también en 9b: un Supervisor que pide
 //   la exportación con un `mes` inválido recibe 403 (rol), no 400.
 // - Un Supervisor con `sucursalId` recibe 400 `DATOS_INVALIDOS` con `campos.sucursalId` en las cuatro rutas de lectura (criterio 4);
@@ -612,7 +614,10 @@ describe('criterio 73 · con sucursales suspendidas', () => {
       { ...MES, sucursalId: m.A.S2 },
       { ...MES, sucursalId: m.A.S1 },
     ];
-    const antes = await Promise.all(consultas.map(archivo));
+    // Actualización (9c, T40, criterio 73): con el cupo de exportaciones (2 a la vez por instancia), las tres exportaciones se
+    // piden en serie y cada una exige 200.
+    const antes: Array<Awaited<ReturnType<typeof archivo>>> = [];
+    for (const consulta of consultas) antes.push(await archivo(consulta));
     const estadoAntes = [
       await estado(admin, MES),
       await estado(admin, { ...MES, sucursalId: m.A.S2 }),
@@ -623,7 +628,8 @@ describe('criterio 73 · con sucursales suspendidas', () => {
     await m.suspender('A', 'S2');
     await m.suspender('A', 'S1');
 
-    const despues = await Promise.all(consultas.map(archivo));
+    const despues: Array<Awaited<ReturnType<typeof archivo>>> = [];
+    for (const consulta of consultas) despues.push(await archivo(consulta));
     expect(despues).toEqual(antes);
     expect([
       await estado(admin, MES),

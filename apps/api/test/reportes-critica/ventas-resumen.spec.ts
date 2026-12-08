@@ -24,6 +24,9 @@
 //   "6.00". T1 trae "4.00" (cuatro cuentas C con 2 bolsas de "0.50" cada una; la boleta de mostrador no lleva bolsa, X de
 //   006 en "Datos de ejemplo"), T2 es una sola cuenta C con "1.00" (el criterio 26 confirma "1.00" por cuenta C): 4.00 +
 //   1.00 = 5.00. El "6.00" no salía de ningún dato de la especificación.
+// - Actualización (9c, T40): en el caso «criterio 12: un cambio a factura crea una nota y una factura de cambio que no son
+//   ventas», la nota del cambio ya no cuenta en `notasCredito` (criterio 79 de 9c): el caso exige `notasCredito` y
+//   `ventasNetas` iguales a los de antes del cambio, en lugar de `cantidad + 1`. Lo demás del caso no cambia.
 // - El orden de `porSucursal` no se exige (solo que estén todas las sucursales incluidas, también sin ventas).
 // - Las pruebas que cambian el ejemplo de S1 y S2 (la nota de crédito de 1 Lomo, el cierre Z) vienen después de las que lo
 //   leen intacto; la prueba del día operativo, que mueve el reloj de la API, va al final.
@@ -539,7 +542,10 @@ describe('ventas al azar y qué cuenta como venta', () => {
     const r = await verS3();
     expect(r.ventas).toEqual(durante.ventas);
     expect(r.simulados).toEqual(durante.simulados);
-    expect(r.notasCredito.cantidad).toBe(durante.notasCredito.cantidad + 1);
+    // Actualización (9c, criterio 79): la nota del cambio no devuelve dinero y no cuenta como nota de crédito ni cambia las
+    // ventas netas (hasta 9b la prueba exigía `cantidad + 1`).
+    expect(r.notasCredito).toEqual(durante.notasCredito);
+    expect(r.ventasNetas).toBe(durante.ventasNetas);
     expect(r.porTipoOrden).toEqual(durante.porTipoOrden);
   });
 

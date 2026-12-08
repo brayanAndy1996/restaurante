@@ -17,6 +17,9 @@
 //   de comprobantes no simulados del mes en esas sucursales.
 // - `ocurrido_en` es el instante del reloj de la API (como las demás filas de auditoría) y el actor es el Administrador que
 //   exportó, con `origen = 'empresa'`.
+// - Actualización (9c, T40, criterio 88): el caso «seis exportaciones a la vez» acepta 200 o 429 `EXPORTACION_OCUPADA` en la
+//   ráfaga (el 429 no deja fila), repite cada 429 en serie hasta su 200 y exige igual exactamente seis filas nuevas, una por
+//   archivo, con las filas de su archivo.
 // - El tope de 50 000 filas no tiene un límite configurable que permita probarlo con pocos datos: se fabrican por SQL (con el
 //   actor fijado y sin disparadores, como la medición de 9a) 50 001 comprobantes de junio de 2025 repartidos entre S1, S2 y S3
 //   (16 667 por sucursal), y se borran al terminar. No se prueba el borde exacto de 50 000 filas (un archivo de ese tamaño tarda
@@ -231,12 +234,22 @@ describe('criterio 71 · cada exportación con 200 deja exactamente una fila', (
       { mes: '2026-11' },
       { mes: MES },
     ];
-    const respuestas = await Promise.all(
-      consultas.map(async (c) => {
-        const d = await exportarA(c);
-        return { c, filas: await filasDelArchivo(d) };
-      }),
-    );
+    const rafaga = await Promise.all(consultas.map(async (c) => ({ c, d: await exportarA(c) })));
+    // Actualización (9c, criterio 88): con el cupo, las que reciben 429 `EXPORTACION_OCUPADA` no dejan fila; se repiten (en
+    // serie) hasta tener seis 200 y siguen siendo exactamente seis filas nuevas, una por archivo.
+    for (const { c, d } of rafaga) {
+      expect([200, 429], `${JSON.stringify(c)}: ${d.texto.slice(0, 200)}`).toContain(d.status);
+      if (d.status === 429) expect(d.json).toMatchObject({ codigo: 'EXPORTACION_OCUPADA' });
+    }
+    const respuestas: Array<{ c: Consulta; filas: number }> = [];
+    for (const { c, d: primera } of rafaga) {
+      let d = primera;
+      for (let intento = 0; d.status === 429 && intento < 10; intento++) {
+        await new Promise((resolver) => setTimeout(resolver, 200));
+        d = await exportarA(c);
+      }
+      respuestas.push({ c, filas: await filasDelArchivo(d) });
+    }
     const despues = await exportaciones(m.A.id);
     expect(despues).toHaveLength(antes.length + 6);
     expect(await todasLasFilas(m.A.id)).toBe(todasAntes + 6);

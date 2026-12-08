@@ -18,6 +18,10 @@
 // - Los comprobantes de A se declaran no simulados con `declararNoSimulados` (única escritura por SQL, con actor fijado; ver
 //   `exportacion-montos.spec.ts`); los de B no hacen falta: su emisor no tiene modo de facturación y no son simulados.
 // - "A la vez": 20 peticiones lanzadas juntas con `Promise.all`, 10 de cada empresa, alternadas.
+// - Actualización (9c, T40, criterio 86): con el cupo de exportaciones por instancia, en la ráfaga de 20 cada respuesta es 200
+//   o 429 `EXPORTACION_OCUPADA` (al menos dos 200), el cuerpo de un 429 no trae marcas ni ids de ninguna empresa, y cada 429 se
+//   repite en serie hasta su 200. Los 20 archivos se comprueban igual que antes (mismas filas que pedido de a uno, sin marcas
+//   de la otra empresa).
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -194,12 +198,42 @@ describe('criterio 72 · el archivo de A y el de B', () => {
     expect(base.B.length).toBeGreaterThan(0);
     const tokens = { A: await token('A'), B: await token('B') };
     const pedidos = Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 'A' : 'B') as E);
-    const respuestas = await Promise.all(
+    const rafaga = await Promise.all(
       pedidos.map(async (e) => {
         const d = await descargar(m.ctx, tokens[e], RUTA_EXPORTACION, { mes: MES });
         return { e, d };
       }),
     );
+    // Actualización (9c, criterio 86): con el cupo por instancia, cada respuesta de la ráfaga es 200 o 429
+    // `EXPORTACION_OCUPADA` (al menos dos 200) y el cuerpo de un 429 no trae marcas ni ids de ninguna empresa.
+    expect(
+      rafaga.filter(({ d }) => d.status === 200).length,
+      'al menos dos exportaciones responden 200',
+    ).toBeGreaterThanOrEqual(2);
+    for (const [i, { e, d }] of rafaga.entries()) {
+      expect(
+        [200, 429],
+        `estado de la exportación ${i + 1} de ${e}: ${d.texto.slice(0, 200)}`,
+      ).toContain(d.status);
+      if (d.status === 429) {
+        expect(d.json, `cuerpo del 429 de la exportación ${i + 1}`).toMatchObject({
+          codigo: 'EXPORTACION_OCUPADA',
+        });
+        sinMarcas(d.texto, [...marcasDe('A'), ...marcasDe('B')], `429 de la exportación ${i + 1}`);
+        sinMarcas(d.texto, [...idsDe('A'), ...idsDe('B')], `429 de la exportación ${i + 1}`);
+        expect(String(d.headers['content-type'])).not.toContain(TIPO_XLSX);
+      }
+    }
+    // Cada 429 se repite, en serie, hasta obtener su 200; los 20 archivos se comprueban como antes.
+    const respuestas: Array<{ e: E; d: Descarga }> = [];
+    for (const { e, d: primera } of rafaga) {
+      let d = primera;
+      for (let intento = 0; d.status === 429 && intento < 10; intento++) {
+        await new Promise((resolver) => setTimeout(resolver, 200));
+        d = await descargar(m.ctx, tokens[e], RUTA_EXPORTACION, { mes: MES });
+      }
+      respuestas.push({ e, d });
+    }
     for (const [i, { e, d }] of respuestas.entries()) {
       const archivo = await leerLibro(d, `exportación ${i + 1} de ${e}`);
       const { filas } = leerComprobantes(archivo);
