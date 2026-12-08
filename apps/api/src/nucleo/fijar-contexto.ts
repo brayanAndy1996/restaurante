@@ -68,5 +68,4 @@ export const NOMBRE_FUNCION_EMPRESA_DE_CODIGO_MESA = 'empresa_de_codigo_mesa';
  */
 export const SQL_LIMITAR_DURACION = "SELECT set_config('statement_timeout', $1, true)";
 
-/** Rango en milisegundos que admite `limitarDuracionDeSentencias` (criterio 91). */
-export const LIMITE_DURACION_MS = { minimo: 100, maximo: 300_000 } as const;
+export { LIMITE_DURACION_MS } from './limite-duracion';

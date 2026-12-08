@@ -1,5 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
+import { LIMITE_DURACION_MS } from '../nucleo/limite-duracion';
 
 /** Token de Nest con el entorno ya validado. */
 export const ENTORNO = Symbol('ENTORNO');
@@ -54,10 +55,13 @@ export const EXPORTACIONES_SIMULTANEAS_POR_DEFECTO = 2;
 export const EXPORTACIONES_SIMULTANEAS_MAXIMO = 10;
 /** Tope de tiempo por sentencia de la exportación si no se define `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` (9c, criterio 90). */
 export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_POR_DEFECTO = 30_000;
-/** El menor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite. */
-export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MINIMO = 100;
-/** El mayor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite. */
-export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MAXIMO = 300_000;
+/**
+ * El menor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite: el mismo rango que `ContextoEmpresa.limitarDuracionDeSentencias`
+ * (`LIMITE_DURACION_MS`, 100 a 300 000), que es el que acepta la guarda, así que se deriva de él y no se define dos veces.
+ */
+export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MINIMO = LIMITE_DURACION_MS.minimo;
+/** El mayor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite (ver `..._MINIMO`). */
+export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MAXIMO = LIMITE_DURACION_MS.maximo;
 
 /**
  * Valor de `CLAVE_CIFRADO` con `NODE_ENV` `development` o `test` si no se define (32 bytes en base64). Solo sirve para

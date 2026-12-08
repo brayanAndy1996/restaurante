@@ -10,12 +10,8 @@ import {
   SQL_FIJAR_CONTEXTO,
   SQL_LIMITAR_DURACION,
 } from '../fijar-contexto';
-import {
-  esConsultaSinEmpresaValida,
-  esControlDeTransaccion,
-  textoDeConsulta,
-  type OpcionesSinEmpresa,
-} from './consultas-sin-empresa';
+import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
+import { tomarInstantanea } from './instantanea-consulta';
 import { estaCerrandoPropio } from './cierre-propio';
 import {
   consumirActorPendiente,
@@ -33,7 +29,7 @@ import {
 } from './control-transaccion';
 import { ColaPorTransaccion } from './cola-por-transaccion';
 import { ConsultaProhibidaError } from './errores';
-import type { OpcionesConsultaInterna, TransaccionInterna } from './transaccion-interna';
+import type { TransaccionInterna } from './transaccion-interna';
 import { estadoActual } from './estado-operacion';
 
 const PROHIBIDO_CONTROLAR =
@@ -99,6 +95,8 @@ function esDuracionValida(valor: unknown): boolean {
  *    sentencia debe ser `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `VALUES` o `TABLE`; todo lo
  *    demás (`LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`…) se rechaza antes de pedir la conexión. No depende
  *    de nombres de funciones: es la capa que no se puede esquivar con una función nueva.
+ * 7. La decisión es sobre una instantánea de la llamada (`instantanea-consulta.ts`): cada propiedad del llamador se lee una sola
+ *    vez y a Sequelize se le entrega exactamente esa instantánea, no el objeto original que podría cambiar en la cola (ronda 2 de 9c).
  *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
@@ -128,9 +126,10 @@ export function instalarGuardaApi(
     opciones?: unknown,
   ) => Promise<unknown>;
 
-  async function guardada(sql: unknown, opciones: unknown = {}): Promise<unknown> {
-    const opts = { ...((opciones ?? {}) as OpcionesSinEmpresa & OpcionesConsultaInterna) };
-    const texto = textoDeConsulta(sql);
+  async function guardada(entrada: unknown, opcionesEntrada: unknown = {}): Promise<unknown> {
+    // Instantánea (ronda 2 de ataque de 9c): se decide sobre ella y a Sequelize se le entrega exactamente ella (`sql`, `opts`),
+    // nunca el objeto del llamador, que podría cambiar mientras la sentencia espera su turno en la cola.
+    const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada);
 
     if (opts.sinEmpresa !== undefined) {
       if (
