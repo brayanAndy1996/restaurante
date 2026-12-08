@@ -197,7 +197,7 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C10 · PWA (no crítica)
 
-- [ ] T45 · frontend · Mensajes del 429 y del 503 en `BotonExportar` (vía `mensajeDeExportacion`), `EXPORTACION_DEMORADA` sin reintento en `api.ts`, la línea de ayuda del resumen; pruebas de la lógica de los mensajes; presupuesto. Usa la skill `impeccable` (tipo «Operate»). (criterios 85 y 92)
+- [x] T45 · frontend · Mensajes del 429 y del 503 en `BotonExportar` (vía `mensajeDeExportacion`), `EXPORTACION_DEMORADA` sin reintento en `api.ts`, la línea de ayuda del resumen; pruebas de la lógica de los mensajes; presupuesto. Usa la skill `impeccable` (tipo «Operate»). (criterios 85 y 92)
 - [ ] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
 
 ### Fase D · Ataque, revisión y cierre

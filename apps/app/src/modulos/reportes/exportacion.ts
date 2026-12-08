@@ -99,6 +99,20 @@ export function mensajeDeExportacion(
               ? `${error.message} Prueba con otro mes.`
               : `${error.message} Elige una sucursal arriba y exporta de a una.`,
       };
+    // 429 (criterio 92): ya hay dos exportaciones en curso en el servidor. No se reintenta sola; el botón queda listo.
+    if (error.codigo === 'EXPORTACION_OCUPADA')
+      return {
+        titulo: 'Hay otra exportación en curso',
+        texto: 'Inténtalo en unos segundos.',
+      };
+    // 503 (criterio 92): la consulta pasó del tope de tiempo. Con el consolidado se sugiere exportar de a una sucursal.
+    if (error.codigo === 'EXPORTACION_DEMORADA')
+      return {
+        titulo: 'El archivo tardó demasiado en prepararse',
+        texto: conSucursal
+          ? 'Inténtalo en unos minutos.'
+          : 'Inténtalo en unos minutos o elige una sucursal arriba para exportar de a una.',
+      };
     if (error.sinConexion)
       return {
         titulo: 'No se descargó el archivo',

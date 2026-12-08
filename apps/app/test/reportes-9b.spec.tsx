@@ -710,6 +710,46 @@ describe('Exportar a Excel (criterios 65, 76 y 77)', () => {
     expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(1);
   });
 
+  it('el 429 dice que hay otra exportación en curso, no reintenta solo y deja el botón listo (criterio 92)', async () => {
+    const s = abrir(() =>
+      json(429, {
+        codigo: 'EXPORTACION_OCUPADA',
+        mensaje: 'Hay otra exportación en curso; inténtalo en unos segundos.',
+        reintentarEnSegundos: 5,
+      }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Exportar a Excel' }));
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('Hay otra exportación en curso');
+    expect(alerta).toHaveTextContent('Inténtalo en unos segundos.');
+    expect(descargas).toHaveLength(0);
+    expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Exportar a Excel' })).toBeEnabled();
+  });
+
+  it('el 503 `EXPORTACION_DEMORADA` sugiere una sucursal en el consolidado, y no si ya hay una elegida (criterio 92)', async () => {
+    const s = abrir(() =>
+      json(503, { codigo: 'EXPORTACION_DEMORADA', mensaje: 'La exportación tardó demasiado.' }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Exportar a Excel' }));
+    const todas = await screen.findByRole('alert');
+    expect(todas).toHaveTextContent('El archivo tardó demasiado en prepararse');
+    expect(todas).toHaveTextContent(
+      'Inténtalo en unos minutos o elige una sucursal arriba para exportar de a una.',
+    );
+    expect(descargas).toHaveLength(0);
+    expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Exportar a Excel' })).toBeEnabled();
+
+    // Con una sucursal elegida ya no hay a dónde acotar: solo se pide esperar.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sucursal' }), S2.nombre);
+    await userEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
+    const una = await screen.findByRole('alert');
+    expect(una).toHaveTextContent('Inténtalo en unos minutos.');
+    expect(una).not.toHaveTextContent('elige una sucursal');
+    expect(s.de('GET', '/reportes/comprobantes/exportacion')).toHaveLength(2);
+  });
+
   it('un archivo vacío no se entrega como si fuera un archivo', async () => {
     abrir(
       () =>

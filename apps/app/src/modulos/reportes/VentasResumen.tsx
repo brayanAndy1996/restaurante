@@ -13,6 +13,7 @@ import {
   PieDeDatos,
 } from './piezas';
 import {
+  AYUDA_DE_NOTAS_DE_CREDITO,
   CLAVES_REPORTES,
   NOMBRE_DE_CANAL,
   NOMBRE_DE_TIPO_COMPROBANTE,
@@ -104,6 +105,7 @@ export function VentasResumen({
               />
               <FilaDeLibro etiqueta="Ventas netas" valor={soles(r.ventasNetas)} fuerte />
             </Libro>
+            <p className="texto-ayuda reportes__ayuda">{AYUDA_DE_NOTAS_DE_CREDITO}</p>
           </BloqueDeReporte>
 
           {r.simulados.cantidad > 0 ? (

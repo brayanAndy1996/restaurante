@@ -9,6 +9,7 @@ import {
   mensajeDeExportacion,
 } from '../src/modulos/reportes/exportacion';
 import {
+  AYUDA_DE_NOTAS_DE_CREDITO,
   cantidadConMiles,
   controlPedido,
   direccionDelPanel,
@@ -268,6 +269,48 @@ describe('exportación a Excel (criterios 65 y 76)', () => {
     expect(todas.texto).toContain('Elige una sucursal arriba');
   });
 
+  it('el 429 dice que hay otra exportación en curso y que se intente en unos segundos (criterio 92)', () => {
+    for (const conSucursal of [false, true]) {
+      const m = mensajeDeExportacion(
+        new ErrorApi({
+          estado: 429,
+          codigo: 'EXPORTACION_OCUPADA',
+          mensaje: 'Hay otra exportación en curso; inténtalo en unos segundos.',
+          reintentarEnSegundos: 5,
+        }),
+        { conSucursal },
+      );
+      expect(m).toEqual({
+        titulo: 'Hay otra exportación en curso',
+        texto: 'Inténtalo en unos segundos.',
+      });
+    }
+  });
+
+  it('el 503 `EXPORTACION_DEMORADA` sugiere una sucursal solo si no hay una elegida (criterio 92)', () => {
+    const demorada = error('EXPORTACION_DEMORADA', 503, 'La exportación tardó demasiado.');
+    const todas = mensajeDeExportacion(demorada, { conSucursal: false });
+    expect(todas.titulo).toBe('El archivo tardó demasiado en prepararse');
+    expect(todas.texto).toBe(
+      'Inténtalo en unos minutos o elige una sucursal arriba para exportar de a una.',
+    );
+    const una = mensajeDeExportacion(demorada, { conSucursal: true });
+    expect(una.titulo).toBe('El archivo tardó demasiado en prepararse');
+    expect(una.texto).toBe('Inténtalo en unos minutos.');
+  });
+
+  it('los textos del 429 y del 503 no repiten el mensaje técnico de la API', () => {
+    const ocupada = mensajeDeExportacion(error('EXPORTACION_OCUPADA', 429, 'mensaje-interno'), {
+      conSucursal: false,
+    });
+    const demorada = mensajeDeExportacion(error('EXPORTACION_DEMORADA', 503, 'mensaje-interno'), {
+      conSucursal: false,
+    });
+    expect(`${ocupada.titulo} ${ocupada.texto} ${demorada.titulo} ${demorada.texto}`).not.toContain(
+      'mensaje-interno',
+    );
+  });
+
   it('el 403, la falta de conexión y lo inesperado se dicen con palabras', () => {
     expect(mensajeDeExportacion(error('PROHIBIDO', 403), { conSucursal: false }).texto).toBe(
       'Solo el Administrador puede exportar los comprobantes a Excel.',
@@ -288,5 +331,43 @@ describe('cliente de la API: `aceptar` (la exportación pide un .xlsx)', () => {
     await api.get('/b');
     expect(s.llamadas[0]?.cabeceras.get('Accept')).toBe('application/vnd.ms-excel');
     expect(s.llamadas[1]?.cabeceras.get('Accept')).toBe('application/json');
+  });
+
+  it('un 503 `EXPORTACION_DEMORADA` no se reintenta nunca, ni con los reintentos por defecto (criterio 92)', async () => {
+    const s = servidor({
+      'GET /exportar': () =>
+        json(503, { codigo: 'EXPORTACION_DEMORADA', mensaje: 'La exportación tardó demasiado.' }),
+    });
+    await expect(api.get('/exportar')).rejects.toMatchObject({
+      estado: 503,
+      codigo: 'EXPORTACION_DEMORADA',
+    });
+    // Si se hubiera reintentado, la primera espera (600 ms) habría dejado una segunda llamada antes de rechazar.
+    expect(s.de('GET', '/exportar')).toHaveLength(1);
+  });
+
+  it('un 429 `EXPORTACION_OCUPADA` tampoco se reintenta y conserva los segundos de espera', async () => {
+    const s = servidor({
+      'GET /exportar': () =>
+        json(429, {
+          codigo: 'EXPORTACION_OCUPADA',
+          mensaje: 'Hay otra exportación en curso; inténtalo en unos segundos.',
+          reintentarEnSegundos: 5,
+        }),
+    });
+    await expect(api.get('/exportar')).rejects.toMatchObject({
+      estado: 429,
+      codigo: 'EXPORTACION_OCUPADA',
+      reintentarEnSegundos: 5,
+    });
+    expect(s.de('GET', '/exportar')).toHaveLength(1);
+  });
+});
+
+describe('Resumen de ventas: ayuda del cambio a factura (criterio 85)', () => {
+  it('dice que el cambio de boleta a factura no cuenta porque no devuelve dinero', () => {
+    expect(AYUDA_DE_NOTAS_DE_CREDITO).toBe(
+      'No incluye los cambios de boleta a factura: no devuelven dinero',
+    );
   });
 });

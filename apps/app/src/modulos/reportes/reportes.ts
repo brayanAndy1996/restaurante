@@ -178,6 +178,13 @@ export function periodoDe(
   return coincide?.clave ?? 'PERSONALIZADO';
 }
 
+/**
+ * Ayuda bajo «Notas de crédito» y «Ventas netas» del Resumen (009, criterio 85): la nota de un cambio de boleta a
+ * factura no devuelve dinero, así que ni se cuenta como nota de crédito ni baja las ventas netas.
+ */
+export const AYUDA_DE_NOTAS_DE_CREDITO =
+  'No incluye los cambios de boleta a factura: no devuelven dinero';
+
 export const OPCIONES_DE_PERIODO: readonly { valor: PeriodoElegido; etiqueta: string }[] = [
   { valor: 'HOY', etiqueta: 'Hoy' },
   { valor: 'AYER', etiqueta: 'Ayer' },

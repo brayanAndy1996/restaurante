@@ -166,6 +166,10 @@ describe('Reportes › Ventas › Resumen (criterios 47, 48 y 51)', () => {
     expect(ventas.getByText('Notas de crédito').closest('li')).toHaveTextContent(soles('28.00'));
     expect(ventas.getByText('1 nota · devuelto S/ 28.00')).toBeInTheDocument();
     expect(ventas.getByText('Ventas netas').closest('li')).toHaveTextContent(soles('351.34'));
+    // Criterio 85: la ayuda dice por qué el cambio de boleta a factura no aparece entre las notas de crédito.
+    expect(
+      ventas.getByText('No incluye los cambios de boleta a factura: no devuelven dinero'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Incluye 2 comprobantes simulados')).toBeInTheDocument();
 
     const sucursales = await bloque('Por sucursal');
