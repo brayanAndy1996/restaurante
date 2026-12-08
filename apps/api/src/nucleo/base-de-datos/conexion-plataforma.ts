@@ -11,6 +11,11 @@
  * la conexión, así que PostgreSQL revierte lo hecho; tampoco puede mandar `SAVEPOINT`, `RELEASE`,
  * `BEGIN`, `SET` ni otras sentencias de control (ver `control-transaccion.ts`).
  *
+ * Parámetros: la instantánea de la consulta (`instantanea-consulta.ts`, la misma de la guarda de la API) rechaza con
+ * `ConsultaProhibidaError`, antes de pedir conexión, todo valor de `replacements`, `values` o `bind` que no sea primitivo, `Date`,
+ * `Buffer`, arreglo u objeto plano (en profundidad y sin funciones): Sequelize no escapa un valor con método `replace` y `pg` llama
+ * a `toPostgres`, así que de otro modo un parámetro colaría SQL (`set_config`, `COMMIT`…) que la guarda no vio.
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".

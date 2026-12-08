@@ -97,6 +97,10 @@ function esDuracionValida(valor: unknown): boolean {
  *    de nombres de funciones: es la capa que no se puede esquivar con una función nueva.
  * 7. La decisión es sobre una instantánea de la llamada (`instantanea-consulta.ts`): cada propiedad del llamador se lee una sola
  *    vez y a Sequelize se le entrega exactamente esa instantánea, no el objeto original que podría cambiar en la cola (ronda 2 de 9c).
+ *    Además, antes de pedir conexión, esa instantánea rechaza con `ConsultaProhibidaError` todo valor de `replacements`, `values` o
+ *    `bind` (de las opciones y del objeto) que no sea primitivo, `Date`, `Buffer`, arreglo u objeto plano, revisado en profundidad y
+ *    sin funciones: Sequelize no escapa un valor con método `replace` (usa lo que devuelve, entre comillas) y `pg` llama a
+ *    `toPostgres`, de modo que sin esta regla un parámetro colaría texto SQL después de que la guarda revisó el texto.
  *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
