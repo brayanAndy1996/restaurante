@@ -225,7 +225,8 @@ describe('T-medición · 20 000 comprobantes de dos sucursales en 93 días (crit
       const lista = columnas.join(', ');
       const copiaDe = (cambios: Record<string, string>): string =>
         columnas.map((c) => cambios[c] ?? `b.${c}`).join(', ');
-      // Las primeras NOTAS boletas de S1 (numeradas desde 1 000 001), cada una con una nota de anulación sin turno.
+      // Las primeras NOTAS boletas de S1 de la empresa A (numeradas desde 1 000 001; el filtro por empresa evita copiar las que
+      // otro archivo fabrique con esos mismos números en la base compartida), cada una con una nota de anulación sin turno.
       await cliente.query(
         `INSERT INTO comprobante (${lista})
          SELECT ${copiaDe({
@@ -242,7 +243,7 @@ describe('T-medición · 20 000 comprobantes de dos sucursales en 93 días (crit
            numero: `${BASE_NOTAS} + (b.numero - 1000000)`,
          })}
            FROM comprobante b
-          WHERE b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + NOTAS}`,
+          WHERE b.empresa_id = '${m.A.id}' AND b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + NOTAS}`,
       );
       // Las primeras CAMBIOS de ellas, además, tienen su factura de cambio (sin cobro, que reemplaza a la boleta).
       await cliente.query(
@@ -259,7 +260,7 @@ describe('T-medición · 20 000 comprobantes de dos sucursales en 93 días (crit
            numero: `${BASE_FACTURAS} + (b.numero - 1000000)`,
          })}
            FROM comprobante b
-          WHERE b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + CAMBIOS}`,
+          WHERE b.empresa_id = '${m.A.id}' AND b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + CAMBIOS}`,
       );
     } finally {
       await cliente.query('SET session_replication_role = DEFAULT');

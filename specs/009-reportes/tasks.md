@@ -193,17 +193,17 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 - [x] T42 · backend · Núcleo: `SQL_LIMITAR_DURACION`, el registro pendiente, la rama de la guarda y `ContextoEmpresa.limitarDuracionDeSentencias`; `SQLSTATE.SENTENCIA_CANCELADA`. Las protegidas de la guarda de 001 y 002 en verde sin tocarlas. (criterio 91)
 - [x] T43 · backend · `CupoDeExportaciones` y `ExportacionService` con el flujo de `plan.md` (cupo, tope, 503, `finally`); los errores `exportacionOcupada` y `exportacionDemorada`; nada de `conexion`, `SELECT` ni `sequelize` en `reportes/` (criterio 45). Documentar las dos variables en el `.env` de ejemplo si existe. (criterios 86 a 90)
-- [ ] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
+- [x] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
 
 #### C10 · PWA (no crítica)
 
 - [x] T45 · frontend · Mensajes del 429 y del 503 en `BotonExportar` (vía `mensajeDeExportacion`), `EXPORTACION_DEMORADA` sin reintento en `api.ts`, la línea de ayuda del resumen; pruebas de la lógica de los mensajes; presupuesto. Usa la skill `impeccable` (tipo «Operate»). (criterios 85 y 92)
-- [ ] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
+- [x] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
 
 ### Fase D · Ataque, revisión y cierre
 
 - [x] T47 · adversarial · Recibe `spec.md`, `plan.md` y el código de 9c (no las notas de quien implementó). Buscar al menos: una nota que devolvió dinero y quedó fuera de `notasCredito`, o una nota del cambio que se cuela (reemisiones, rechazos, cambio sobre una reemisión, devoluciones sobre la factura del cambio, cambios de otro día o de otra sucursal, el consolidado); el X, la Z o la lista de turnos que cambian; `totales` de Control distintos de la suma de sus eventos; un cupo que no se libera (errores, 422, 503, cortes del cliente, `HEAD`, peticiones inválidas, réplicas rápidas) o que deja pasar más de dos; un 429 que cuenta filas, audita o revela datos de otra empresa; un 503 que deja auditoría o que da 500; un `statement_timeout` que se queda en la conexión del pool y corta otra ruta u otra empresa; cualquier forma de usar la rama nueva de la guarda desde el código de un módulo o de cambiar con ella otro parámetro de la sesión. No correr a la vez que una corrida del tester. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
-- [ ] T48 · orquestador · `git diff` desde el commit de la fase B de 9c: ningún commit de implementación tocó P1c, P3c, P4c, los cuatro archivos de T40 ni las protegidas anteriores (001 a 008 y 9a, 9b).
+- [x] T48 · orquestador · `git diff` desde el commit de la fase B de 9c: ningún commit de implementación tocó P1c, P3c, P4c, los cuatro archivos de T40 ni las protegidas anteriores (001 a 008 y 9a, 9b).
 - [x] T49 · revisor · Comparar con `spec.md` (criterios 78 a 92 y las notas «Actualización (9c)») y con `CLAUDE.md`: reportes sin SQL, montos sin coma flotante, nada de Redis, el límite local a la transacción, la guarda igual de estricta para los módulos.
-- [ ] T50 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
+- [x] T50 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
 - [ ] T51 · documentador · Commit de cierre de 9c y documentación (README del módulo `reportes`, las dos variables de entorno, el estado en `spec.md` y `plan.md`); el orquestador lleva «Cambios propuestos a los documentos compartidos», subtítulo «9c», a los documentos (paso 8).
