@@ -85,6 +85,8 @@ La entrega 9a de la especificación 009, «Reportes: ventas y control» (HU-35 y
 
 La entrega 9b de la especificación 009, «Reportes: stock, comprobantes y Excel» (HU-37 completa; RF-81 a RF-83), está terminada **en la misma rama, todavía no integrada en `main`**. Incluye dos rondas de ataque adversarial y una revisión sobre la ruta crítica (aislamiento, quién exporta, montos y auditoría del Excel), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/inventario/stock`, `/reportes/inventario/kardex/:productoId`, `/reportes/inventario/mermas`, `/reportes/comprobantes` y `/reportes/comprobantes/exportacion` (esta última, solo para el Administrador, descarga un `.xlsx`), y las pestañas Inventario y Comprobantes de **Reportes** en la PWA. Ver «Reportes: stock, comprobantes y Excel (9b)» más abajo.
 
+La entrega 9c de la especificación 009, «Cierre de pendientes» (criterios 78 a 92), está terminada **en la misma rama, todavía no integrada en `main`**. Cierra los pendientes (a) y (d) con las decisiones del usuario del 2026-12-08, y confirma el (b) sin cambio de código: el cambio de boleta a factura no baja las ventas netas (y en Control aparece sin monto), la exportación a Excel tiene un cupo de dos en curso por instancia de la API (429 al resto) y un tope de 30 s por sentencia (503), y las notas de crédito del Excel van en negativo. Incluye dos rondas de ataque adversarial (la segunda encontró una falla crítica y preexistente en las guardas del núcleo, que se corrigió), una revisión y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Reportes: cierre de pendientes (9c)» más abajo.
+
 ## Requisitos
 
 - Node 22 y pnpm 10 (`corepack enable` toma la versión de `packageManager`).
@@ -831,9 +833,9 @@ La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`)
 
 ### Qué hace
 
-- **Resumen de ventas** (RF-79, HU-35): `GET /reportes/ventas/resumen?desde&hasta&sucursalId`. Las ventas son los comprobantes nacidos de un cobro, por día operativo guardado. El resumen trae el total, la cantidad, los medios de pago, los tipos de comprobante, el día, la sucursal, el tipo de orden y el canal, con descuentos, cortesías, IGV, ICBPER, redondeos y vueltos. Las notas de crédito van aparte, con lo devuelto, y las ventas netas son las ventas menos las notas.
+- **Resumen de ventas** (RF-79, HU-35): `GET /reportes/ventas/resumen?desde&hasta&sucursalId`. Las ventas son los comprobantes nacidos de un cobro, por día operativo guardado. El resumen trae el total, la cantidad, los medios de pago, los tipos de comprobante, el día, la sucursal, el tipo de orden y el canal, con descuentos, cortesías, IGV, ICBPER, redondeos y vueltos. Las notas de crédito van aparte, con lo devuelto, y las ventas netas son las ventas menos las notas; la nota de un cambio de boleta a factura no cuenta (9c).
 - **Turnos, productos y mozos** (HU-35): `GET /reportes/ventas/turnos` (lista paginada con cursor; cada turno tiene las mismas cifras que su X o su Z), `GET /reportes/ventas/productos?agrupar=PRODUCTO|FAMILIA` (con la fila `sinDesglose` para las partes iguales) y `GET /reportes/ventas/mozos` (con «Sin mozo» para mostrador, para llevar y delivery).
-- **Control** (HU-36, RF-80): `GET /reportes/control?desde&hasta&sucursalId&usuarioId&tipo&cursor` lista cada anulación de ítem y de orden, descuento, cortesía y nota de crédito (y también cuando se quita un descuento o una cortesía), con quién la pidió, quién la autorizó (con la clave de supervisor o con el permiso de su rol), el equipo, el motivo y el monto guardado. Los totales por tipo aplican todos los filtros salvo `tipo`, no solo la página.
+- **Control** (HU-36, RF-80): `GET /reportes/control?desde&hasta&sucursalId&usuarioId&tipo&cursor` lista cada anulación de ítem y de orden, descuento, cortesía y nota de crédito (y también cuando se quita un descuento o una cortesía), con quién la pidió, quién la autorizó (con la clave de supervisor o con el permiso de su rol), el equipo, el motivo y el monto guardado (el cambio de boleta a factura sale como nota sin monto, 9c). Los totales por tipo aplican todos los filtros salvo `tipo`, no solo la página.
 - **Alcance:** el Supervisor ve solo su sucursal activa; el Administrador ve el consolidado de sus sucursales, o una con `sucursalId`. El Cajero, el Mozo y Cocina/Barra reciben 403. Ninguna ruta escribe datos, deja auditoría ni pide clave de supervisor, y todas responden con `Cache-Control: private, no-store`.
 - **Rango:** días operativos `AAAA-MM-DD`, inclusive, de 93 días como máximo. Sin fechas, es el día operativo actual de la sucursal activa; con un solo extremo, el que falta toma ese día.
 
@@ -853,7 +855,6 @@ La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`)
 ### Límites conocidos
 
 - Lo de la 9b (stock, kardex, mermas, comprobantes, cuota y Excel) tiene su propia sección, más abajo.
-- Un cambio de boleta a factura baja las ventas netas aunque no se devuelva dinero: pregunta abierta al usuario (ver `specs/009-reportes/spec.md`, «Pendientes al cierre de 9a»).
 - Las fechas de los años 0001 a 0099 responden 400 «La fecha no existe», y la huella del cursor no incluye la hora de corte. Son observaciones aceptadas de la ronda 2 de ataque.
 - Los reportes leen en `READ COMMITTED`: cada respuesta cuadra por dentro, pero dos reportes pedidos durante cobros pueden diferir entre sí (riesgo de la especificación).
 
@@ -892,8 +893,7 @@ La 9b completa el módulo `reportes` de la API con el stock, el kardex y las mer
 
 ### Límites conocidos
 
-- No hay límite de exportaciones simultáneas ni tope de tiempo para la transacción de la exportación: decisión pendiente del usuario (`specs/009-reportes/spec.md`, «Pendientes al cierre de 9b», (d)).
-- Por confirmar: el signo de las notas de crédito en el Excel, con un contador («Pendientes al cierre de 9a», (b)), y los textos con la forma `_xHHHH_`, abriendo el archivo en Excel («Pendientes al cierre de 9b», (e)).
+- Por confirmar: los textos con la forma `_xHHHH_`, abriendo el archivo en Excel («Pendientes al cierre de 9b», (e)). El signo de las notas de crédito lo confirmó el usuario el 2026-12-08: van en negativo.
 - `exceljs` 4.4.0 es la última versión publicada (diciembre de 2024). `pnpm audit` da dos avisos moderados en dependencias transitivas (`uuid` y `glob`), sin parche; ver `specs/009-reportes/plan.md`, «Revisión de 9b (T36)».
 - La pestaña Inventario se decide por el plan de la sucursal activa, no por la del filtro («Pendientes al cierre de 9b», (g)).
 - La descarga del Excel no se reintenta sola: un fallo se muestra y el usuario decide reintentar.
@@ -907,6 +907,31 @@ La 9b completa el módulo `reportes` de la API con el stock, el kardex y las mer
 ```bash
 pnpm --filter @restaurante/app e2e reportes-inventario-comprobantes.spec.ts   # E2E de Inventario y Comprobantes
 ```
+
+## Reportes: cierre de pendientes (9c)
+
+La 9c cierra los pendientes (a) y (d) de 9a y 9b con las decisiones del usuario del 2026-12-08, y confirma el (b) sin cambio de código. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/). No hay rutas nuevas ni cambian las respuestas: hay dos códigos de error (`EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA`) y dos variables de entorno.
+
+### Qué cambia
+
+- **El cambio de boleta a factura no baja las ventas netas.** La nota de crédito que emite el cambio, y sus reemisiones, no cuenta en `notasCredito` ni en `ventasNetas`, ni en el consolidado ni por sucursal: un cambio no devuelve dinero. Las notas que se emitan después sobre la factura del cambio sí cuentan. El X, la Z, la lista de turnos y el estado del mes no cambian, y el Excel sigue con la nota del cambio, en negativo.
+- **En Control, el cambio aparece sin monto.** Sigue siendo un evento de nota de crédito, con su solicitante, su autorizador y su motivo, y con una descripción que nombra la boleta cambiada y la factura nueva. No suma en el monto de las pérdidas (`monto` es `null`), aunque sí en la cantidad de notas.
+- **La exportación a Excel tiene cupo y tope de tiempo.**
+  - Hay como máximo dos exportaciones en curso por instancia de la API, sumando todas las empresas (`EXPORTACIONES_SIMULTANEAS`, de 1 a 10; por defecto, 2). Si el cupo está lleno, la exportación responde **429 `EXPORTACION_OCUPADA`** con `Retry-After: 5` (y `reintentarEnSegundos: 5`), sin contar filas, sin archivo y sin fila de auditoría.
+  - Cada sentencia de la transacción de la exportación tiene un tope de tiempo (`EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS`, de 100 a 300 000 ms; por defecto, 30000). Si una lo pasa, la exportación responde **503 `EXPORTACION_DEMORADA`**, sin archivo y sin fila de auditoría.
+  - La PWA muestra un mensaje para cada caso y no reintenta la descarga sola.
+- **Orden de los rechazos** de la exportación: 401, 409, 403 de rol, 403 de módulo, 405 (`HEAD`), 400, 404, **429**, 422 `EXPORTACION_DEMASIADO_GRANDE` y **503**. Con el cupo lleno, un rechazo anterior al cupo (sin sesión, Supervisor, mes inválido, sucursal de otra empresa, `HEAD`) responde como antes y no ocupa lugar.
+
+### Límites conocidos
+
+- El cupo es por instancia y lo comparten todas las empresas: una empresa puede ocupar los dos lugares, y la exportación de otra recibe 429 y reintenta. Con varias instancias, el límite se suma (riesgo aceptado).
+- El tope es por sentencia, no por exportación: un archivo de 50 000 filas son unas 26 sentencias.
+- Pendiente, sin probar: un parámetro con método `replace` podría inyectar SQL tras la revisión de la guarda (tarea aparte; «Pendientes al cierre de 9c», (i) en `specs/009-reportes/spec.md`).
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/9c-*.spec.ts` (el cambio en las ventas y en Control, el cupo, el tope de tiempo y la vía del tope) y `packages/dominio/test/reportes/9c-cambio-a-factura.spec.ts`. La prueba de la falla de la guarda de la ronda 2 es de 001: `apps/api/test/guarda-texto-enviado.spec.ts`.
+- **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/reportes-critica` (necesita `DATABASE_ADMIN_URL`; las de cupo y de tope bloquean `comprobante` desde esa conexión y la sueltan siempre) y `pnpm --filter @restaurante/dominio test`.
 
 ## Pruebas
 
@@ -940,6 +965,8 @@ utilidades están en `apps/api/test/README.md`. Las pruebas de `packages/*` no u
 | `DB_PASSWORD_TIEMPO_REAL`                                                | Contraseña que `db:preparar` asigna al rol `restaurante_tiempo_real`; obligatoria salvo con `NODE_ENV` `development` o `test`                                                                                                                                                                                                                                                                                    |
 | `DB_PROTECCION_CATALOGO`                                                 | Solo `db:preparar`. `omitir`: sin superusuario, omite las protecciones del catálogo y avisa (producción); otro valor es un error                                                                                                                                                                                                                                                                                 |
 | `DB_POOL_MAX`                                                            | Tamaño del pool de la API (por defecto 10)                                                                                                                                                                                                                                                                                                                                                                       |
+| `EXPORTACIONES_SIMULTANEAS`                                              | Exportaciones a Excel en curso a la vez por instancia de la API, de 1 a 10 (por defecto 2). Las demás reciben 429 `EXPORTACION_OCUPADA` con `Retry-After` (9c)                                                                                                                                                                                                                                                   |
+| `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS`                                 | Tope de tiempo de cada sentencia de la transacción de una exportación, en milisegundos, de 100 a 300000 (por defecto 30000). Si una sentencia lo pasa, la exportación responde 503 `EXPORTACION_DEMORADA` (9c)                                                                                                                                                                                                   |
 | `TIEMPO_REAL`                                                            | `habilitado` o `deshabilitado`: enciende o apaga el servidor de Socket.IO (`/tiempo-real`). Por defecto `habilitado`, salvo con `NODE_ENV=test`                                                                                                                                                                                                                                                                  |
 | `API_URL_PUBLICA`                                                        | URL pública de la API, sin barra final: va en el QR de vinculación del puente de impresión (`restaurante-puente://vincular?api=<URL>&t=<código>`). Con `development` y `test` vale `http://localhost:<PORT>` si falta; en producción hay que definirla; sin ella, crear un código de vinculación responde 503 `CONFIGURACION_INCOMPLETA`. También es la base del enlace público del PDF de cada comprobante (6b) |
 | `CARTA_WEB_URL`                                                          | URL base de la carta web (`apps/web`), sin barra final: la de los QR (`<CARTA_WEB_URL>/m/<código>`). Con `development` y `test` vale `http://localhost:3001`; en producción hay que definirla (ver «Carta web y llamados (5a)»)                                                                                                                                                                                  |
@@ -1012,13 +1039,14 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   `VALUES` o `TABLE`: `LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`, `SHOW`, `CREATE`… lanzan
   `ConsultaProhibidaError` antes de la base (lista blanca, criterio 22d), y se rechaza toda mención,
   fuera de literales y comentarios, de los nombres y prefijos de la lista del criterio 38e (`set_config`,
-  `fijar_contexto_empresa`, `pg_stat_activity`, `lo_*`…; ver la sección de producción sin superusuario).
+  `fijar_contexto_empresa`, `pg_stat_activity`, `lo_*`…; ver la sección de producción sin superusuario); la única excepción es el texto exacto de la vía de 9c, que se describe abajo.
 - **Después de `ejecutar` no queda contexto.** Un efecto secundario lanzado desde `fn` (imprimir, PSE,
   avisos en tiempo real) corre después de confirmar y hereda el almacén asíncrono de la petición, pero
   ya sin contexto: `empresaActual()` y los servicios de empresa lanzan `ContextoEmpresaAusenteError`.
   Si necesita leer o escribir datos de la empresa, abre su propio `ContextoEmpresa.ejecutar(empresaId,
 …)` (con la misma empresa o con otra); y puede llamar `OperacionPlataforma`. Lo mismo vale tras una
   `OperacionPlataforma.ejecutar` o `consultar` terminada (criterio 27b).
+- **Límite de duración (9c).** `ContextoEmpresa.limitarDuracionDeSentencias(ms)` es la única vía para fijar un tope de tiempo a las sentencias: un entero de 100 a 300 000, una vez por transacción, con `SET LOCAL` (`SELECT set_config('statement_timeout', $1, true)`, el texto exacto `SQL_LIMITAR_DURACION`). Ese texto mandado a mano, sin su registro pendiente, lanza `ConsultaProhibidaError`. Al terminar la transacción el tope se va, así que la conexión vuelve al pool sin él. La guarda decide además sobre una **instantánea** de la consulta (`nucleo/base-de-datos/instantanea-consulta.ts`), la misma copia que recibe Sequelize, y no sobre el objeto del llamador: así lo que revisa es lo que llega a PostgreSQL (corrección de una falla de la ronda 2 de ataque de 9c, preexistente en 001).
 - **Fuera de HTTP** (colas pg-boss, WebSockets, tareas programadas): envuelve siempre el trabajo en
   `ContextoEmpresa.ejecutar(empresaId, async () => { … })`. Sin eso, los servicios y modelos de
   empresa fallan. No lances efectos secundarios (imprimir, PSE, avisos) dentro de esa transacción: se
