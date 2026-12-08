@@ -5,6 +5,10 @@
 // una boleta real de cada sucursal (con su orden, sus ítems, su cobro, su pago y sus líneas), así la API lee filas con la
 // misma forma que las que escribe un cobro. Además de medir, comprueba lo que se puede saber de antemano: cada cobro copiado
 // es de 69.20 en efectivo, así que los totales son exactos.
+//
+// Entrega 9c (T41): el último caso suma 1 000 notas de crédito sobre boletas sembradas de S1, 100 de ellas de un cambio a
+// factura (con su factura de cambio), y mide otra vez el resumen consolidado: la condición de `notasDelRango` que deja fuera
+// las notas del cambio busca una factura de cambio por nota del rango (criterio 78) y la meta sigue siendo menos de 3 s.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   reporteMozosSchema,
@@ -207,5 +211,78 @@ describe('T-medición · 20 000 comprobantes de dos sucursales en 93 días (crit
     expect(productos.ms).toBeLessThan(3000);
     expect(mozos.ms).toBeLessThan(3000);
     expect(turnos.ms).toBeLessThan(3000);
+  });
+
+  it('9c: con 1 000 notas de crédito, 100 de ellas de un cambio a factura, el resumen consolidado sigue en menos de 3 s', async () => {
+    const NOTAS = 1_000;
+    const CAMBIOS = 100;
+    const BASE_NOTAS = 3_000_000;
+    const BASE_FACTURAS = 4_000_000;
+    const cliente = await admin();
+    await cliente.query('SET session_replication_role = replica');
+    try {
+      const columnas = await columnasDe('comprobante');
+      const lista = columnas.join(', ');
+      const copiaDe = (cambios: Record<string, string>): string =>
+        columnas.map((c) => cambios[c] ?? `b.${c}`).join(', ');
+      // Las primeras NOTAS boletas de S1 (numeradas desde 1 000 001), cada una con una nota de anulación sin turno.
+      await cliente.query(
+        `INSERT INTO comprobante (${lista})
+         SELECT ${copiaDe({
+           id: 'gen_random_uuid()',
+           tipo: "'NOTA_CREDITO_BOLETA'",
+           cobro_id: 'NULL',
+           orden_id: 'NULL',
+           numero_parte: 'NULL',
+           detalle_parte: 'NULL',
+           turno_id: 'NULL',
+           afecta_a_id: 'b.id',
+           tipo_nota: "'ANULACION'",
+           motivo_nota: "'Medición'",
+           numero: `${BASE_NOTAS} + (b.numero - 1000000)`,
+         })}
+           FROM comprobante b
+          WHERE b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + NOTAS}`,
+      );
+      // Las primeras CAMBIOS de ellas, además, tienen su factura de cambio (sin cobro, que reemplaza a la boleta).
+      await cliente.query(
+        `INSERT INTO comprobante (${lista})
+         SELECT ${copiaDe({
+           id: 'gen_random_uuid()',
+           tipo: "'FACTURA'",
+           cobro_id: 'NULL',
+           orden_id: 'NULL',
+           numero_parte: 'NULL',
+           detalle_parte: 'NULL',
+           reemplaza_a_id: 'b.id',
+           motivo_reemplazo: "'CAMBIO_A_FACTURA'",
+           numero: `${BASE_FACTURAS} + (b.numero - 1000000)`,
+         })}
+           FROM comprobante b
+          WHERE b.tipo = 'BOLETA' AND b.numero BETWEEN 1000001 AND ${1_000_000 + CAMBIOS}`,
+      );
+    } finally {
+      await cliente.query('SET session_replication_role = DEFAULT');
+    }
+    await cliente.query('ANALYZE comprobante');
+
+    await medir(RUTAS_9A.resumen, RANGO);
+    const tiempos: number[] = [];
+    let cuerpo = null as ReturnType<typeof reporteVentasSchema.parse> | null;
+    for (let i = 0; i < 3; i++) {
+      const { ms, res } = await medir(RUTAS_9A.resumen, RANGO);
+      tiempos.push(ms);
+      cuerpo = leer(res, reporteVentasSchema, 'resumen consolidado con notas');
+    }
+    console.log(
+      `[T-medición 9c] resumen consolidado de 20000 comprobantes con ${NOTAS} notas (${CAMBIOS} de cambio): ${tiempos.join(', ')} ms`,
+    );
+    const r = cuerpo!;
+    // Las notas del cambio no cuentan y las demás (900) sí; cada nota acredita lo que la boleta copiada (69.20).
+    expect(r.ventas.cantidad).toBe(2 * POR_SUCURSAL);
+    expect(r.ventas.total).toBe(TOTAL_ESPERADO);
+    expect(r.notasCredito.cantidad).toBe(NOTAS - CAMBIOS);
+    expect(r.notasCredito.total).toBe(montoDe(BigInt(NOTAS - CAMBIOS) * CENTIMOS_POR_BOLETA));
+    expect(Math.min(...tiempos)).toBeLessThan(3000);
   });
 });

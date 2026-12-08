@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { CAMPO_DE_MONTO_POR_ACCION } from '@restaurante/dominio/reportes';
+import {
+  CAMPO_DE_MONTO_POR_ACCION,
+  TIPO_NOTA_CAMBIO_A_FACTURA,
+} from '@restaurante/dominio/reportes';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
@@ -42,10 +45,17 @@ const SQL_INTERVALOS = `WITH i AS (
   SELECT * FROM unnest($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS t(sucursal_id, desde, hasta)
 )`;
 
-/** El campo del `detalle` con el monto de cada acción de control: la misma correspondencia de `montoDeDetalle`. */
-const SQL_CAMPO_DE_MONTO = `CASE a.accion ${Object.entries(CAMPO_DE_MONTO_POR_ACCION)
-  .map(([accion, campo]) => `WHEN '${accion}' THEN '${campo}'`)
-  .join(' ')} END`;
+/**
+ * El campo del `detalle` con el monto de cada acción de control: la misma correspondencia de `montoDeDetalle`. La nota de
+ * un cambio de boleta a factura no tiene monto (criterio 83): sin campo, la fila cuenta pero no suma, igual que
+ * `montoDeDetalle` da `null`.
+ */
+const SQL_CAMPO_DE_MONTO = `CASE
+  WHEN a.accion = 'emitir_nota_credito' AND a.detalle ->> 'tipoNota' = '${TIPO_NOTA_CAMBIO_A_FACTURA}' THEN NULL
+  ELSE CASE a.accion ${Object.entries(CAMPO_DE_MONTO_POR_ACCION)
+    .map(([accion, campo]) => `WHEN '${accion}' THEN '${campo}'`)
+    .join(' ')} END
+END`;
 
 function bindIntervalos(filtro: Pick<FiltroDeControl, 'intervalos'>): [string[], Date[], Date[]] {
   return [

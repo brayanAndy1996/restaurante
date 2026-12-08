@@ -4,7 +4,12 @@ import {
   ContextoEmpresaAusenteError,
   ContextoEmpresaConflictoError,
 } from '../contexto-empresa/errores';
-import { SQL_FIJAR_ACTOR, SQL_FIJAR_CONTEXTO } from '../fijar-contexto';
+import {
+  LIMITE_DURACION_MS,
+  SQL_FIJAR_ACTOR,
+  SQL_FIJAR_CONTEXTO,
+  SQL_LIMITAR_DURACION,
+} from '../fijar-contexto';
 import {
   esConsultaSinEmpresaValida,
   esControlDeTransaccion,
@@ -12,7 +17,11 @@ import {
   type OpcionesSinEmpresa,
 } from './consultas-sin-empresa';
 import { estaCerrandoPropio } from './cierre-propio';
-import { consumirActorPendiente, consumirPendienteDeAutorizar } from './autorizacion-transaccion';
+import {
+  consumirActorPendiente,
+  consumirLimitePendiente,
+  consumirPendienteDeAutorizar,
+} from './autorizacion-transaccion';
 import {
   contieneControlDeTransaccion,
   contieneSentenciaNoPermitida,
@@ -41,6 +50,13 @@ const PROHIBIDO_SENTENCIA =
   'Dentro de ContextoEmpresa.ejecutar solo se admiten sentencias que empiecen por SELECT, INSERT, ' +
   'UPDATE, DELETE, WITH, VALUES o TABLE';
 
+/** `true` si el valor es el texto de un entero de `LIMITE_DURACION_MS.minimo` a `LIMITE_DURACION_MS.maximo` (sin signo ni ceros a la izquierda). */
+function esDuracionValida(valor: unknown): boolean {
+  if (typeof valor !== 'string' || !/^[1-9][0-9]{0,6}$/.test(valor)) return false;
+  const ms = Number(valor);
+  return ms >= LIMITE_DURACION_MS.minimo && ms <= LIMITE_DURACION_MS.maximo;
+}
+
 /**
  * Instala la guarda de la API en `sequelize.query`, por donde pasan todas las consultas de la
  * instancia (modelos, `queryInterface`, consultas crudas y las sentencias de transacción).
@@ -60,6 +76,9 @@ const PROHIBIDO_SENTENCIA =
  *    Con la empresa ya fijada, el actor (historia 002, criterio 117) se fija con el texto exacto de
  *    `SQL_FIJAR_ACTOR`, que solo pasa si `ContextoEmpresa` la registró como pendiente en el mismo
  *    instante (`autorizacion-transaccion.ts`); cualquier otra mención de la función se rechaza (punto 5).
+ *    Lo mismo vale para el tope de duración de las sentencias (historia 009, criterio 91): el texto exacto de
+ *    `SQL_LIMITAR_DURACION` pasa una sola vez, registrado por `ContextoEmpresa.limitarDuracionDeSentencias`, con un solo
+ *    parámetro entero de 100 a 300 000 (es `set_config('statement_timeout', …, true)`, local a la transacción).
  * 4. Las sentencias de control de transacción (`START TRANSACTION`, `COMMIT`, `ROLLBACK`) pasan solo
  *    antes de la autorización, porque la transacción tiene que abrirse antes de poder fijar la
  *    empresa. Ya autorizada, solo pasan el `COMMIT` y el `ROLLBACK` de `ContextoEmpresa.ejecutar`
@@ -177,6 +196,20 @@ export function instalarGuardaApi(
         bind.length !== 4 ||
         !bind.every((valor) => valor === null || typeof valor === 'string')
       ) {
+        throw new ConsultaProhibidaError();
+      }
+      return cola.ejecutar(transaccion, () => consultar(sql, opts));
+    }
+
+    if (texto === SQL_LIMITAR_DURACION) {
+      // El tope de duración se fija después de la empresa y solo lo manda `ContextoEmpresa`, que registra el envío justo
+      // antes. El mismo texto escrito por el código de `fn` recibe el rechazo de la guarda, como cualquier `set_config`.
+      if (!autorizadas.has(transaccion)) throw new ContextoEmpresaAusenteError();
+      if (!consumirLimitePendiente(transaccion)) {
+        throw new ConsultaProhibidaError(PROHIBIDO_NOMBRE);
+      }
+      const bind = opts.bind;
+      if (!Array.isArray(bind) || bind.length !== 1 || !esDuracionValida(bind[0])) {
         throw new ConsultaProhibidaError();
       }
       return cola.ejecutar(transaccion, () => consultar(sql, opts));

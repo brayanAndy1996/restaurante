@@ -257,6 +257,8 @@ Consultas por petición (no dependen del volumen, criterio 10): resumen, 2 de fa
 - `pnpm exec prettier --check` (`format:check`) falla en 32 archivos preexistentes, ajenos a 009.
 - Corrección ajena a 9b que encontró el E2E: `75216f2` (Inventario: la búsqueda del ingreso de un documento repetido desde el día anterior).
 
+**Resultado de 9c, T41 (2026-12-08).** Cuarto caso de `apps/api/test/reportes/medicion-ventas.spec.ts` (no protegido; misma máquina y pool que las demás): sobre los mismos 20 000 comprobantes, 1 000 notas de crédito de anulación de boletas de S1, 100 de ellas de un cambio a factura (con su factura de cambio). Resumen consolidado del Administrador, 93 días: 583, 532 y 603 ms (mediana 583 ms) con la condición de `notasDelRango` de 9c, contra 632, 852 y 628 ms del mismo archivo sin notas en esa corrida; cumple la meta de menos de 3 s. El resumen trae 900 notas (las 100 del cambio quedan fuera) y las ventas no cambian.
+
 La medición del Excel de 20 000 comprobantes (C6, T29) es anterior al cambio de keyset de F1 (`bfb970c`) y no se volvió a medir. La descripción del keyset de esa medición vuelve a ser la de entonces (RUC, serie y número).
 
 ---

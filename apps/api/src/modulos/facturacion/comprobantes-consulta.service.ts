@@ -279,7 +279,13 @@ export class ComprobantesConsultaService {
     return resultado;
   }
 
-  /** Las notas de crédito de las sucursales con `dia_operativo` en el rango, sin la reemplazada por una reemisión (criterio 16). */
+  /**
+   * Las notas de crédito de las sucursales con `dia_operativo` en el rango, sin la reemplazada por una reemisión (criterio 16)
+   * y sin las del cambio de boleta a factura (9c, criterio 78): una nota es del cambio si el documento que modifica tiene una
+   * factura de cambio (un comprobante que lo reemplaza con `CAMBIO_A_FACTURA`; hay a lo más una, por el índice único de
+   * `reemplaza_a_id`). Eso deja fuera la nota que emitió el cambio y sus reemisiones, que copian `afecta_a_id`; las notas
+   * emitidas después sobre la factura del cambio sí cuentan. El cambio no devuelve dinero ni cambia lo vendido.
+   */
   async notasDelRango(
     sucursalIds: readonly string[],
     desde: string,
@@ -293,7 +299,12 @@ export class ComprobantesConsultaService {
       ids: string[];
     }>(
       `WITH RECURSIVE ${notasQueCuentan(
-        'n.sucursal_id = ANY($1::uuid[]) AND n.dia_operativo BETWEEN $2::date AND $3::date',
+        `n.sucursal_id = ANY($1::uuid[]) AND n.dia_operativo BETWEEN $2::date AND $3::date
+         AND NOT EXISTS (
+           SELECT 1 FROM comprobante f
+            WHERE f.empresa_id = n.empresa_id
+              AND f.reemplaza_a_id = n.afecta_a_id
+              AND f.motivo_reemplazo = 'CAMBIO_A_FACTURA')`,
       )}
        SELECT n.id, n.sucursal_id, n.total::text AS total,
               (SELECT array_agg(x.id::text) FROM cadena x WHERE x.nota_id = n.id) AS ids

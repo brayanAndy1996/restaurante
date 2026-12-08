@@ -44,3 +44,21 @@ export function registrarActorPendiente(transaccion: Transaction): void {
 export function consumirActorPendiente(transaccion: Transaction): boolean {
   return actoresPendientes.delete(transaccion);
 }
+
+/**
+ * Lo mismo para el tope de duración de las sentencias (historia 009, entrega 9c, criterio 91): `ContextoEmpresa` declara
+ * que va a mandar `SQL_LIMITAR_DURACION` por esta transacción en el mismo instante en que lo manda, y la guarda solo deja
+ * pasar ese texto si está registrado. Código de un módulo que escriba el mismo texto no lo encuentra registrado y recibe
+ * el rechazo de la guarda.
+ */
+const limitesPendientes = new WeakSet<Transaction>();
+
+/** `ContextoEmpresa` declara que va a fijar el tope de duración en esta transacción (se manda en el mismo instante). */
+export function registrarLimitePendiente(transaccion: Transaction): void {
+  limitesPendientes.add(transaccion);
+}
+
+/** La guarda consume el registro: `true` solo la primera vez y solo si `ContextoEmpresa` lo registró. */
+export function consumirLimitePendiente(transaccion: Transaction): boolean {
+  return limitesPendientes.delete(transaccion);
+}

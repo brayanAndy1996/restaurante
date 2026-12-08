@@ -187,12 +187,12 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 #### C8 · Cambio a factura (P3 y P4)
 
-- [ ] T41 · backend · `esCambioAFactura`, `montoDeDetalle` y `descripcionDeDetalle` en dominio; `notasDelRango` con la condición de `plan.md` (sin tocar `notasQueCuentan` ni `resumenDeTurnos`); `totalesDeControl` sin el monto del cambio, con la constante de dominio; `pnpm build:compartidos`. Medición del resumen consolidado con notas de cambio, anotada en `plan.md`. (criterios 78 a 84)
+- [x] T41 · backend · `esCambioAFactura`, `montoDeDetalle` y `descripcionDeDetalle` en dominio; `notasDelRango` con la condición de `plan.md` (sin tocar `notasQueCuentan` ni `resumenDeTurnos`); `totalesDeControl` sin el monto del cambio, con la constante de dominio; `pnpm build:compartidos`. Medición del resumen consolidado con notas de cambio, anotada en `plan.md`. (criterios 78 a 84)
 
 #### C9 · Cupo y tope de la exportación (P1)
 
-- [ ] T42 · backend · Núcleo: `SQL_LIMITAR_DURACION`, el registro pendiente, la rama de la guarda y `ContextoEmpresa.limitarDuracionDeSentencias`; `SQLSTATE.SENTENCIA_CANCELADA`. Las protegidas de la guarda de 001 y 002 en verde sin tocarlas. (criterio 91)
-- [ ] T43 · backend · `CupoDeExportaciones` y `ExportacionService` con el flujo de `plan.md` (cupo, tope, 503, `finally`); los errores `exportacionOcupada` y `exportacionDemorada`; nada de `conexion`, `SELECT` ni `sequelize` en `reportes/` (criterio 45). Documentar las dos variables en el `.env` de ejemplo si existe. (criterios 86 a 90)
+- [x] T42 · backend · Núcleo: `SQL_LIMITAR_DURACION`, el registro pendiente, la rama de la guarda y `ContextoEmpresa.limitarDuracionDeSentencias`; `SQLSTATE.SENTENCIA_CANCELADA`. Las protegidas de la guarda de 001 y 002 en verde sin tocarlas. (criterio 91)
+- [x] T43 · backend · `CupoDeExportaciones` y `ExportacionService` con el flujo de `plan.md` (cupo, tope, 503, `finally`); los errores `exportacionOcupada` y `exportacionDemorada`; nada de `conexion`, `SELECT` ni `sequelize` en `reportes/` (criterio 45). Documentar las dos variables en el `.env` de ejemplo si existe. (criterios 86 a 90)
 - [ ] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
 
 #### C10 · PWA (no crítica)

@@ -118,9 +118,8 @@ export const TIPO_NOTA_CAMBIO_A_FACTURA = 'CAMBIO_A_FACTURA';
  * cambio de boleta a factura, que es un hecho de control sin monto de pérdida (criterio 83).
  */
 export function esCambioAFactura(accion: string, detalle: unknown): boolean {
-  void accion;
-  void detalle;
-  throw new Error('No implementado');
+  if (accion !== 'emitir_nota_credito') return false;
+  return comoObjeto(detalle)?.tipoNota === TIPO_NOTA_CAMBIO_A_FACTURA;
 }
 
 /**
@@ -130,6 +129,8 @@ export function esCambioAFactura(accion: string, detalle: unknown): boolean {
  */
 export function montoDeDetalle(accion: string, detalle: unknown): string | null {
   if (!esAccionDeControl(accion)) return null;
+  // El cambio de boleta a factura no devuelve dinero: es un hecho de control sin monto de pérdida (criterio 83).
+  if (esCambioAFactura(accion, detalle)) return null;
   const objeto = comoObjeto(detalle);
   if (!objeto) return null;
   const valor = objeto[CAMPO_DE_MONTO_POR_ACCION[accion]];
@@ -159,7 +160,8 @@ function textoNoVacio(valor: unknown): string | null {
 /**
  * Lo que se muestra del evento (criterio 36): el nombre del producto; "Toda la cuenta" en un descuento por cuenta;
  * "Orden de Mesa 4" (con las mesas; si el nombre de la mesa ya empieza con "Mesa", no se repite) o "Venta de mostrador" en la anulación de una orden; el número de la nota
- * (`BC01-00000003`) en una nota de crédito. `null` si el `detalle` está incompleto.
+ * (`BC01-00000003`) en una nota de crédito; en la de un cambio de boleta a factura, `BC01-00000003 · Cambio a factura de
+ * B001-00000124 por F001-00000010` (sin los números que falten, criterio 83). `null` si el `detalle` está incompleto.
  */
 export function descripcionDeDetalle(accion: string, detalle: unknown): string | null {
   if (!esAccionDeControl(accion)) return null;
@@ -184,7 +186,14 @@ export function descripcionDeDetalle(accion: string, detalle: unknown): string |
       const conPalabra = nombres.map((nombre) => nombre.replace(/^mesa\s+/i, ''));
       return conPalabra.length > 0 ? `Orden de Mesa ${conPalabra.join(', ')}` : 'Orden de Mesa';
     }
-    case 'emitir_nota_credito':
-      return textoNoVacio(objeto.numero);
+    case 'emitir_nota_credito': {
+      const numero = textoNoVacio(objeto.numero);
+      if (!esCambioAFactura(accion, objeto)) return numero;
+      const original = textoNoVacio(comoObjeto(objeto.original)?.numero);
+      const factura = textoNoVacio(comoObjeto(objeto.factura)?.numero);
+      if (numero === null) return 'Cambio a factura';
+      if (original === null || factura === null) return `${numero} · Cambio a factura`;
+      return `${numero} · Cambio a factura de ${original} por ${factura}`;
+    }
   }
 }
