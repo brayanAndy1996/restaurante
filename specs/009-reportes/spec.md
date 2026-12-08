@@ -564,6 +564,8 @@ Texto propuesto según las recomendaciones; se ajusta con las respuestas del usu
 
 Texto propuesto por las decisiones del usuario del 2026-12-08; el orquestador lo lleva a los documentos en el paso 8 de 9c.
 
+**Aplicados (2026-12-08, cierre de 9c):** los cambios de abajo ya están en los dos documentos compartidos (requerimientos, revisión 80; diseño, revisión 56).
+
 **Requerimientos**
 
 - **RF-79:** donde dice «las notas de crédito se muestran aparte», decir «las notas de crédito se muestran aparte, con las ventas netas (ventas menos notas de crédito); el cambio de boleta a factura no cuenta como nota de crédito ni baja las ventas netas, porque no devuelve dinero».
