@@ -2,8 +2,11 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { uuidSchema } from '@restaurante/contratos';
 import type { Sequelize } from 'sequelize';
 import {
+  descartarLimitePendiente,
   registrarActorPendiente,
+  registrarLimitePendiente,
   registrarPendienteDeAutorizar,
+  tieneLimiteFijado,
 } from '../base-de-datos/autorizacion-transaccion';
 import { confirmarPropia, revertirPropia } from '../base-de-datos/cierre-propio';
 import {
@@ -15,7 +18,12 @@ import {
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
 import { ejecutarSinPrincipal } from '../principal/almacen';
-import { SQL_FIJAR_ACTOR, SQL_FIJAR_CONTEXTO } from '../fijar-contexto';
+import {
+  LIMITE_DURACION_MS,
+  SQL_FIJAR_ACTOR,
+  SQL_FIJAR_CONTEXTO,
+  SQL_LIMITAR_DURACION,
+} from '../fijar-contexto';
 import type { TransaccionInterna } from '../base-de-datos/transaccion-interna';
 import { argumentosDeActor, type ActorTransaccion, type OpcionesEjecucion } from './actor';
 import {
@@ -149,6 +157,46 @@ export class ContextoEmpresa {
     const transaccion = estadoActual()?.transaccion as TransaccionInterna | undefined;
     if (transaccion === undefined) throw new ContextoEmpresaAusenteError();
     await this.enviarActor(transaccion, actor);
+  }
+
+  /**
+   * Fija el tiempo máximo de cada sentencia de la transacción en curso (`statement_timeout` local a la transacción,
+   * historia 009, entrega 9c, criterio 91). Exige un contexto activo, un entero de 100 a 300 000 (`RangeError` si no) y se
+   * usa una vez por transacción (`ContextoEmpresaConflictoError` la segunda vez). Es la única vía: la guarda rechaza
+   * cualquier otro `SET` o `set_config` del código de los módulos.
+   */
+  async limitarDuracionDeSentencias(ms: number): Promise<void> {
+    this.empresaActual(); // exige un contexto activo, como el resto de la API
+    const transaccion = estadoActual()?.transaccion as TransaccionInterna | undefined;
+    if (transaccion === undefined) throw new ContextoEmpresaAusenteError();
+    if (
+      typeof ms !== 'number' ||
+      !Number.isInteger(ms) ||
+      ms < LIMITE_DURACION_MS.minimo ||
+      ms > LIMITE_DURACION_MS.maximo
+    ) {
+      throw new RangeError(
+        `La duración máxima de una sentencia debe ser un entero de ${LIMITE_DURACION_MS.minimo} a ${LIMITE_DURACION_MS.maximo} milisegundos`,
+      );
+    }
+    // "Una sola vez" es de la transacción, no de esta instancia: la marca la lleva la guarda (ronda 1 de 9c, F1).
+    if (tieneLimiteFijado(transaccion)) {
+      throw new ContextoEmpresaConflictoError(
+        'El tope de duración de las sentencias de la transacción ya está fijado',
+      );
+    }
+    // Se registra y se manda en el mismo instante: la guarda consume el registro de forma síncrona. `is_local` es siempre
+    // `true`: el tope vale hasta el fin de la transacción y la conexión vuelve al pool sin él.
+    registrarLimitePendiente(transaccion);
+    try {
+      await this.conexion.query(SQL_LIMITAR_DURACION, {
+        bind: [String(ms)],
+        transaction: transaccion,
+      });
+    } finally {
+      // Si la guarda no llegó a consumir el registro, no queda uno pendiente que otro código pueda aprovechar.
+      descartarLimitePendiente(transaccion);
+    }
   }
 
   /** Manda `fijar_contexto_actor` por la transacción; la guarda lo deja pasar solo si se registró aquí. */

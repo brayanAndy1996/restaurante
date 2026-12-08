@@ -3,6 +3,14 @@ import type { DestinoSobrantes, TipoControlStock } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 
+/** Nombre y familia vigentes de un producto para el reporte de ventas (historia 009, criterio 26). */
+export interface ProductoParaReporte {
+  id: string;
+  nombre: string;
+  /** `null` si el producto ya no tiene familia. */
+  familia: { id: string; nombre: string } | null;
+}
+
 /** Una estación de producción vista por otros módulos. */
 export interface EstacionVisible {
   id: string;
@@ -213,5 +221,33 @@ export class CartaConsultaService {
       },
     );
     return filas.map((f) => ({ productoId: f.id, ...aControl(f) }));
+  }
+
+  /**
+   * El nombre y la familia vigentes de cada producto pedido, también de los desactivados (historia 009, criterio 26). Un
+   * producto de otra empresa o inexistente no aparece. Una sola consulta por lote de ids.
+   */
+  async productosParaReporte(productoIds: readonly string[]): Promise<ProductoParaReporte[]> {
+    const ids = [...new Set(productoIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{
+      id: string;
+      nombre: string;
+      familia_id: string | null;
+      familia_nombre: string | null;
+    }>(
+      `SELECT p.id, p.nombre, f.id AS familia_id, f.nombre AS familia_nombre
+         FROM producto p LEFT JOIN familia f ON f.id = p.familia_id AND f.empresa_id = p.empresa_id
+        WHERE p.id = ANY($1::uuid[])`,
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => ({
+      id: f.id,
+      nombre: f.nombre,
+      familia:
+        f.familia_id === null || f.familia_nombre === null
+          ? null
+          : { id: f.familia_id, nombre: f.familia_nombre },
+    }));
   }
 }

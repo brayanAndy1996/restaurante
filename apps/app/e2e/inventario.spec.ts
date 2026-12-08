@@ -413,7 +413,10 @@ test('en una tableta, el stock y el kardex pasan a tabla y las porciones aprovec
   ).toBeVisible();
   await page.screenshot({ path: 'e2e/resultados/inventario-15-kardex-tableta.png' });
 
-  await destino(page, 'Disponibilidad').click();
+  // Al Supervisor «Disponibilidad» ya no le cabe en la barra (009, criterio 46): la abre desde Cocina.
+  await expect(destino(page, 'Disponibilidad')).toHaveCount(0);
+  await destino(page, 'Cocina').click();
+  await page.getByRole('link', { name: /Disponibilidad/ }).click();
   await page
     .getByRole('group', { name: 'Secciones de disponibilidad' })
     .getByRole('button', { name: 'Porciones del día' })

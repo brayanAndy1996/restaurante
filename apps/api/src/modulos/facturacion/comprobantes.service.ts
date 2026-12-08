@@ -5,11 +5,7 @@ import type {
   ComprobantesConsulta,
   ImpresionDeCajaRespuesta,
 } from '@restaurante/contratos';
-import {
-  TIPOS_COMPROBANTE,
-  type TipoComprobante,
-  type TipoDocumentoElectronico,
-} from '@restaurante/dominio';
+import type { TipoComprobante, TipoDocumentoElectronico } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
@@ -18,6 +14,7 @@ import { conMarcas, documentoDeComprobante } from '../impresion';
 import { IMPRESION, type ImpresionPuerto } from '../pedidos/impresion';
 import { SesionActual, requisitoDeLaPeticion } from '../seguridad';
 import { RegistroAlcanceDeTurnos, veTodosLosTurnos } from './alcance-de-turnos';
+import { ComprobantesConsultaService } from './comprobantes-consulta.service';
 import { comprobanteDeOtro, comprobanteNoEncontrado } from './errores-facturacion';
 import { DevolucionDeNotaParaTicket } from './devolucion-de-nota';
 import {
@@ -62,6 +59,7 @@ export class ComprobantesService {
     @Inject(RegistroDeConectores) private readonly conectores: RegistroDeConectores,
     @Inject(DevolucionDeNotaParaTicket) private readonly devoluciones: DevolucionDeNotaParaTicket,
     @Inject(RegistroIdsDeNotas) private readonly idsDeNotas: RegistroIdsDeNotas,
+    @Inject(ComprobantesConsultaService) private readonly consulta: ComprobantesConsultaService,
   ) {}
 
   /**
@@ -304,50 +302,19 @@ export class ComprobantesService {
    * la que reemplazó una reemisión no cuenta (criterios 136 y 148), igual que al calcular lo que queda por acreditar.
    */
   async resumenDeTurno(turnoId: string): Promise<ResumenTributarioDeTurno> {
-    const filas = await this.conexion.query<{
-      tipo: TipoComprobante | null;
-      es_total: boolean;
-      cantidad: number;
-      total: string;
-      descuentos: string;
-      cortesias: string;
-      igv: string;
-      icbper: string;
-    }>(
-      `SELECT c.tipo, GROUPING(c.tipo) = 1 AS es_total, count(c.id)::int AS cantidad,
-              coalesce(sum(c.total), 0)::numeric(14, 2)::text AS total,
-              coalesce(sum(c.descuentos), 0)::numeric(14, 2)::text AS descuentos,
-              coalesce(sum((SELECT coalesce(sum(l.valor_referencial), 0)
-                              FROM comprobante_linea l
-                             WHERE l.comprobante_id = c.id AND l.gratuita)), 0)::numeric(14, 2)::text AS cortesias,
-              coalesce(sum(c.igv), 0)::numeric(14, 2)::text AS igv,
-              coalesce(sum(c.icbper), 0)::numeric(14, 2)::text AS icbper
-         FROM comprobante c
-        WHERE c.turno_id = $1 AND c.cobro_id IS NOT NULL
-        GROUP BY ROLLUP (c.tipo)`,
-      { bind: [turnoId], type: QueryTypes.SELECT },
-    );
-    const notas = await this.conexion.query<{ cantidad: number; total: string }>(
-      `SELECT count(*)::int AS cantidad, coalesce(sum(n.total), 0)::numeric(14, 2)::text AS total
-         FROM comprobante n
-        WHERE n.turno_id = $1 AND n.afecta_a_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM comprobante r WHERE r.reemplaza_a_id = n.id)`,
-      { bind: [turnoId], type: QueryTypes.SELECT },
-    );
-    const total = filas.find((f) => f.es_total);
-    const porTipo = TIPOS_COMPROBANTE.flatMap((tipo) => {
-      const fila = filas.find((f) => !f.es_total && f.tipo === tipo);
-      return fila === undefined ? [] : [{ tipo, cantidad: fila.cantidad, total: fila.total }];
-    });
+    const id = turnoId.toLowerCase();
+    // La consulta es la de `resumenDeTurnos` (la comparte el reporte de turnos de 009, criterio 22); el X y la Z no usan la
+    // lista de cobros ni de devoluciones.
+    const resumen = (await this.consulta.resumenDeTurnos([id])).get(id)!;
     return {
-      cantidad: total?.cantidad ?? 0,
-      total: total?.total ?? '0.00',
-      porTipo,
-      descuentos: total?.descuentos ?? '0.00',
-      cortesias: total?.cortesias ?? '0.00',
-      igv: total?.igv ?? '0.00',
-      icbper: total?.icbper ?? '0.00',
-      notasCredito: { cantidad: notas[0]?.cantidad ?? 0, total: notas[0]?.total ?? '0.00' },
+      cantidad: resumen.cantidad,
+      total: resumen.total,
+      porTipo: resumen.porTipo,
+      descuentos: resumen.descuentos,
+      cortesias: resumen.cortesias,
+      igv: resumen.igv,
+      icbper: resumen.icbper,
+      notasCredito: resumen.notasCredito,
     };
   }
 }

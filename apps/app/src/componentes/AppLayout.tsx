@@ -8,14 +8,16 @@ import {
   IconoInicio,
   IconoInventario,
   IconoPago,
+  IconoReportes,
   IconoSalon,
   Navegacion,
   type LucideIcon,
 } from '@restaurante/ui';
 import { lazy, Suspense } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { VigilanteDeInactividad } from '../modulos/acceso/inactividad';
 import {
+  cartaVaEnAjustes,
   destinosDeNavegacion,
   veElSalon,
   veLasAlertasDeStock,
@@ -57,6 +59,7 @@ const ICONO_DE_DESTINO: Record<IdDeDestino, LucideIcon> = {
   carta: IconoCarta,
   disponibilidad: IconoDisponibilidad,
   inventario: IconoInventario,
+  reportes: IconoReportes,
   ajustes: IconoAjustes,
 };
 
@@ -70,6 +73,9 @@ export function AppLayout() {
   const { sesion } = useSesion();
   const estado = useEstadoDeCenefa();
   const destinos = destinosDeNavegacion(sesion);
+  const { pathname } = useLocation();
+  // La Carta del Administrador vive en Ajustes (009): mientras la edita, "Ajustes" sigue marcado en la barra.
+  const enLaCartaDeAjustes = cartaVaEnAjustes(sesion) && /^\/carta(\/|$)/.test(pathname);
   // "Disponibilidad" no cabe en el riel de 72 px: con ese destino el riel mide 96. "Inventario" tampoco, con su icono.
   const rielAncho = destinos.some((d) => d.id === 'disponibilidad' || d.id === 'inventario');
   return (
@@ -110,11 +116,17 @@ export function AppLayout() {
         </main>
         {destinos.length > 1 ? (
           <Navegacion etiqueta="Principal">
-            {destinos.map((d) => (
-              <NavLink key={d.id} to={d.a} end={d.fin} className="ui-nav__destino">
-                <ContenidoDeDestino icono={ICONO_DE_DESTINO[d.id]} etiqueta={d.etiqueta} />
-              </NavLink>
-            ))}
+            {destinos.map((d) =>
+              d.id === 'ajustes' && enLaCartaDeAjustes ? (
+                <Link key={d.id} to={d.a} className="ui-nav__destino" aria-current="page">
+                  <ContenidoDeDestino icono={ICONO_DE_DESTINO[d.id]} etiqueta={d.etiqueta} />
+                </Link>
+              ) : (
+                <NavLink key={d.id} to={d.a} end={d.fin} className="ui-nav__destino">
+                  <ContenidoDeDestino icono={ICONO_DE_DESTINO[d.id]} etiqueta={d.etiqueta} />
+                </NavLink>
+              ),
+            )}
           </Navegacion>
         ) : null}
       </div>

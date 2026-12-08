@@ -18,3 +18,4 @@ export * from './caja';
 export * from './facturacion';
 export * from './inventario';
 export * from './delivery';
+export * from './reportes';

@@ -66,6 +66,12 @@ export default defineConfig({
       '@restaurante/dominio/inventario': fileURLToPath(
         new URL('../../packages/dominio/src/inventario/index.ts', import.meta.url),
       ),
+      // Historia 009: el rango y los periodos rápidos de Reportes, aparte y antes de la general. Solo los baja esa
+      // pantalla; la entrada exporta también `combinarVentas`, que usa `decimal.js`, y el empaquetador descarta lo que
+      // la pantalla no importa.
+      '@restaurante/dominio/reportes': fileURLToPath(
+        new URL('../../packages/dominio/src/reportes/index.ts', import.meta.url),
+      ),
       // Historia 008: las reglas del pedido (sin `decimal.js`) y sus montos (con él) van aparte y antes de la general.
       '@restaurante/dominio/delivery/montos': fileURLToPath(
         new URL('../../packages/dominio/src/delivery/montos.ts', import.meta.url),

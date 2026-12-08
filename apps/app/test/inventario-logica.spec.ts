@@ -40,13 +40,14 @@ const de = (rol: Rol, modulos: Modulo[]) => ({
   permisos: permisosDeRol(rol),
   modulos,
   esAdministrador: rol === 'ADMINISTRADOR',
+  rol: rol === 'ADMINISTRADOR' ? null : rol,
 });
 const PLAN: Modulo[] = ['SALON', 'COCINA', 'CAJA', 'INVENTARIO'];
 
 describe('navegación a Inventario', () => {
-  it('el Supervisor lo tiene en la barra con el módulo; son cinco destinos', () => {
+  it('el Supervisor lo tiene en la barra con el módulo (Disponibilidad pasó a Cocina en 009)', () => {
     const destinos = destinosDeNavegacion(de('SUPERVISOR', PLAN)).map((d) => d.etiqueta);
-    expect(destinos).toEqual(['Salón', 'Caja', 'Cocina', 'Disponibilidad', 'Inventario']);
+    expect(destinos).toEqual(['Salón', 'Caja', 'Cocina', 'Inventario']);
   });
 
   it('sin el módulo, o sin AJUSTAR_STOCK, no aparece', () => {
@@ -59,12 +60,13 @@ describe('navegación a Inventario', () => {
     }
   });
 
-  it('el Administrador no lo tiene en la barra (ya son cinco): entra por Cocina', () => {
+  it('el Administrador no lo tiene en la barra: entra por Cocina', () => {
     const admin = de('ADMINISTRADOR', PLAN);
     expect(veElInventario(admin)).toBe(true);
     expect(inventarioVaEnLaBarra(admin)).toBe(false);
     expect(inventarioVaEnCocina(admin)).toBe(true);
-    expect(destinosDeNavegacion(admin)).toHaveLength(5);
+    // Salón, Caja, Cocina y Ajustes (con Reportes en el plan serían cinco; la Carta está en Ajustes desde 009).
+    expect(destinosDeNavegacion(admin)).toHaveLength(4);
     expect(inventarioVaEnCocina(de('ADMINISTRADOR', ['SALON', 'CAJA', 'INVENTARIO']))).toBe(false);
   });
 });

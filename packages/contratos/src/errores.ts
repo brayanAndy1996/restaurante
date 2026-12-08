@@ -124,6 +124,12 @@ export const CODIGOS_ERROR = [
   'COSTO_ENVIO_REQUERIDO',
   // 429 (con `reintentarEnSegundos` y `Retry-After`):
   'DEMASIADOS_PEDIDOS',
+  // Sección "Reportes" (historia 009, entrega 9b). 422: la exportación a Excel pasa del tope de filas (criterio 70).
+  'EXPORTACION_DEMASIADO_GRANDE',
+  // Entrega 9c. 429 (con `reintentarEnSegundos` y `Retry-After`): ya hay las exportaciones simultáneas permitidas por
+  // instancia (criterio 86). 503: una sentencia de la exportación pasó el tope de tiempo (criterio 90).
+  'EXPORTACION_OCUPADA',
+  'EXPORTACION_DEMORADA',
 ] as const;
 
 export const codigoErrorSchema = z.enum(CODIGOS_ERROR);
@@ -139,8 +145,8 @@ export const errorRespuestaSchema = z.object({
   mensaje: z.string(),
   campos: z.array(campoErrorSchema).optional(),
   /**
-   * Solo en `BLOQUEO_TEMPORAL`, `DEMASIADOS_LLAMADOS` y `DEMASIADOS_PEDIDOS` (429): segundos que faltan; también va en
-   * la cabecera `Retry-After`.
+   * Solo en `BLOQUEO_TEMPORAL`, `DEMASIADOS_LLAMADOS`, `DEMASIADOS_PEDIDOS` y `EXPORTACION_OCUPADA` (429): segundos
+   * que faltan; también va en la cabecera `Retry-After`.
    */
   reintentarEnSegundos: z.number().int().nonnegative().optional(),
   /** Solo en `EN_USO` de un cambio de tipo (criterio 10c de 003): dónde se usa el producto. */

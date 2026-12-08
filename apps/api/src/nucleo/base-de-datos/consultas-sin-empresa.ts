@@ -137,16 +137,6 @@ export function esConsultaSinEmpresaValida(
   return estadoActual() === undefined;
 }
 
-/** Texto SQL de una consulta de Sequelize (cadena u objeto `{ query }`). */
-export function textoDeConsulta(sql: unknown): string | undefined {
-  if (typeof sql === 'string') return sql.trim();
-  if (sql !== null && typeof sql === 'object' && 'query' in sql) {
-    const query = (sql as { query: unknown }).query;
-    if (typeof query === 'string') return query.trim();
-  }
-  return undefined;
-}
-
 /**
  * Sentencias de control de transacción que genera Sequelize (`START TRANSACTION`, `COMMIT`,
  * `ROLLBACK` y `SET TRANSACTION ISOLATION LEVEL …`). No leen ni escriben datos, así que no

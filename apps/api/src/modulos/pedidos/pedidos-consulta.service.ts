@@ -1,5 +1,5 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
-import type { EstadoOrden } from '@restaurante/dominio';
+import type { CanalOrden, EstadoOrden, TipoOrden } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { CONEXION_API } from '../../nucleo/base-de-datos';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
@@ -16,6 +16,22 @@ export interface OrdenVigenteDeMesa {
   ordenId: string;
   estado: EstadoDeOrdenAbierta;
   mozoId: string | null;
+}
+
+/** Lo que el reporte de ventas lee de una orden (historia 009, criterios 15 y 31): su tipo, su canal y su mozo vigente. */
+export interface DatosDeOrdenParaReporte {
+  ordenId: string;
+  tipo: TipoOrden;
+  canal: CanalOrden;
+  /** El mozo vigente de la orden; `null` en mostrador, para llevar y delivery. */
+  mozoId: string | null;
+}
+
+/** El producto de un ítem de pedido, con el nombre que se guardó en el ítem (historia 009, criterio 26). */
+export interface ProductoDeItemParaReporte {
+  itemId: string;
+  productoId: string;
+  nombre: string;
 }
 
 /**
@@ -177,5 +193,43 @@ export class PedidosConsultaService implements OnModuleInit {
       { bind: [[...mesaIds]], type: QueryTypes.SELECT, transaction: transaccion },
     );
     return filas.map((f) => f.mesa_id);
+  }
+
+  /**
+   * De cada orden pedida, su tipo, su canal y su mozo vigente (historia 009, criterios 15 y 31). Una orden de otra
+   * empresa o inexistente no aparece. Una sola consulta por lote de ids.
+   */
+  async datosDeOrdenes(ordenIds: readonly string[]): Promise<DatosDeOrdenParaReporte[]> {
+    const ids = [...new Set(ordenIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{
+      id: string;
+      tipo: TipoOrden;
+      canal: CanalOrden;
+      mozo_id: string | null;
+    }>('SELECT id, tipo, canal, mozo_id FROM orden WHERE id = ANY($1::uuid[])', {
+      bind: [ids],
+      type: QueryTypes.SELECT,
+    });
+    return filas.map((f) => ({
+      ordenId: f.id,
+      tipo: f.tipo,
+      canal: f.canal,
+      mozoId: f.mozo_id,
+    }));
+  }
+
+  /**
+   * De cada ítem pedido, su producto y el nombre guardado (historia 009, criterio 26). Un ítem de otra empresa o
+   * inexistente no aparece. Una sola consulta por lote de ids.
+   */
+  async productosDeItems(itemIds: readonly string[]): Promise<ProductoDeItemParaReporte[]> {
+    const ids = [...new Set(itemIds)];
+    if (ids.length === 0) return [];
+    const filas = await this.conexion.query<{ id: string; producto_id: string; nombre: string }>(
+      'SELECT id, producto_id, nombre FROM item WHERE id = ANY($1::uuid[])',
+      { bind: [ids], type: QueryTypes.SELECT },
+    );
+    return filas.map((f) => ({ itemId: f.id, productoId: f.producto_id, nombre: f.nombre }));
   }
 }

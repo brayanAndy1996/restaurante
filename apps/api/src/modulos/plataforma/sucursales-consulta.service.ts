@@ -87,6 +87,25 @@ export class SucursalesConsultaService {
   }
 
   /**
+   * Hora de corte (`HH:MM`) de cada sucursal pedida de la empresa del contexto, con una sola consulta (historia 009: los
+   * reportes calculan el rango de cada sucursal con la suya). Las que no existen no aparecen en el mapa.
+   */
+  async horasDeCorte(
+    ids: readonly string[],
+    transaccion?: Transaction,
+  ): Promise<Map<string, string>> {
+    const unicas = [...new Set(ids)];
+    const horas = new Map<string, string>();
+    if (unicas.length === 0) return horas;
+    const filas = await this.conexion.query<{ id: string; hora: string }>(
+      `SELECT id, to_char(hora_corte, 'HH24:MI') AS hora FROM sucursal WHERE id = ANY($1::uuid[])`,
+      { bind: [unicas], type: QueryTypes.SELECT, transaction: transaccion },
+    );
+    for (const f of filas) horas.set(f.id, f.hora);
+    return horas;
+  }
+
+  /**
    * Nombre, dirección y horario de las sucursales pedidas (de la empresa del contexto; las que no existen no
    * aparecen), con una sola consulta fija (historia 005, criterios 19, 22 y 35). Nunca devuelve el establecimiento,
    * el RUC, el emisor ni el WhatsApp.

@@ -19,6 +19,7 @@ import {
   veLaCuenta,
   veLosComprobantes,
   veLosPedidos,
+  veLosReportes,
 } from './modulos/acceso/navegacion';
 import { usePermiso } from './modulos/acceso/permisos';
 import { useSesion } from './modulos/acceso/sesion';
@@ -177,6 +178,14 @@ const CobroPagina = lazy(() =>
 // La venta de mostrador (006): el comandero y el cobro en una pantalla; otro bloque que solo se baja al abrirla.
 const MostradorPagina = lazy(() =>
   import('./modulos/caja/MostradorPagina').then((m) => ({ default: m.MostradorPagina })),
+);
+// El reporte X o Z de un turno (009): se abre desde Reportes › Ventas › Turnos, otro bloque que solo baja Caja.
+const TurnoReportePagina = lazy(() =>
+  import('./modulos/caja/TurnoReportePagina').then((m) => ({ default: m.TurnoReportePagina })),
+);
+// Los reportes de ventas y de control (009): todo el módulo, con sus filtros y su dominio, se baja al abrir la pantalla.
+const ReportesPagina = lazy(() =>
+  import('./modulos/reportes/ReportesPagina').then((m) => ({ default: m.ReportesPagina })),
 );
 // Los comprobantes ante SUNAT (006, 6b): el panel y el detalle, cada uno su bloque, para Caja y para Ajustes.
 const ComprobantesEnCajaPagina = lazy(() =>
@@ -415,6 +424,16 @@ function RutaDeCuenta() {
 }
 
 /**
+ * Los reportes los ve quien tiene el alcance `SUCURSAL` o `EMPRESA` (Supervisor y Administrador) y el módulo `REPORTES`
+ * en el plan de la sucursal activa (009, criterio 46). La guarda solo ordena la pantalla: la API decide.
+ */
+function RutaDeReportes() {
+  const { sesion } = useSesion();
+  if (!veLosReportes(sesion)) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
+/**
  * Los comprobantes ante SUNAT los ve quien tiene `COBRAR` con su rol en la sucursal activa y el módulo de Facturación
  * en su plan (criterio 174 y pregunta 40). La guarda solo ordena la pantalla: la API decide el alcance de cada rol.
  */
@@ -473,6 +492,7 @@ export function App() {
                 <Route path="/caja" element={<CajaPagina />} />
                 <Route path="/caja/cuentas/:id/cobrar" element={<CobroPagina />} />
                 <Route path="/caja/mostrador" element={<MostradorPagina />} />
+                <Route path="/caja/turnos/:id" element={<TurnoReportePagina />} />
                 <Route element={<RutaDePedidos />}>
                   <Route path="/caja/pedidos" element={<BandejaPagina />} />
                   <Route path="/caja/pedidos/telefono" element={<PedidoTelefonicoPagina />} />
@@ -507,6 +527,9 @@ export function App() {
                 <Route path="/carta/productos/:id" element={<ProductoEditarPagina />} />
                 <Route path="/carta/grupos/nuevo" element={<GrupoNuevoPagina />} />
                 <Route path="/carta/grupos/:id" element={<GrupoEditarPagina />} />
+              </Route>
+              <Route element={<RutaDeReportes />}>
+                <Route path="/reportes" element={<ReportesPagina />} />
               </Route>
               <Route element={<RutaDeDisponibilidad />}>
                 <Route path="/disponibilidad" element={<DisponibilidadPagina />} />

@@ -9,6 +9,7 @@ import {
 import { AuditoriaModule } from '../auditoria';
 import { AccesoSucursalController } from './acceso-sucursal.controller';
 import { AccesoSucursalService } from './acceso-sucursal.service';
+import { ResolutorDeAlcanceDeReportes } from './alcance-de-reportes';
 import { AutenticacionGuard, MODO_PRUEBA } from './autenticacion.guard';
 import { AutorizacionesController } from './autorizaciones.controller';
 import { AutorizacionService } from './autorizacion.service';
@@ -18,6 +19,7 @@ import { VALIDADOR_DE_CONEXIONES } from '../../nucleo/tiempo-real';
 import { Credenciales } from './credenciales';
 import { DesconexionDeSesiones } from './desconexion-de-sesiones';
 import { EquipoController } from './equipo.controller';
+import { EquiposConsultaService } from './equipos-consulta.service';
 import { EquiposService } from './equipos.service';
 import { HorarioService } from './horario.service';
 import { IngresoPinService } from './ingreso-pin.service';
@@ -61,6 +63,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     CupoScrypt,
     SesionesService,
     EquiposService,
+    EquiposConsultaService,
     IngresoPinService,
     AccesoSucursalService,
     UsuariosService,
@@ -81,6 +84,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     SesionActual,
     AutorizacionService,
     ClaveSupervisorService,
+    ResolutorDeAlcanceDeReportes,
   ],
   exports: [
     Credenciales,
@@ -90,6 +94,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     CupoScrypt,
     SesionesService,
     EquiposService,
+    EquiposConsultaService,
     IngresoPinService,
     AccesoSucursalService,
     UsuariosService,
@@ -102,6 +107,7 @@ import { ValidadorDeSesion } from './validador-de-sesion';
     SesionActual,
     AutorizacionService,
     ClaveSupervisorService,
+    ResolutorDeAlcanceDeReportes,
   ],
 })
 export class SeguridadModule {}

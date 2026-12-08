@@ -40,6 +40,20 @@ export interface ConsumoRegistrado {
   excedente: number;
 }
 
+/**
+ * El consumo de una sucursal en un mes de Lima con la cuota del plan vigente (historia 009, criterio 62). `cuota` es
+ * `null` si el plan no la define (y entonces `excedente` es 0).
+ */
+export interface ConsumoDeSucursal {
+  plan: { id: string; nombre: string };
+  /** Mes de Lima (`AAAA-MM`). */
+  periodo: string;
+  emitidos: number;
+  cuota: number | null;
+  /** `max(0, emitidos − cuota)`; 0 si no hay cuota. */
+  excedente: number;
+}
+
 /** Plan con el que nace una suscripción (ya validado: existe y está activo). */
 export interface PlanDeSuscripcion {
   id: string;
@@ -279,6 +293,42 @@ export class SuscripcionService {
       { bind: [sucursalId], type: QueryTypes.SELECT },
     );
     return soloModulos(filas[0]?.modulos);
+  }
+
+  /**
+   * Criterio 62 de 009: el consumo guardado de cada sucursal en el mes de Lima `periodo` (`AAAA-MM`) con el plan vigente y
+   * su cuota, en una sola consulta por lote; no recuenta comprobantes (lee `consumo_comprobantes`, que suma la emisión de
+   * cada uno). Un mes sin consumo cuenta 0 emitidos. Una sucursal sin suscripción no aparece en el resultado. Corre en la
+   * transacción de la petición (RLS con la empresa fijada) y no bloquea.
+   */
+  async consumoDeSucursales(
+    sucursalIds: readonly string[],
+    periodo: string,
+  ): Promise<Map<string, ConsumoDeSucursal>> {
+    const resultado = new Map<string, ConsumoDeSucursal>();
+    if (sucursalIds.length === 0) return resultado;
+    const filas = await this.conexion.query<{
+      sucursal_id: string;
+      plan_id: string;
+      plan_nombre: string;
+      cuota: number | null;
+      emitidos: number;
+    }>(
+      `SELECT s.sucursal_id, p.id AS plan_id, p.nombre AS plan_nombre, p.cuota_comprobantes_mes AS cuota,
+              coalesce(c.emitidos, 0)::int AS emitidos
+         FROM suscripcion s
+         JOIN plan p ON p.id = s.plan_id
+         LEFT JOIN consumo_comprobantes c ON c.sucursal_id = s.sucursal_id AND c.periodo = $2::text
+        WHERE s.sucursal_id = ANY($1::uuid[])`,
+      { bind: [[...new Set(sucursalIds)], periodo], type: QueryTypes.SELECT },
+    );
+    for (const f of filas) {
+      resultado.set(f.sucursal_id, {
+        plan: { id: f.plan_id, nombre: f.plan_nombre },
+        ...consumoDe(periodo, f.emitidos, f.cuota),
+      });
+    }
+    return resultado;
   }
 
   /**

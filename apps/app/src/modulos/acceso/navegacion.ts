@@ -1,12 +1,24 @@
 import type { SesionRespuesta } from '@restaurante/contratos';
-import type { Accion, Modulo } from '@restaurante/dominio';
+import { alcanceReportes, type Accion, type Modulo } from '@restaurante/dominio';
 import { requisitoDeSesion } from './permisos';
 
-/** Una sesión sin lo que no hace falta para decidir la navegación (sirve igual en las pruebas). */
-type SesionDeNavegacion = Pick<SesionRespuesta, 'permisos' | 'modulos' | 'esAdministrador'>;
+/**
+ * Una sesión sin lo que no hace falta para decidir la navegación (sirve igual en las pruebas). `rol` es el de la
+ * sucursal activa (`null` en el Administrador, que se reconoce por `esAdministrador`).
+ */
+type SesionDeNavegacion = Pick<SesionRespuesta, 'permisos' | 'modulos' | 'esAdministrador'> &
+  Partial<Pick<SesionRespuesta, 'rol'>>;
 
 export type IdDeDestino =
-  'inicio' | 'salon' | 'caja' | 'cocina' | 'carta' | 'disponibilidad' | 'inventario' | 'ajustes';
+  | 'inicio'
+  | 'salon'
+  | 'caja'
+  | 'cocina'
+  | 'carta'
+  | 'disponibilidad'
+  | 'inventario'
+  | 'reportes'
+  | 'ajustes';
 
 export interface Destino {
   id: IdDeDestino;
@@ -75,11 +87,39 @@ export function veLosAvisosDeFacturacion(
 }
 
 /**
- * "Disponibilidad" va dentro de Cocina para el Administrador (su barra ya tiene cinco destinos, criterio 108 de
- * 006). Si el plan no le da Cocina, vuelve a la barra: es la única puerta.
+ * "Reportes" (009, criterio 46): quien ve los reportes de su sucursal (Supervisor, `SUCURSAL`) o de todas (Administrador,
+ * `EMPRESA`), si el plan de la sucursal activa incluye el módulo `REPORTES`. El Cajero (`TURNO`: solo el X de su turno,
+ * que ya está en Caja), el Mozo y Cocina/Barra no lo ven. La API decide el alcance de cada petición.
+ */
+export function veLosReportes(sesion: SesionDeNavegacion | null | undefined): boolean {
+  if (!sesion || !sesion.modulos.includes('REPORTES')) return false;
+  const rol = sesion.esAdministrador ? 'ADMINISTRADOR' : sesion.rol;
+  const alcance = rol ? alcanceReportes(rol) : null;
+  return alcance === 'SUCURSAL' || alcance === 'EMPRESA';
+}
+
+/** El Supervisor y el Administrador reparten su barra de cinco destinos con Reportes: lo que sobra va dentro de otra pantalla. */
+function esDeBarraCompleta(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return !!sesion && (sesion.esAdministrador || sesion.rol === 'SUPERVISOR');
+}
+
+/**
+ * "Disponibilidad" va dentro de Cocina para el Administrador y el Supervisor (su barra se reparte entre Salón, Caja,
+ * Cocina, Inventario o Carta, Reportes y Ajustes; criterios 108 de 006 y 46 de 009). Si el plan no les da Cocina, vuelve
+ * a la barra: es la única puerta.
  */
 export function disponibilidadVaEnCocina(sesion: SesionDeNavegacion | null | undefined): boolean {
-  return !!sesion?.esAdministrador && veLaCocina(sesion);
+  return esDeBarraCompleta(sesion) && veLaCocina(sesion);
+}
+
+/**
+ * "Carta" va dentro de Ajustes para el Administrador (009, criterio 46): su barra ya tiene Reportes. El Cajero, que
+ * también edita la carta, la sigue teniendo en la barra.
+ */
+export function cartaVaEnAjustes(sesion: SesionDeNavegacion | null | undefined): boolean {
+  return (
+    !!sesion?.esAdministrador && requisitoDeSesion(sesion.permisos, 'EDITAR_CARTA') === 'permitido'
+  );
 }
 
 /**
@@ -147,8 +187,10 @@ export function destinoInicial(sesion: SesionDeNavegacion | null | undefined): s
  * Sale de `permisos` y `modulos` de `GET /sesion`, no del nombre del rol:
  *
  * - Mozo: Salón. Cajero: Salón, Caja y Carta. Cocina/Barra: Cocina y Disponibilidad.
- * - Supervisor: Salón, Caja, Cocina, Disponibilidad e Inventario (007; este último solo con el módulo en el plan).
- * - Administrador: Salón, Caja, Cocina, Carta y Ajustes; "Disponibilidad" e "Inventario" son accesos dentro de Cocina.
+ * - Supervisor: Salón, Caja, Cocina, Inventario (007) y Reportes (009); cada uno solo con su módulo en el plan.
+ *   "Disponibilidad" es un acceso dentro de Cocina.
+ * - Administrador: Salón, Caja, Cocina, Reportes (009) y Ajustes; "Disponibilidad" e "Inventario" son accesos dentro de
+ *   Cocina y "Carta", uno dentro de Ajustes.
  *
  * "Caja" solo aparece con el módulo de Caja en el plan. "Inicio" solo aparece si la persona no tiene ni Salón ni
  * Cocina ni Caja, porque entonces es donde aterriza. Las acciones que no puede hacer no aparecen (no se muestran
@@ -163,11 +205,15 @@ export function destinosDeNavegacion(sesion: SesionDeNavegacion | null | undefin
   if (veLaCaja(sesion)) destinos.push({ id: 'caja', a: '/caja', etiqueta: 'Caja', fin: false });
   if (veLaCocina(sesion))
     destinos.push({ id: 'cocina', a: '/cocina', etiqueta: 'Cocina', fin: false });
-  // La carta la edita quien tiene `EDITAR_CARTA` con su rol en la sucursal activa (Administrador y Cajero).
-  if (requisitoDeSesion(sesion.permisos, 'EDITAR_CARTA') === 'permitido')
+  // La carta la edita quien tiene `EDITAR_CARTA` con su rol en la sucursal activa (Administrador y Cajero). Al
+  // Administrador le queda en Ajustes › Carta (009).
+  if (
+    requisitoDeSesion(sesion.permisos, 'EDITAR_CARTA') === 'permitido' &&
+    !cartaVaEnAjustes(sesion)
+  )
     destinos.push({ id: 'carta', a: '/carta', etiqueta: 'Carta', fin: false });
-  // La disponibilidad (agotados y menú del día): Cocina/Barra, Supervisor y Administrador. El Administrador la
-  // abre desde Cocina (no cabría en su barra de cinco destinos).
+  // La disponibilidad (agotados y menú del día): Cocina/Barra, Supervisor y Administrador. Los dos últimos la abren
+  // desde Cocina (no cabría en su barra de cinco destinos).
   if (
     requisitoDeSesion(sesion.permisos, 'GESTIONAR_DISPONIBILIDAD') === 'permitido' &&
     !disponibilidadVaEnCocina(sesion)
@@ -181,6 +227,9 @@ export function destinosDeNavegacion(sesion: SesionDeNavegacion | null | undefin
   // El stock de la sucursal (007): Supervisor. El Administrador entra por Cocina o por Ajustes (no cabe en su barra).
   if (inventarioVaEnLaBarra(sesion))
     destinos.push({ id: 'inventario', a: '/inventario', etiqueta: 'Inventario', fin: false });
+  // Los reportes de ventas y de control (009): Supervisor y Administrador, con el módulo en el plan.
+  if (veLosReportes(sesion))
+    destinos.push({ id: 'reportes', a: '/reportes', etiqueta: 'Reportes', fin: false });
   // "Ajustes" agrupa Usuarios, Acceso, Mapa de mesas y, en 3b, Impresión.
   if (sesion.esAdministrador)
     destinos.push({ id: 'ajustes', a: '/administracion', etiqueta: 'Ajustes', fin: false });

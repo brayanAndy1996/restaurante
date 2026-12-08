@@ -2,10 +2,15 @@ import { SetMetadata, UseInterceptors, applyDecorators } from '@nestjs/common';
 import type { Accion, Modulo } from '@restaurante/dominio';
 import { SinEmpresa } from '../../nucleo/contexto-empresa';
 import { ClaveDiferidaInterceptor, type ValidacionPrevia } from './clave-diferida.interceptor';
+import {
+  ALCANCE_DE_REPORTES,
+  AlcanceReportesInterceptor,
+  type AlcanceMinimoDeReportes,
+} from './alcance-reportes.interceptor';
 import { ModuloInterceptor, REQUIERE_MODULO } from './modulo.interceptor';
 import { CLAVE_DIFERIDA, PERMISO, PermisoInterceptor } from './permiso.interceptor';
 
-export { CLAVE_DIFERIDA, PERMISO, REQUIERE_MODULO };
+export { ALCANCE_DE_REPORTES, CLAVE_DIFERIDA, PERMISO, REQUIERE_MODULO };
 
 /**
  * Decoradores de metadatos de las rutas (historia 002). `@Publica`, `@SoloAdministrador`,
@@ -80,4 +85,26 @@ export const RequiereModulo = (modulo: Modulo) =>
     SetMetadata(REQUIERE_MODULO, modulo),
     SetMetadata(REQUIERE_SUCURSAL, true),
     UseInterceptors(ModuloInterceptor),
+  );
+
+/**
+ * Alcance de una ruta de reportes (historia 009, criterios 1 a 5): `'SUCURSAL'` deja pasar al Supervisor y al
+ * Administrador (`alcanceReportes(rol)` en `SUCURSAL` o `EMPRESA`); `'EMPRESA'`, solo al Administrador. Cualquier otro
+ * rol, 403 `PROHIBIDO`. Aplica `AlcanceReportesInterceptor`.
+ *
+ * Orden: se escribe **debajo** de `@RequiereModulo('REPORTES')`, porque los interceptores de una ruta corren en el
+ * orden en que se aplican los decoradores, de abajo hacia arriba, y el rechazo por rol (403 `PROHIBIDO`) va antes que
+ * el rechazo por módulo (403 `MODULO_NO_INCLUIDO`), como `@Permiso` en las demás secciones (criterio 3):
+ *
+ * ```ts
+ * @RequiereModulo('REPORTES')
+ * @AlcanceDeReportes('SUCURSAL')
+ * ```
+ *
+ * Lo usan las rutas de `/reportes/ventas/*` y `/reportes/control`.
+ */
+export const AlcanceDeReportes = (minimo: AlcanceMinimoDeReportes) =>
+  applyDecorators(
+    SetMetadata(ALCANCE_DE_REPORTES, minimo),
+    UseInterceptors(AlcanceReportesInterceptor),
   );
