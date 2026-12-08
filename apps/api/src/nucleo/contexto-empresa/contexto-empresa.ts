@@ -151,6 +151,17 @@ export class ContextoEmpresa {
     await this.enviarActor(transaccion, actor);
   }
 
+  /**
+   * Fija el tiempo máximo de cada sentencia de la transacción en curso (`statement_timeout` local a la transacción,
+   * historia 009, entrega 9c, criterio 91). Exige un contexto activo, un entero de 100 a 300 000 (`RangeError` si no) y se
+   * usa una vez por transacción (`ContextoEmpresaConflictoError` la segunda vez). Es la única vía: la guarda rechaza
+   * cualquier otro `SET` o `set_config` del código de los módulos.
+   */
+  async limitarDuracionDeSentencias(ms: number): Promise<void> {
+    void ms;
+    throw new Error('No implementado');
+  }
+
   /** Manda `fijar_contexto_actor` por la transacción; la guarda lo deja pasar solo si se registró aquí. */
   private async enviarActor(
     transaccion: TransaccionInterna,

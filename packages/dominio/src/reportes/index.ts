@@ -18,11 +18,13 @@ export {
   ACCIONES_DE_CONTROL,
   CAMPO_DE_MONTO_POR_ACCION,
   TIPOS_EVENTO_CONTROL,
+  TIPO_NOTA_CAMBIO_A_FACTURA,
   accionDeTipo,
   accionesDeTipos,
   cantidadDeDetalle,
   descripcionDeDetalle,
   esAccionDeControl,
+  esCambioAFactura,
   montoDeDetalle,
   tipoDeAccion,
 } from './control';

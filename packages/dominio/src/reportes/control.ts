@@ -110,6 +110,19 @@ function aDosDecimales(texto: string): string {
   return negativo && centimos !== 0n ? `-${resultado}` : resultado;
 }
 
+/** El `detalle.tipoNota` de la nota de crédito que emite un cambio de boleta a factura (criterio 83). */
+export const TIPO_NOTA_CAMBIO_A_FACTURA = 'CAMBIO_A_FACTURA';
+
+/**
+ * `true` si la acción es `emitir_nota_credito` y su `detalle.tipoNota` es `TIPO_NOTA_CAMBIO_A_FACTURA`: la nota de un
+ * cambio de boleta a factura, que es un hecho de control sin monto de pérdida (criterio 83).
+ */
+export function esCambioAFactura(accion: string, detalle: unknown): boolean {
+  void accion;
+  void detalle;
+  throw new Error('No implementado');
+}
+
 /**
  * El monto del evento, tal como lo guardó la auditoría en el `detalle` (criterio 36): `totalAnulado` en las anulaciones,
  * `monto` en los descuentos, `valorReferencial` en las cortesías y `total` en las notas de crédito. Texto decimal con 2

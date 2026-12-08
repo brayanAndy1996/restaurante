@@ -142,7 +142,7 @@ Decisiones del usuario del 2026-12-08 sobre los pendientes (a), (b) y (d). Dise�
 
 ### Fase A · Firmas (backend)
 
-- [ ] T39 · backend · Lo mínimo para que las pruebas de la fase B compilen y corran, sin implementar reglas:
+- [x] T39 · backend · Lo mínimo para que las pruebas de la fase B compilen y corran, sin implementar reglas:
   - `CODIGOS_ERROR` con `EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA` (`packages/contratos/src/errores.ts`), y `pnpm build:compartidos`;
   - `EXPORTACIONES_SIMULTANEAS` y `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` en `entornoSchema`, con sus valores por defecto (2 y 30 000) y sus rangos;
   - en `packages/dominio/src/reportes/control.ts`, `TIPO_NOTA_CAMBIO_A_FACTURA` y la firma de `esCambioAFactura`, que lanza `Error('No implementado')` (exportada por `@restaurante/dominio/reportes`; `montoDeDetalle` y `descripcionDeDetalle` todavía no la llaman);

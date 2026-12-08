@@ -8,6 +8,8 @@ export const SQLSTATE = {
   FALLA_DE_SERIALIZACION: '40001',
   /** `40P01`: la base abortó la transacción para romper un abrazo mortal; se puede reintentar. */
   ABRAZO_MORTAL: '40P01',
+  /** `57014`: la base canceló la sentencia (por ejemplo, por pasar el `statement_timeout`); la transacción queda abortada. */
+  SENTENCIA_CANCELADA: '57014',
 } as const;
 
 interface ErrorPg {

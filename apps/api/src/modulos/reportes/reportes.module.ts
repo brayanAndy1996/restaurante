@@ -13,6 +13,7 @@ import { ReporteComprobantesService } from './comprobantes.service';
 import { ControlReporteController } from './control.controller';
 import { ReporteControlService } from './control.service';
 import { CursorDeReportes } from './cursor';
+import { CupoDeExportaciones } from './excel/cupo-de-exportaciones';
 import { ExportacionService } from './excel/exportacion.service';
 import { InventarioReporteController } from './inventario.controller';
 import { ReporteInventarioService } from './inventario.service';
@@ -64,6 +65,7 @@ import { ReporteVentasService } from './ventas.service';
     ReporteControlService,
     ReporteInventarioService,
     ReporteComprobantesService,
+    CupoDeExportaciones,
     ExportacionService,
   ],
 })

@@ -48,6 +48,17 @@ export const PSE_TIMEOUT_MS_POR_DEFECTO = 30_000;
 /** El mayor `PSE_TIMEOUT_MS` que se admite; de él sale la expiración de los trabajos de la cola (criterio 125). */
 export const PSE_TIMEOUT_MS_MAXIMO = 120_000;
 
+/** Exportaciones a Excel en curso a la vez por instancia si no se define `EXPORTACIONES_SIMULTANEAS` (9c, criterio 86). */
+export const EXPORTACIONES_SIMULTANEAS_POR_DEFECTO = 2;
+/** El mayor `EXPORTACIONES_SIMULTANEAS` que se admite. */
+export const EXPORTACIONES_SIMULTANEAS_MAXIMO = 10;
+/** Tope de tiempo por sentencia de la exportación si no se define `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` (9c, criterio 90). */
+export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_POR_DEFECTO = 30_000;
+/** El menor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite. */
+export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MINIMO = 100;
+/** El mayor `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` que se admite. */
+export const EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MAXIMO = 300_000;
+
 /**
  * Valor de `CLAVE_CIFRADO` con `NODE_ENV` `development` o `test` si no se define (32 bytes en base64). Solo sirve para
  * desarrollo y pruebas: en producción es obligatoria.
@@ -115,6 +126,19 @@ const entornoSchema = z.object({
   PADRON_RUC_URL: z.string().optional(),
   R2_BUCKET_COMPROBANTES: z.string().optional(),
   ARCHIVOS_COMPROBANTES_DIRECTORIO: z.string().optional(),
+  // Exportación a Excel (historia 009, entrega 9c, criterios 86 y 90).
+  EXPORTACIONES_SIMULTANEAS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(EXPORTACIONES_SIMULTANEAS_MAXIMO)
+    .default(EXPORTACIONES_SIMULTANEAS_POR_DEFECTO),
+  EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS: z.coerce
+    .number()
+    .int()
+    .min(EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MINIMO)
+    .max(EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_MAXIMO)
+    .default(EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS_POR_DEFECTO),
 });
 
 type EntornoLeido = z.infer<typeof entornoSchema>;
