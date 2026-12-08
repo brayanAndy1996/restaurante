@@ -36,6 +36,26 @@
  *     sentencias). Se rechaza si el texto cambia con él; si no cambia (sin `$`), no hace nada y pasa como antes (Sequelize genera
  *     `{ query, bind: [] }` en algunos `INSERT`).
  *   Las consultas marcadas `sinEmpresa` se salen de esto: solo valen con su texto fijo exacto, así que no se transforman.
+ * - OPCIONES (alcance: la guarda protege contra errores y opciones ordinarias; el acceso crudo lo prohíbe la regla de lint, ver
+ *   spec 001): Sequelize usa las opciones de la llamada para algo más que ejecutar el texto revisado, y tres de ellas llevan a la base
+ *   o a quien llama algo que la guarda no revisó. La instantánea las neutraliza ANTES de que la guarda decida, de modo que lo que se
+ *   revisa es lo que sale y nada de lo que se entrega al llamador lleva la transacción ni su conexión:
+ *   · `logging` (V1): Sequelize llama `options.logging(mensaje, opciones)` con LAS opciones, y `opciones.transaction.connection` es el
+ *     `pg.Client` de la transacción (el mismo callback se llama como método de `opciones`, con `this` igual a ellas). Un `logging`
+ *     del llamador (por ejemplo `console.log` para depurar una consulta, también con los métodos de modelo) se sustituye por un
+ *     envoltorio que solo le entrega el mensaje (y el tiempo, con `benchmark`), sin `this` ni opciones; sin `logging` se queda el
+ *     de la instancia (apagado). `benchmark` y `logQueryParameters` solo cambian lo que se registra y se dejan.
+ *   · `searchPath` (V3): con `dialectOptions.prependSearchPath` Sequelize antepone `SET search_path to <searchPath>;` SIN escapar.
+ *     Se quita `searchPath` y se manda `supportsSearchPath: false`, con lo que Sequelize no antepone nada aunque la instancia lo
+ *     tenga activado.
+ *   · `includeAliases` y `minifyAliases` (V3): con `minifyAliases` en la instancia, `Query.run` hace `replace` sobre el texto con
+ *     `includeAliases`. Se quitan de las opciones de la llamada.
+ *   · `completesTransaction` (V2f): es la opción con la que Sequelize permite una sentencia sobre una transacción ya terminada
+ *     (`commit()` y `rollback()` la ponen ellos mismos). Se quita siempre; solo la guarda la devuelve en el `COMMIT`/`ROLLBACK`
+ *     que ella misma dejó pasar (el cierre propio, o el de una transacción abierta que nadie autorizó).
+ *   Además, si la propia instancia tiene activados `minifyAliases` o `dialectOptions.prependSearchPath` (opciones globales que
+ *   reescriben el texto después de la guarda) se rechaza toda consulta con `ConsultaProhibidaError`: no se puede asegurar que lo
+ *   revisado sea lo que sale, y fallar cerrado es mejor que una consulta silenciosamente distinta.
  * - El texto sale como `string` (ya transformado y recortado) o, si la entrada era un objeto sin texto analizable o la consulta es
  *   `sinEmpresa`, como un objeto nuevo y congelado `{ query, values?, bind? }`. Nunca el objeto del llamador.
  */
@@ -224,6 +244,62 @@ function aplicarBind(
   return { texto: final, parametros };
 }
 
+/** Opciones de Sequelize que existen en tiempo de ejecución y que los tipos no conocen (las que esta instantánea neutraliza). */
+interface OpcionesNeutralizables {
+  logging?: unknown;
+  searchPath?: unknown;
+  supportsSearchPath?: boolean;
+  includeAliases?: unknown;
+  minifyAliases?: unknown;
+  completesTransaction?: unknown;
+}
+
+/**
+ * Opciones globales de la instancia que Sequelize aplica DESPUÉS de la guarda y que reescriben el texto (`prependSearchPath` antepone
+ * `SET search_path…`; `minifyAliases` hace `replace` sobre él). Con una de ellas activa no se puede afirmar que lo revisado sea lo que
+ * sale, así que se rechaza la consulta.
+ */
+function rechazarOpcionesGlobalesQueReescriben(sequelize: Sequelize): void {
+  const { options } = sequelize as unknown as {
+    options?: { minifyAliases?: unknown; dialectOptions?: { prependSearchPath?: unknown } | null };
+  };
+  if (options?.minifyAliases || options?.dialectOptions?.prependSearchPath) {
+    throw new ConsultaProhibidaError(
+      'La instancia de Sequelize tiene activada una opción global (minifyAliases o dialectOptions.prependSearchPath) que reescribe ' +
+        'el texto de la consulta después de la guarda: se rechaza porque el texto revisado no sería el que recibe PostgreSQL',
+    );
+  }
+}
+
+/**
+ * Envoltorio de `logging`: al callback del llamador solo le llegan el mensaje y, con `benchmark`, el tiempo; nunca las opciones
+ * (`opciones.transaction.connection` es el `pg.Client`) ni `this` (Sequelize llama `options.logging(…)` como método de ellas).
+ */
+function envolverLogging(logging: unknown): unknown {
+  const destino =
+    logging === true
+      ? console.log
+      : typeof logging === 'function'
+        ? (logging as (...a: unknown[]) => unknown)
+        : undefined;
+  if (destino === undefined) return logging === undefined ? undefined : false;
+  return (...argumentos: unknown[]): void => {
+    const visibles = argumentos.filter((a) => typeof a === 'string' || typeof a === 'number');
+    Reflect.apply(destino, undefined, visibles);
+  };
+}
+
+/** Quita o neutraliza de las opciones de la llamada lo que lleva a la base o al llamador algo que la guarda no revisó. */
+function neutralizarOpciones(opciones: OpcionesNeutralizables): void {
+  delete opciones.searchPath;
+  delete opciones.includeAliases;
+  delete opciones.minifyAliases;
+  delete opciones.completesTransaction;
+  opciones.supportsSearchPath = false;
+  if (opciones.logging === undefined) delete opciones.logging;
+  else opciones.logging = envolverLogging(opciones.logging);
+}
+
 /** Toma la instantánea de una llamada `query(sql, opciones)`; ver la nota del archivo. */
 export function tomarInstantanea(
   sql: unknown,
@@ -232,6 +308,8 @@ export function tomarInstantanea(
 ): InstantaneaConsulta {
   // Un solo spread: cada propiedad de las opciones (también las que sean getters) se lee una vez.
   const copiaOpciones = { ...((opciones ?? {}) as OpcionesInstantanea) };
+  rechazarOpcionesGlobalesQueReescriben(sequelize);
+  neutralizarOpciones(copiaOpciones as OpcionesNeutralizables);
   if (copiaOpciones.replacements !== undefined) {
     copiaOpciones.replacements = copiarParametros(
       copiaOpciones.replacements,

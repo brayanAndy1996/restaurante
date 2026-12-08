@@ -16,9 +16,16 @@
  * por un módulo queda anotada pero sin autorizar: solo puede mandar las sentencias de control de su propia conexión (abrirse y
  * cerrarse) y toda otra consulta recibe el rechazo de siempre.
  *
+ * Transacción hija (alcance: la guarda protege contra errores y opciones ordinarias; el acceso crudo lo prohíbe la regla de lint,
+ * ver spec 001): `sequelize.transaction({ transaction: padre })` crearía una `Transaction` con `parent` y la conexión del padre, que
+ * además se anota en `padre.savepoints`; por ella pasarían `COMMIT`/`ROLLBACK` sobre la transacción del padre (la de otra petición,
+ * incluso). Por eso se rechaza ANTES de crearla (nada queda en `padre.savepoints`) y no se anota ninguna que tenga `parent`. Los
+ * `SAVEPOINT` ya los rechazaban las guardas: ninguna operación del núcleo anida transacciones.
+ *
  * Este archivo no sale por el `index.ts` de la carpeta.
  */
 import { Transaction, type Sequelize, type TransactionOptions } from 'sequelize';
+import { ConsultaProhibidaError } from './errores';
 
 const abiertas = new WeakSet<object>();
 
@@ -44,7 +51,18 @@ export function instalarRegistroDeTransacciones(sequelize: Sequelize): void {
       funcion = opciones;
       opciones = undefined;
     }
-    const transaccion = new Transaction(sequelize, opciones ?? {}) as TransaccionAbrible;
+    // Una sola lectura de cada opción (un getter o un cambio posterior no deben cambiar lo que se revisó).
+    const copia: TransactionOptions = { ...(opciones ?? {}) };
+    if ((copia as { transaction?: unknown }).transaction) {
+      throw new ConsultaProhibidaError(
+        'No se puede abrir una transacción dentro de otra (transaction: padre, savepoint): cada operación usa una sola transacción, ' +
+          'que abre y cierra ContextoEmpresa.ejecutar u OperacionPlataforma',
+      );
+    }
+    const transaccion = new Transaction(sequelize, copia) as TransaccionAbrible;
+    if ((transaccion as unknown as { parent?: unknown }).parent) {
+      throw new ConsultaProhibidaError('Una transacción con padre (savepoint) no está permitida');
+    }
     abiertas.add(transaccion);
     await transaccion.prepareEnvironment(false);
     if (funcion === undefined) return transaccion;

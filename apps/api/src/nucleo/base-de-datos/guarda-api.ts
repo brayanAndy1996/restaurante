@@ -115,6 +115,19 @@ function esDuracionValida(valor: unknown): boolean {
  *    otra empresa se lanza `ContextoEmpresaAusenteError`. La única excepción son las sentencias de control sobre una transacción
  *    abierta por la instancia que todavía nadie autorizó (abrirla, o cerrar una que nadie autorizó): no leen ni escriben datos.
  *
+ * 10. Opciones ordinarias de Sequelize (alcance: la guarda protege contra errores y opciones ordinarias; el acceso crudo lo prohíbe la
+ *    regla de lint, ver spec 001). Ninguna opción de la llamada puede llevar a la base ni al llamador algo que la guarda no revisó:
+ *    · `logging`: el callback del llamador solo recibe el mensaje, nunca las opciones (con `transaction.connection`, el `pg.Client`)
+ *      ni `this`; vale también para los métodos de modelo (`findAll`, `update`…), que llegan aquí con `logging`.
+ *    · `searchPath`, `includeAliases` y `minifyAliases` se quitan de la llamada y se manda `supportsSearchPath: false`; si la propia
+ *      instancia tiene activos `minifyAliases` o `dialectOptions.prependSearchPath`, toda consulta se rechaza (ver
+ *      `instantanea-consulta.ts`): el texto que sale es el revisado.
+ *    · `completesTransaction` del llamador se ignora: solo la guarda la pone, en el `COMMIT`/`ROLLBACK` que deja pasar (el cierre
+ *      propio de `ContextoEmpresa.ejecutar` o el de una transacción abierta que nadie autorizó).
+ *    · Transacción hija: `sequelize.transaction({ transaction: padre })` se rechaza al crearla (`transacciones-abiertas.ts`), de modo
+ *      que no queda en `padre.savepoints`, y toda sentencia sobre una transacción con `parent` se rechaza aquí. Las sentencias de
+ *      control solo pasan por una transacción con conexión propia: ni hija ni autorizada (salvo el cierre propio).
+ *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
  * cualquiera de las dos instancias, el registro de transacciones autorizadas (`autorizadas`) y la cola de sentencias por
@@ -183,6 +196,13 @@ export function instalarGuardaApi(
         'La transacción no es una que haya abierto la conexión de la API: solo se aceptan las abiertas con sequelize.transaction()',
       );
     }
+    // V2: una transacción hija (savepoint) comparte la conexión de su padre; ni existe (`transacciones-abiertas.ts` no la deja crear)
+    // ni se acepta aquí: por ella pasarían `COMMIT`/`ROLLBACK` sobre la transacción del padre, que puede ser la de otra petición.
+    if (transaccion.parent) {
+      throw new ContextoEmpresaAusenteError(
+        'Una transacción dentro de otra (savepoint) no está permitida: toda sentencia usa la transacción de su propia operación',
+      );
+    }
     // F4: una transacción explícita tiene que ser la del contexto actual o un envío propio de `ContextoEmpresa`; si no, solo
     // pasan las sentencias de control sobre una transacción abierta que nadie autorizó (no leen ni escriben datos).
     if (
@@ -198,12 +218,16 @@ export function instalarGuardaApi(
     opts.transaction = transaccion;
 
     if (esControlDeTransaccion(texto)) {
+      // Solo pasan por una transacción con conexión propia (sin padre, ver arriba) y, ya autorizada, solo el cierre propio.
       // Abrir la transacción (`START TRANSACTION`) pasa antes de la autorización. Ya autorizada, solo
       // el cierre propio de `ContextoEmpresa.ejecutar` puede mandar `COMMIT` o `ROLLBACK` (22b).
       const cierra = /^(COMMIT|ROLLBACK);?$/i.test(texto ?? '');
       if (autorizadas.has(transaccion) && !(cierra && estaCerrandoPropio(transaccion))) {
         throw new ConsultaProhibidaError(PROHIBIDO_CONTROLAR);
       }
+      // `completesTransaction` (la opción que deja a Sequelize mandar una sentencia sobre una transacción ya terminada) no la
+      // pone el llamador: la instantánea la quitó y solo se devuelve a este cierre, que la guarda acaba de dejar pasar.
+      if (cierra) opts.completesTransaction = true;
       return cola.ejecutar(transaccion, () => consultar(sql, opts));
     }
     if (transaccion.finished && !opts.completesTransaction) throw new ContextoEmpresaAusenteError();

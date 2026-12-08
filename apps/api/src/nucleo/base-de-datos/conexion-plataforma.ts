@@ -28,6 +28,13 @@
  * de otra operación de plataforma que corra a la vez. Las sentencias de control solo pasan para una transacción abierta por esta
  * instancia y todavía sin autorizar (abrirla) o, una vez autorizada, para el cierre propio (`confirmar`/`revertir`).
  *
+ * Opciones ordinarias de Sequelize (alcance: la guarda protege contra errores y opciones ordinarias; el acceso crudo lo prohíbe la
+ * regla de lint, ver spec 001): la instantánea (`instantanea-consulta.ts`) neutraliza `logging` (el callback solo recibe el mensaje,
+ * nunca la transacción ni su conexión), `searchPath`, `includeAliases`, `minifyAliases` y `completesTransaction`, y rechaza toda
+ * consulta si la instancia tiene activos `minifyAliases` o `dialectOptions.prependSearchPath`. `completesTransaction` solo la
+ * devuelve esta guarda al `COMMIT`/`ROLLBACK` que deja pasar (`confirmar`/`revertir`, o el rollback de una apertura fallida). Una
+ * transacción hija (`sequelize.transaction({ transaction: padre })`) no se puede crear ni se acepta aquí.
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".
@@ -212,6 +219,13 @@ export class ConexionPlataforma {
           'La transacción no es una que haya abierto la conexión de plataforma: solo se aceptan las abiertas con sequelize.transaction()',
         );
       }
+      // V2: una transacción hija (savepoint) comparte la conexión de su padre; no se puede crear (`transacciones-abiertas.ts`) y,
+      // si aun así llegara una, no pasa ninguna sentencia: por ella saldrían `COMMIT`/`ROLLBACK` sobre la transacción del padre.
+      if (transaccion.parent) {
+        throw new OperacionPlataformaAusenteError(
+          'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma',
+        );
+      }
       const autorizada = this.autorizadas.has(transaccion);
       if (esControlDeTransaccion(texto) || texto === SQL_SOLO_LECTURA) {
         // `START TRANSACTION` y `SET TRANSACTION …` solo abren la transacción; `COMMIT` y
@@ -220,6 +234,8 @@ export class ConexionPlataforma {
         if (autorizada && !(cierra && this.cerrando.has(transaccion))) {
           throw new ConsultaProhibidaError(PROHIBIDO_CERRAR);
         }
+        // `completesTransaction` no la pone el llamador (la instantánea la quitó): solo se devuelve al cierre que se deja pasar.
+        if (cierra) opts.completesTransaction = true;
         return this.cola.ejecutar(transaccion, () => consultar(sql, opts));
       }
       if (texto === undefined || contieneControlDeTransaccion(texto)) {
