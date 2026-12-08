@@ -1,6 +1,6 @@
 # 009 · Plan técnico
 
-Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 9a completa y después 9b. **Estado (2026-12-07):** 9a cerrada: implementada, atacada en dos rondas (la segunda sin fallas) y verificada en T23. 9b cerrada: implementada, atacada en dos rondas (la segunda sin fallas), revisada en T36 y verificada en T37. Los nombres de esta sección son los del código de 9a.
+Entregas 9a (ventas y control) y 9b (stock, comprobantes y Excel). Los números entre paréntesis son criterios de `spec.md`; "pregunta N" remite a "Preguntas abiertas" y "decisión N" a "Decisiones del especificador". Se ejecuta 9a completa y después 9b. **Estado (2026-12-07):** 9a cerrada: implementada, atacada en dos rondas (la segunda sin fallas) y verificada en T23. 9b cerrada: implementada, atacada en dos rondas (la segunda sin fallas), revisada en T36 y verificada en T37. Los nombres de esta sección son los del código de 9a. **Actualización (2026-12-08):** se suma la entrega 9c (criterios 78 a 92), con su diseño en «Entrega 9c» al final de este archivo; especificada, pendiente de aprobación.
 
 ## Módulos afectados
 
@@ -258,3 +258,128 @@ Consultas por petición (no dependen del volumen, criterio 10): resumen, 2 de fa
 - Corrección ajena a 9b que encontró el E2E: `75216f2` (Inventario: la búsqueda del ingreso de un documento repetido desde el día anterior).
 
 La medición del Excel de 20 000 comprobantes (C6, T29) es anterior al cambio de keyset de F1 (`bfb970c`) y no se volvió a medir. La descripción del keyset de esa medición vuelve a ser la de entonces (RUC, serie y número).
+
+---
+
+## Entrega 9c (2026-12-08)
+
+Criterios 78 a 92 de `spec.md`. Concreta las decisiones del usuario del 2026-12-08 sobre los pendientes (a), (b) y (d). Sin migraciones, sin rutas nuevas y sin cambios de esquema de respuesta; sí dos códigos de error y dos variables de entorno.
+
+### Módulos afectados
+
+- `packages/dominio/src/reportes/control.ts` (P4):
+  - `TIPO_NOTA_CAMBIO_A_FACTURA = 'CAMBIO_A_FACTURA'` y `esCambioAFactura(accion, detalle)`: `true` si la acción es `emitir_nota_credito` y `detalle.tipoNota` es ese valor (tolerante: un `detalle` que no es objeto da `false`).
+  - `montoDeDetalle`: `null` para un cambio, aunque el `detalle` traiga `total`.
+  - `descripcionDeDetalle`: para un cambio, `«numero» · Cambio a factura de «original.numero» por «factura.numero»`, con los dos recortes del criterio 83 cuando faltan números. Las demás acciones no cambian.
+  - Se exportan por `@restaurante/dominio/reportes` (la PWA no los necesita: recibe la descripción y el monto ya armados).
+- `packages/contratos/src/errores.ts`: `EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA` en `CODIGOS_ERROR`; el comentario de `reintentarEnSegundos` nombra también `EXPORTACION_OCUPADA`.
+- `apps/api`:
+  - `src/config/entorno.ts`: `EXPORTACIONES_SIMULTANEAS` (`z.coerce.number().int().min(1).max(10).default(2)`) y `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` (`min(100).max(300_000).default(30_000)`), con sus constantes `…_POR_DEFECTO`.
+  - Núcleo (P1, criterio 91):
+    - `src/nucleo/fijar-contexto.ts`: `SQL_LIMITAR_DURACION = "SELECT set_config('statement_timeout', $1, true)"` y `LIMITE_DURACION_MS = { minimo: 100, maximo: 300_000 }`.
+    - `src/nucleo/base-de-datos/autorizacion-transaccion.ts`: `registrarLimitePendiente` y `consumirLimitePendiente` (un `WeakSet` de un solo uso, como el del actor).
+    - `src/nucleo/base-de-datos/guarda-api.ts`: una rama para el texto exacto `SQL_LIMITAR_DURACION`, junto a la de `SQL_FIJAR_ACTOR` (ver «Tope de tiempo»).
+    - `src/nucleo/contexto-empresa/contexto-empresa.ts`: `limitarDuracionDeSentencias(ms)`.
+    - `src/nucleo/base-de-datos/errores-pg.ts`: `SQLSTATE.SENTENCIA_CANCELADA = '57014'`.
+  - `src/modulos/facturacion/comprobantes-consulta.service.ts` (P3): `notasDelRango` deja fuera las notas del cambio. `resumenDeTurnos` y `notasQueCuentan` no cambian.
+  - `src/modulos/auditoria/auditoria.service.ts` (P4): `totalesDeControl` no suma el monto de las notas del cambio.
+  - `src/modulos/reportes/` (P1): `excel/cupo-de-exportaciones.ts` (nuevo), `excel/exportacion.service.ts` (cupo, tope y 503), `reportes.module.ts` (el proveedor del cupo con el entorno). `control.service.ts` no cambia: ya usa `montoDeDetalle` y `descripcionDeDetalle`.
+- `apps/app`:
+  - `src/modulos/reportes/exportacion.ts`: `mensajeDeExportacion` con `EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA` (criterio 92).
+  - `src/lib/api.ts`: `EXPORTACION_DEMORADA` en `CODIGOS_503_SIN_REINTENTO`.
+  - `src/modulos/reportes/VentasResumen.tsx`: la línea de ayuda del criterio 85 junto a «Notas de crédito».
+  - `ControlReporte.tsx` no cambia (ya muestra «Sin monto»).
+
+### Nota del cambio fuera de las ventas netas (criterios 78 a 82)
+
+Reportes sigue sin SQL (criterio 45): la regla vive en facturación, que es dueña de `comprobante`. En `notasDelRango`, la condición que se pasa a `notasQueCuentan` (es SQL fijo del servicio) suma:
+
+```sql
+n.sucursal_id = ANY($1::uuid[]) AND n.dia_operativo BETWEEN $2::date AND $3::date
+AND NOT EXISTS (
+  SELECT 1 FROM comprobante f
+   WHERE f.empresa_id = n.empresa_id
+     AND f.reemplaza_a_id = n.afecta_a_id
+     AND f.motivo_reemplazo = 'CAMBIO_A_FACTURA')
+```
+
+- Usa el índice único parcial `(empresa_id, reemplaza_a_id)` de 6b, y por eso hay a lo más una factura de cambio por documento. Como la condición filtra las notas candidatas antes de la cadena de reemplazos, la nota del cambio y su reemisión (que copia `afecta_a_id`) quedan fuera, y también lo que devolvieron (siempre cero: un cambio no tiene devolución). La nota rechazada y reemplazada ya salía por la regla de siempre.
+- Las notas sobre la factura del cambio no cumplen la condición (nadie reemplaza a la factura con `CAMBIO_A_FACTURA`; su reemisión lleva `REEMISION`) y cuentan (criterio 80).
+- `ventas.service.ts` no cambia: `notasCredito`, `devuelto`, `porSucursal.notasCredito` y `ventasNetas` salen de lo que devuelve `notasDelRango`, y el consolidado sigue saliendo de `combinarVentas`.
+- `resumenDeTurnos` (el X, la Z y la lista de turnos) no cambia: suma notas por `turno_id`, y la nota de un cambio no tiene turno (`NotasCreditoService.emitir` le pasa `turno: null` porque `devolucion` está prohibida en `CAMBIO_A_FACTURA`). Si algún día un cambio pudiera llevar devolución, habría que revisar esta decisión con el X (criterio 82); hoy el esquema de entrada lo impide.
+- Medición: la condición agrega una búsqueda por índice por nota del rango. Repetir el escenario del resumen consolidado de «Mediciones» (20 000 comprobantes) con 1 000 notas, 100 de ellas de cambio, y anotar el resultado; la meta sigue siendo menos de 3 s.
+
+### Control (criterio 83)
+
+- `montoDeDetalle` y `descripcionDeDetalle` de dominio, que ya usa `ReporteControlService`, dan el monto `null` y la descripción del cambio: el evento sale armado sin tocar `control.service.ts`.
+- `totalesDeControl` suma en SQL con `CAMPO_DE_MONTO_POR_ACCION`. Para que los totales sigan siendo la suma de los eventos, el `CASE` del monto gana, antes de leer el campo, `WHEN a.accion = 'emitir_nota_credito' AND a.detalle ->> 'tipoNota' = 'CAMBIO_A_FACTURA' THEN NULL`, armado con `TIPO_NOTA_CAMBIO_A_FACTURA` de dominio (la misma fuente que `esCambioAFactura`). `count(*)` no cambia: el cambio cuenta en la cantidad.
+- Filtros y paginado no cambian: el evento sigue siendo `NOTA_CREDITO` y sale de la misma fila de auditoría.
+
+### Cupo de exportaciones (criterios 86 a 89)
+
+`CupoDeExportaciones` (`reportes/excel/cupo-de-exportaciones.ts`, `@Injectable`, una instancia por proceso, en memoria; sin Redis ni tablas, como `TopeDeCreaciones` de 005 y 008):
+
+- `entrar(): () => void`: si hay menos de `EXPORTACIONES_SIMULTANEAS` en curso, suma una y devuelve `soltar`, que resta una sola vez aunque se llame dos veces; si no, lanza `exportacionOcupada()` = `new ErrorAplicacion(429, 'EXPORTACION_OCUPADA', 'Hay otra exportación en curso; inténtalo en unos segundos.', undefined, 5)`. El filtro global ya pone `Retry-After` con `reintentarEnSegundos`, y CORS ya expone `Retry-After`.
+- Sin cola ni espera: el que no entra recibe 429 al instante. La cuenta es síncrona (JavaScript corre en un hilo), así que dos peticiones simultáneas no pueden tomar el mismo lugar.
+- Lugar en el flujo, en `ExportacionService.exportar`, que recibe el alcance ya resuelto:
+
+```
+// Ya pasaron: guardas (401, 409, 403 de rol y de módulo), SoloGetInterceptor (405), PipeZod (400) y el alcance (404, 403).
+const soltar = this.cupo.entrar();                        // 429 sin tocar la base
+try {
+  await this.contexto.limitarDuracionDeSentencias(this.tiempoMaximoMs);
+  const cantidad = await this.comprobantes.contarParaExportar(…);   // 422 si pasa del tope
+  const libro = await armarLibro(…);                         // páginas de 2 000
+  await this.auditoria.registrar(…);
+  return new StreamableFile(…);
+} catch (error) {
+  if (sqlstateDe(error) === SQLSTATE.SENTENCIA_CANCELADA) throw exportacionDemorada();   // 503
+  throw error;
+} finally {
+  soltar();
+}
+```
+
+- **Liberación.** El `finally` cubre 200, 422, 503, cualquier error y el corte del cliente: Nest no cancela el controlador cuando el cliente se va, así que la petición termina y suelta el lugar. El lugar se suelta justo antes del `COMMIT` de la transacción de la petición (lo hace `ContextoEmpresaInterceptor` al volver el controlador); la ventana es la del `COMMIT` de una fila de auditoría y se acepta. El archivo se envía después del `COMMIT`, así que una descarga lenta no retiene ni la conexión ni el lugar.
+- **Lo que no ocupa lugar:** los rechazos anteriores (401 a 404, 405) no llegan al servicio, y el 429 se lanza antes de sumar.
+- **Varias instancias:** el límite es por proceso. Con N instancias, hasta 2N exportaciones a la vez en total; cada instancia protege su propio pool (`DB_POOL_MAX`, 10 por defecto). Un límite global necesitaría una tabla o cerrojos consultivos de PostgreSQL; se descarta por ahora (riesgo aceptado en `spec.md`).
+- **Sin palabras prohibidas en `reportes/`:** el criterio 45 revisa los fuentes de la carpeta (sin comentarios) buscando `SELECT`, `.query(`, `QueryTypes`, `CONEXION_*`, `conexion` y `sequelize`. El cupo, `sqlstateDe` (desde `nucleo/base-de-datos`) y `ContextoEmpresa` no los usan; no nombrar `conexion` en variables ni campos.
+
+### Tope de tiempo (criterios 90 y 91)
+
+La guarda de la API rechaza `SET`, `SET LOCAL` y `set_config` en las transacciones con empresa (criterio 38e de 001 y 002), y así sigue para el código de los módulos. La vía nueva sigue el patrón de `SQL_FIJAR_ACTOR`:
+
+1. `ContextoEmpresa.limitarDuracionDeSentencias(ms)`:
+   - exige un contexto activo con su transacción (`empresaActual()` y `estadoActual().transaccion`; si no, `ContextoEmpresaAusenteError`);
+   - valida que `ms` sea un entero entre 100 y 300 000 (si no, `RangeError`, sin consultar);
+   - una vez por transacción (un `WeakSet` como `conActor`; la segunda vez, `ContextoEmpresaConflictoError`);
+   - `registrarLimitePendiente(transaccion)` y, en el mismo instante, `conexion.query(SQL_LIMITAR_DURACION, { bind: [String(ms)], transaction })`.
+2. En `guarda-api.ts`, una rama antes de las reglas de nombres (como la de `SQL_FIJAR_ACTOR`): si el texto es exactamente `SQL_LIMITAR_DURACION`, exige la transacción autorizada (`ContextoEmpresaAusenteError` si no), consume el pendiente (si no estaba, `ConsultaProhibidaError(PROHIBIDO_NOMBRE)`), exige `bind` de un solo elemento, texto `^[1-9][0-9]*$` entre 100 y 300 000 (si no, `ConsultaProhibidaError`), y la manda por la cola de la transacción. Cualquier otro texto con `set_config` o `SET` sigue cayendo en las reglas de siempre.
+3. `set_config(…, true)` vale hasta el fin de la transacción (`SET LOCAL`): con el `COMMIT` o el `ROLLBACK` la conexión vuelve al pool sin el límite. Nunca se usa la forma de sesión (`is_local` `false`), que se quedaría en la conexión del pool.
+4. Cuando una sentencia pasa el tope, PostgreSQL la cancela con `57014` y la transacción queda abortada. `ExportacionService` lo traduce a `exportacionDemorada()` = `new ErrorAplicacion(503, 'EXPORTACION_DEMORADA', 'La exportación tardó demasiado. Inténtalo en unos minutos o exporta por sucursal.')`, y `ContextoEmpresa.ejecutar` revierte (no hay `conservarCambios`): no queda la fila de auditoría. Se registra un aviso con la cantidad de filas contadas (si se llegó a contar), sin datos de clientes. Un `57014` fuera de la exportación sigue siendo 500, como hoy.
+5. El tope también vale para el `INSERT` de la auditoría y para el `COMMIT`; los dos son de milisegundos.
+
+Por qué no otras vías: un `statement_timeout` por conexión (`dialectOptions`, como `lock_timeout` del pool aparte) cortaría todas las rutas; un pool aparte para las exportaciones sacaría la exportación de la transacción de la petición (su sesión y su actor, que la auditoría necesita); y una función de la base con `set_config` la podría llamar cualquier módulo, contra el criterio 38e.
+
+### Cómo se prueban sin esperar 30 s
+
+- Para detener una exportación sin depender del volumen, la prueba toma desde la conexión de administración (`DATABASE_ADMIN_URL`) `LOCK TABLE comprobante IN ACCESS EXCLUSIVE MODE` dentro de una transacción que suelta cuando quiere. Las guardas, la sesión y el alcance no leen `comprobante`, así que la exportación llega al cupo y se detiene en `contarParaExportar`. Un 429 responde aunque la tabla esté bloqueada, porque no la lee. La pool principal no tiene `lock_timeout`, así que lo único que corta la espera es el `statement_timeout`.
+- La prueba del tope arranca su app con `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS=300` (y la del aislamiento con `DB_POOL_MAX=3`), fijando las variables en `process.env` antes de `crearAplicacion` y devolviéndolas al terminar, en un archivo propio para no afectar a los demás.
+- La de «el límite no sale de la transacción» usa la menor `DB_POOL_MAX` con la que arranque la API (1 si se puede) para que la petición siguiente use la misma conexión.
+- Riesgo de las pruebas: el bloqueo de toda la tabla detiene también los cobros y reportes de las demás pruebas del mismo archivo; cada caso suelta el bloqueo en un `finally`.
+
+### PWA (criterios 85 y 92)
+
+- `mensajeDeExportacion`: `EXPORTACION_OCUPADA` → `{ titulo: 'Hay otra exportación en curso', texto: 'Inténtalo en unos segundos.' }`; `EXPORTACION_DEMORADA` → `{ titulo: 'El archivo tardó demasiado en prepararse', texto: 'Inténtalo en unos minutos' + (sin sucursal: ' o elige una sucursal arriba para exportar de a una') + '.' }`.
+- `descargarExportacion` sigue con `reintentos: 0`. `EXPORTACION_DEMORADA` se suma a `CODIGOS_503_SIN_REINTENTO`, por si otra llamada lo recibe.
+- `VentasResumen`: la línea de ayuda bajo «Notas de crédito». Sin librerías nuevas; el pedazo inicial no crece (criterio 77).
+- Pruebas no protegidas en `apps/app/test/reportes-9b-logica.spec.ts` (mensajes) y en la prueba de la pantalla del resumen.
+
+### Riesgos de 9c
+
+| Riesgo | Mitigación |
+| --- | --- |
+| La rama nueva de la guarda abre una puerta para cambiar la sesión | Texto exacto, registro de un solo uso del núcleo, un solo parámetro (`statement_timeout`), local a la transacción y con valor acotado; las protegidas de la guarda de 001 y 002 siguen en verde; el criterio 91 tiene pruebas propias y es blanco del ataque |
+| La condición de facturación deja fuera una nota que sí devolvió dinero | La nota del cambio no admite devolución (006, criterio 144) y la condición mira solo `motivo_reemplazo = 'CAMBIO_A_FACTURA'`; las notas sobre la factura del cambio cuentan (criterio 80); propiedad en P3c |
+| El cupo no se libera en algún camino y bloquea las exportaciones de la instancia hasta reiniciar | `finally` único alrededor de todo lo que sigue a `entrar`; pruebas del criterio 88 (422, 503, corte del cliente, serie de diez) |
+| Pruebas protegidas de 9b que lanzan más de dos exportaciones a la vez | Las actualiza test-writer en la fase B de 9c (`tasks.md`, T40) |

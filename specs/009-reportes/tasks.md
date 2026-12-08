@@ -8,6 +8,8 @@ Cada tarea indica su rol y los criterios de `spec.md` que cubre. Ruta crítica c
 
 **Nombres.** `T` son tareas de implementación, revisión y cierre; `P1` a `P4`, las pruebas protegidas (con sufijo `a` o `b` según la entrega); `R1`, la confirmación en rojo del tester.
 
+**Actualización (2026-12-08, 9c):** se suma la entrega 9c (criterios 78 a 92), después del cierre de 9b, con las tareas T39 a T51, la confirmación en rojo R3 y las pruebas protegidas P1c, P3c y P4c. Lleva pruebas protegidas: P3 (78 a 82), P4 (83, y que los rechazos 429 y 503 no auditen) y P1 (86 a 91). Los criterios 84, 85 y 92 llevan las pruebas que decida quien implementa.
+
 ---
 
 ## Entrega 9a · Ventas y control · 9a cerrada (2026-12-07)
@@ -131,3 +133,77 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 - [x] T38 · documentador · Commit de cierre de 9b y documentación; el orquestador lleva "Cambios propuestos a los documentos compartidos" a los documentos (paso 8).
 
 **Cierre de 9b (T37, 2026-12-07).** Suite completa de la API en tres grupos: 7704/7704 (406 archivos) sobre `85c1bca`. Dominio 1629, contratos 552, UI 113, PWA 1851 y web 294 de 295 (la falla es la prueba conocida del reloj, `apps/web/test/pedido-web.spec.tsx`, ajena a 009). E2E 117/117. Presupuesto de la PWA: 164.3 kB gzip de 170 kB.
+
+---
+
+## Entrega 9c · Cierre de pendientes (2026-12-08)
+
+Decisiones del usuario del 2026-12-08 sobre los pendientes (a), (b) y (d). Diseño en `plan.md`, «Entrega 9c». El pendiente (b) (notas en negativo en el Excel) no lleva tareas: se cerró en `spec.md` sin código. Ruta crítica (`spec.md`, «Clasificación de ruta crítica»): P3 (78 a 82), P4 (83 y los rechazos sin auditoría de 86 y 90) y P1 (86 a 91).
+
+### Fase A · Firmas (backend)
+
+- [ ] T39 · backend · Lo mínimo para que las pruebas de la fase B compilen y corran, sin implementar reglas:
+  - `CODIGOS_ERROR` con `EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA` (`packages/contratos/src/errores.ts`), y `pnpm build:compartidos`;
+  - `EXPORTACIONES_SIMULTANEAS` y `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS` en `entornoSchema`, con sus valores por defecto (2 y 30 000) y sus rangos;
+  - en `packages/dominio/src/reportes/control.ts`, `TIPO_NOTA_CAMBIO_A_FACTURA` y la firma de `esCambioAFactura`, que lanza `Error('No implementado')` (exportada por `@restaurante/dominio/reportes`; `montoDeDetalle` y `descripcionDeDetalle` todavía no la llaman);
+  - `ContextoEmpresa.limitarDuracionDeSentencias(ms)`, que lanza `Error('No implementado')`; `CupoDeExportaciones` con `entrar()`, que lanza `Error('No implementado')`, registrado en `ReportesModule` y **sin** llamarlo desde `ExportacionService`.
+  
+  Ninguna exportación ni reporte cambia de comportamiento en esta fase: la suite sigue en verde. (criterios 86, 90, 91, firmas)
+
+### Fase B · Pruebas primero (ruta crítica de 9c)
+
+Mismas reglas que las fases B de 9a y 9b: test-writer escribe a partir de `spec.md` (criterios 78 a 92 y las notas «Actualización (9c)») y de los contratos públicos, sin mirar la implementación de 9c. Los archivos nuevos llevan `// spec: 009-reportes (pruebas protegidas)` y viven en `apps/api/test/reportes-critica/` (salvo el de dominio, en `packages/dominio/test/reportes/`). Datos por las rutas de la API (cobros, notas de crédito con `CAMBIO_A_FACTURA`, rechazos del PSE de prueba, reemisiones); por SQL solo el `LOCK TABLE` de las pruebas del cupo y del tope (con la conexión de administración, soltado siempre en un `finally`). Los nombres de archivo son sugeridos.
+
+- [ ] P3c · test-writer · `9c-cambio-a-factura-ventas.spec.ts`:
+  - qué nota es del cambio: la que emitió el cambio y su reemisión sí; las notas sobre la factura del cambio y las de otra boleta, no (78);
+  - el ejemplo del criterio 79: la respuesta del resumen de S1 igual antes y después del cambio (salvo `generadoEn`), con la devolución de 1 Lomo (`notasCredito { 1, "28.00", "28.00" }`, `ventasNetas "282.14"`), el consolidado (`ventasNetas "351.34"`, igual a la suma de sucursales) y el cambio emitido el día D+1 sobre una boleta del día D (79);
+  - `ventas`, `porTipo` (sin `FACTURA`), `porDia`, `porTipoOrden`, `porCanal`, productos y mozos iguales; la devolución sobre la factura del cambio sí cuenta (`notasCredito { 2, "56.00", "56.00" }`, `ventasNetas "254.14"`) (80);
+  - nota del cambio rechazada sin reemisión, rechazada y reemitida, factura del cambio rechazada y reemitida, cambio sobre la reemisión de una boleta rechazada: `ventas` y `notasCredito` iguales a los de antes del cambio en cada paso (81);
+  - el X de T1 (`ventas`, `notasCredito`, `esperado`) y su fila de `GET /reportes/ventas/turnos` iguales antes y después del cambio, y la fila igual al X (82);
+  - propiedad: con ventas al azar en S1 y S3, algunas cambiadas a factura y algunas con devoluciones (sobre boletas y sobre facturas de cambio), `notasCredito.total` = Σ de las notas que no son del cambio (calculado en la prueba a partir de lo que respondieron las rutas de 006) y `ventasNetas` = `ventas.total` − ese total (78 a 80).
+  (criterios 78 a 82)
+- [ ] P4c · test-writer ·
+  - `packages/dominio/test/reportes/9c-cambio-a-factura.spec.ts`: `esCambioAFactura` (sí con `tipoNota: 'CAMBIO_A_FACTURA'`; no con `ANULACION`, `DEVOLUCION`, otra acción o un `detalle` que no es objeto); `montoDeDetalle` `null` para un cambio aunque traiga `total`; `descripcionDeDetalle` con los tres formatos del criterio 83; las notas `ANULACION` y `DEVOLUCION` como antes.
+  - `apps/api/test/reportes-critica/9c-cambio-a-factura-control.spec.ts`: el ejemplo del criterio 83 (evento único `NOTA_CREDITO` con `monto: null`, la descripción exacta, solicitante, autorizador y `conClave` con y sin clave del Supervisor); `totales[NOTA_CREDITO]` con la cantidad +1 y el monto sin cambio, y `monto` = Σ `monto` de los eventos del filtro con cambios, anulaciones y devoluciones mezclados; el filtro `tipo=NOTA_CREDITO` lo incluye; reemitir la nota del cambio no agrega eventos.
+  (criterio 83)
+- [ ] P1c · test-writer ·
+  - `9c-exportacion-cupo.spec.ts`: con `comprobante` bloqueada y dos exportaciones de A detenidas, una tercera de A y una de B responden 429 `EXPORTACION_OCUPADA` en menos de 1 s, con `Retry-After: 5`, `reintentarEnSegundos: 5`, sin archivo, sin datos de ninguna empresa y sin fila de auditoría; al soltar, las dos primeras responden 200 con exactamente dos filas `exportar_comprobantes` nuevas (86); el orden de rechazos con el cupo lleno: sin sesión 401, Supervisor 403, `mes=2026-13` 400, `sucursalId` de B 404, `HEAD` 405, ninguno 429 ni ocupa lugar; 50 rechazos 429 seguidos no impiden la siguiente exportación (87); diez exportaciones en serie 200; dos a la vez 200 después de un 422 y después de un 503; corte del cliente con la exportación detenida y, a lo más 5 s después de soltar el bloqueo, dos a la vez 200 (88); con `DB_POOL_MAX=3`, dos exportaciones de A detenidas y `GET /reportes/control` de B y de A 200 en menos de 2 s (89); con sucursales suspendidas, el cupo funciona igual (73 actualizado).
+  - `9c-exportacion-tiempo.spec.ts` (app propia con `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS=300`): con `comprobante` bloqueada 2 s, 503 `EXPORTACION_DEMORADA` antes de soltar el bloqueo, con el mensaje exacto, sin detalles de PostgreSQL, sin archivo y sin fila de auditoría; sin bloqueo, 200; con el pool más chico con el que arranque la API, después de un 200 y de un 503, `GET /reportes/ventas/resumen` con `comprobante` bloqueada 1 s responde 200 (el límite no se queda en la conexión) (90).
+  - `9c-guarda-duracion.spec.ts`: `limitarDuracionDeSentencias` sin contexto (`ContextoEmpresaAusenteError`), con 99, 300 001, 1,5, `NaN` o texto (`RangeError`, sin consultar), dos veces en la misma transacción (`ContextoEmpresaConflictoError`); con 500 ms, `SELECT current_setting('statement_timeout')` dentro del mismo contexto da `500ms` y `SELECT pg_sleep(1)` se cancela con `57014`, y en un contexto nuevo (con la misma conexión, pool de una) vuelve al valor por defecto y `pg_sleep(1)` termina (hoy la guarda no prohíbe `current_setting` ni `pg_sleep`; si T42 los prohibiera, usar el `LOCK TABLE` de las otras pruebas para tener una sentencia que espere); el texto exacto `SQL_LIMITAR_DURACION` mandado por el código de un contexto (sin registro), con `is_local` `false`, con `search_path`, `app.empresa_id` o `role`, con bind fuera de rango, no numérico o con dos elementos, y `SET LOCAL statement_timeout = 100` reciben `ConsultaProhibidaError` sin llegar a la base; `empresa_actual()` igual antes y después de fijar el tope (91). Si `pg_sleep` también lo rechaza la guarda, usar el `LOCK TABLE` de las otras pruebas para tener una sentencia que espere.
+  (criterios 86 a 91)
+- [ ] T40 · test-writer · **Pruebas protegidas existentes que fijan el comportamiento viejo** y que el propio test-writer actualiza en esta fase (nadie más las toca), sin debilitar lo demás que comprueban:
+  - `apps/api/test/reportes-critica/ventas-resumen.spec.ts`, caso «criterio 12: un cambio a factura crea una nota y una factura de cambio que no son ventas»: hoy exige `r.notasCredito.cantidad` = `durante.notasCredito.cantidad + 1`; pasa a exigir `r.notasCredito` igual a `durante.notasCredito` y `r.ventasNetas` igual a `durante.ventasNetas` (A, criterio 79).
+  - `apps/api/test/reportes-critica/aislamiento-exportacion.spec.ts`, caso «20 exportaciones de A y B a la vez, con un pool de 2 conexiones: cada archivo trae solo lo de su empresa y las mismas filas que pedido de a uno»: en la ráfaga, cada respuesta es 200 o 429 `EXPORTACION_OCUPADA` (al menos dos 200), y el cuerpo de cada 429 no trae marcas ni ids de ninguna empresa; cada 429 se repite (en serie) hasta su 200, y los 20 archivos se comprueban como hoy (B, criterio 72).
+  - `apps/api/test/reportes-critica/exportacion-auditoria.spec.ts`, caso «seis exportaciones a la vez dejan exactamente seis filas, cada una con las filas de su archivo»: las que reciben 429 no dejan fila; se repiten hasta tener seis 200, y siguen siendo exactamente seis filas nuevas, una por archivo (B, criterio 71).
+  - `apps/api/test/reportes-critica/alcance-reportes-9b.spec.ts`, caso «la exportación (consolidada y de una sucursal suspendida) y el estado del mes responden igual que antes de suspender»: los dos `Promise.all(consultas.map(archivo))` lanzan tres exportaciones a la vez y exigen 200 en todas; pasan a pedirse en serie (B, criterio 73).
+  - Sin cambio, pero en el límite: `alcance-reportes-9b.spec.ts`, «con sucursalId el nombre del archivo lleva la sucursal y el mes», lanza dos a la vez; entra con el valor por defecto (2).
+  - Revisadas y sin cambio: `control.spec.ts` (sus notas son `ANULACION`), `packages/dominio/test/reportes/control.spec.ts` (usa `tipoNota: 'DEVOLUCION'`), `ventas-turnos.spec.ts`, `exportacion-montos.spec.ts` (el Excel no cambia) y `facturacion-critica/reporte-con-6b.spec.ts` de 006 (el X no cambia). Antes de cerrar la fase, buscar en las protegidas de 001 y 002 alguna que enumere los textos exactos que admite la guarda o los nombres que exporta `fijar-contexto.ts`, y alguna regla de ESLint que prohíba `set_config` en `src/nucleo/`; si la hay, avisar al orquestador antes de seguir.
+  (criterios 71 a 73 y 79)
+- [ ] R3 · tester · Confirmar que P1c, P3c y P4c fallan por la razón esperada («No implementado», la nota del cambio contada en `notasCredito`, el monto del cambio sumado en Control, 200 donde se espera 429 o 503) y no por importación, sintaxis, configuración o tiempo de espera; que los tres casos de exportación de T40 ya pasan (aceptan 200 o 429) y que el de `ventas-resumen` falla, por contar la nota del cambio, hasta T41; y que todo lo demás sigue en verde. Correr la suite de la API en grupos y nunca en paralelo con otra corrida (ver `CLAUDE.md`). La fase B se commitea entera.
+
+### Fase C · Implementación
+
+Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas de la fase B ni las de T40.
+
+#### C8 · Cambio a factura (P3 y P4)
+
+- [ ] T41 · backend · `esCambioAFactura`, `montoDeDetalle` y `descripcionDeDetalle` en dominio; `notasDelRango` con la condición de `plan.md` (sin tocar `notasQueCuentan` ni `resumenDeTurnos`); `totalesDeControl` sin el monto del cambio, con la constante de dominio; `pnpm build:compartidos`. Medición del resumen consolidado con notas de cambio, anotada en `plan.md`. (criterios 78 a 84)
+
+#### C9 · Cupo y tope de la exportación (P1)
+
+- [ ] T42 · backend · Núcleo: `SQL_LIMITAR_DURACION`, el registro pendiente, la rama de la guarda y `ContextoEmpresa.limitarDuracionDeSentencias`; `SQLSTATE.SENTENCIA_CANCELADA`. Las protegidas de la guarda de 001 y 002 en verde sin tocarlas. (criterio 91)
+- [ ] T43 · backend · `CupoDeExportaciones` y `ExportacionService` con el flujo de `plan.md` (cupo, tope, 503, `finally`); los errores `exportacionOcupada` y `exportacionDemorada`; nada de `conexion`, `SELECT` ni `sequelize` en `reportes/` (criterio 45). Documentar las dos variables en el `.env` de ejemplo si existe. (criterios 86 a 90)
+- [ ] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
+
+#### C10 · PWA (no crítica)
+
+- [ ] T45 · frontend · Mensajes del 429 y del 503 en `BotonExportar` (vía `mensajeDeExportacion`), `EXPORTACION_DEMORADA` sin reintento en `api.ts`, la línea de ayuda del resumen; pruebas de la lógica de los mensajes; presupuesto. Usa la skill `impeccable` (tipo «Operate»). (criterios 85 y 92)
+- [ ] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
+
+### Fase D · Ataque, revisión y cierre
+
+- [ ] T47 · adversarial · Recibe `spec.md`, `plan.md` y el código de 9c (no las notas de quien implementó). Buscar al menos: una nota que devolvió dinero y quedó fuera de `notasCredito`, o una nota del cambio que se cuela (reemisiones, rechazos, cambio sobre una reemisión, devoluciones sobre la factura del cambio, cambios de otro día o de otra sucursal, el consolidado); el X, la Z o la lista de turnos que cambian; `totales` de Control distintos de la suma de sus eventos; un cupo que no se libera (errores, 422, 503, cortes del cliente, `HEAD`, peticiones inválidas, réplicas rápidas) o que deja pasar más de dos; un 429 que cuenta filas, audita o revela datos de otra empresa; un 503 que deja auditoría o que da 500; un `statement_timeout` que se queda en la conexión del pool y corta otra ruta u otra empresa; cualquier forma de usar la rama nueva de la guarda desde el código de un módulo o de cambiar con ella otro parámetro de la sesión. No correr a la vez que una corrida del tester. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
+- [ ] T48 · orquestador · `git diff` desde el commit de la fase B de 9c: ningún commit de implementación tocó P1c, P3c, P4c, los cuatro archivos de T40 ni las protegidas anteriores (001 a 008 y 9a, 9b).
+- [ ] T49 · revisor · Comparar con `spec.md` (criterios 78 a 92 y las notas «Actualización (9c)») y con `CLAUDE.md`: reportes sin SQL, montos sin coma flotante, nada de Redis, el límite local a la transacción, la guarda igual de estricta para los módulos.
+- [ ] T50 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
+- [ ] T51 · documentador · Commit de cierre de 9c y documentación (README del módulo `reportes`, las dos variables de entorno, el estado en `spec.md` y `plan.md`); el orquestador lleva «Cambios propuestos a los documentos compartidos», subtítulo «9c», a los documentos (paso 8).
