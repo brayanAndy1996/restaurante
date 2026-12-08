@@ -24,11 +24,24 @@
 //    `src/nucleo/base-de-datos/consultas-sin-empresa.ts` (la consulta fija de ingreso) y las migraciones;
 //    y la constante `SQL_FIJAR_ACTOR` solo se usa dentro de `src/nucleo/`.
 //
+// 5. (Historia 001, regla de acceso crudo) Fuera de `src/nucleo/` se prohíbe lo que la guarda de consultas del
+//    núcleo no puede ver: `connectionManager`, `.connection`, `AsyncLocalStorage`/`async_hooks`, los ganchos
+//    (hooks) de Sequelize, `defineProperty`/`setPrototypeOf`/`__proto__`, escribir en `Object.prototype`,
+//    `Array.prototype` o `*.options`, importar `pg` o `sequelize/lib/**`, y las opciones `logging`, `searchPath`,
+//    `minifyAliases`, `includeAliases` y `completesTransaction`. Los datos viven en
+//    `herramientas/regla-acceso-crudo.js`. Única excepción: la carga del padrón de RUC
+//    (`modulos/facturacion/padron/`) importa `pg` para su conexión propia con el rol `restaurante_referencia`.
+//
 // Todas aplican a todo archivo `.ts`, `.tsx`, `.mts` y `.cts` de `src/`. Las migraciones quedan fuera
 // de la regla 2 porque su SQL tiene que nombrar el parámetro y la función; las pruebas
 // y los scripts quedan fuera de todas porque no son código de la API.
 const base = require('@restaurante/config/eslint');
 const parserTextosCalculados = require('./herramientas/parser-textos-calculados');
+const {
+  PROPIEDADES_ACCESO_CRUDO,
+  SELECTORES_ACCESO_CRUDO,
+  importacionesProhibidas,
+} = require('./herramientas/regla-acceso-crudo');
 
 const EXTENSIONES = '{ts,tsx,mts,cts}';
 const SRC = `src/**/*.${EXTENSIONES}`;
@@ -38,6 +51,12 @@ const SERVICIO_DE_CONTEXTO = 'src/nucleo/contexto-empresa/contexto-empresa.ts';
 const TEXTO_DE_FIJACION = 'src/nucleo/fijar-contexto.ts';
 const CONSULTAS_SIN_EMPRESA = 'src/nucleo/base-de-datos/consultas-sin-empresa.ts';
 const MIGRACIONES = `src/migraciones/**/*.${EXTENSIONES}`;
+// Excepción expresa de la regla de acceso crudo: la carga del padrón de RUC abre su propia conexión `pg`
+// (rol `restaurante_referencia`, esquema `referencia`, sin datos de clientes).
+const PADRON_CON_PG = [
+  'src/modulos/facturacion/padron/carga-padron.ts',
+  'src/modulos/facturacion/padron/catalogo-ubigeo.ts',
+];
 
 // Fragmentos de ruta. Sin `/` en los selectores (esquery no admite la barra dentro de una expresión
 // regular): `\x2f` es la barra. Las mismas rutas para `no-restricted-imports` van como `regex` normal.
@@ -176,7 +195,17 @@ const PATRON_AUTORIZACION = {
   message: MENSAJE_AUTORIZACION,
 };
 
-const importaciones = (...patterns) => ['error', { patterns }];
+/** `no-restricted-imports` con los patrones dados más las importaciones de la regla de acceso crudo. */
+const importaciones = (...patterns) => {
+  const crudo = importacionesProhibidas();
+  return ['error', { paths: crudo.paths, patterns: [...patterns, ...crudo.patterns] }];
+};
+const importacionesSinPg = (...patterns) => {
+  const crudo = importacionesProhibidas({ conPg: false });
+  return ['error', { paths: crudo.paths, patterns: [...patterns, ...crudo.patterns] }];
+};
+// `src/nucleo/` no lleva la regla de acceso crudo; solo no importa la conexión de plataforma.
+const importacionesDelNucleo = (...patterns) => ['error', { patterns }];
 
 module.exports = [
   ...base,
@@ -212,7 +241,7 @@ module.exports = [
   {
     // `src/nucleo/` sí usa el texto SQL de fijación y el registro de autorización.
     files: [NUCLEO],
-    rules: { 'no-restricted-imports': importaciones(PATRON_CONEXION) },
+    rules: { 'no-restricted-imports': importacionesDelNucleo(PATRON_CONEXION) },
   },
   // `no-restricted-syntax` es una sola regla por archivo: cada bloque de abajo trae el conjunto de
   // selectores que le toca, y los bloques no se solapan.
@@ -227,6 +256,7 @@ module.exports = [
         ...SELECTORES_SQL_CONTEXTO,
         ...SELECTORES_PARAMETRO,
         ...SELECTORES_FUNCIONES_DE_ACCESO,
+        ...SELECTORES_ACCESO_CRUDO,
       ],
     },
   },
@@ -234,7 +264,12 @@ module.exports = [
     // Las migraciones sí nombran el parámetro y la función (su SQL lo necesita).
     files: [MIGRACIONES],
     rules: {
-      'no-restricted-syntax': ['error', ...SELECTORES_CONEXION, ...SELECTORES_SQL_CONTEXTO],
+      'no-restricted-syntax': [
+        'error',
+        ...SELECTORES_CONEXION,
+        ...SELECTORES_SQL_CONTEXTO,
+        ...SELECTORES_ACCESO_CRUDO,
+      ],
     },
   },
   {
@@ -246,6 +281,7 @@ module.exports = [
         ...SELECTORES_SQL_CONTEXTO,
         ...SELECTORES_PARAMETRO,
         ...SELECTORES_FUNCIONES_DE_ACCESO,
+        ...SELECTORES_ACCESO_CRUDO,
       ],
     },
   },
@@ -280,5 +316,23 @@ module.exports = [
     // Las consultas sin empresa nombran `empresa_de_usuario` (la consulta fija de ingreso).
     files: [CONSULTAS_SIN_EMPRESA],
     rules: { 'no-restricted-syntax': ['error', ...SELECTORES_CONEXION, ...SELECTORES_PARAMETRO] },
+  },
+  // Regla de acceso crudo (historia 001): propiedades prohibidas en todo `src/` salvo `src/nucleo/`.
+  {
+    files: [SRC],
+    ignores: [NUCLEO],
+    rules: { 'no-restricted-properties': ['error', ...PROPIEDADES_ACCESO_CRUDO] },
+  },
+  {
+    // Única excepción de importación: la carga del padrón de RUC usa `pg` para su conexión propia.
+    files: PADRON_CON_PG,
+    rules: {
+      'no-restricted-imports': importacionesSinPg(
+        PATRON_CONEXION,
+        PATRON_SQL_CONTEXTO,
+        PATRON_TEXTO_DE_FIJACION,
+        PATRON_AUTORIZACION,
+      ),
+    },
   },
 ];
