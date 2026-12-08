@@ -12,7 +12,7 @@ import {
 } from '../fijar-contexto';
 import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
 import { tomarInstantanea } from './instantanea-consulta';
-import { estaCerrandoPropio } from './cierre-propio';
+import { esEnvioPropio, estaCerrandoPropio } from './cierre-propio';
 import {
   consumirActorPendiente,
   consumirLimitePendiente,
@@ -31,6 +31,7 @@ import { ColaPorTransaccion } from './cola-por-transaccion';
 import { ConsultaProhibidaError } from './errores';
 import type { TransaccionInterna } from './transaccion-interna';
 import { estadoActual } from './estado-operacion';
+import { fueAbiertaPorElNucleo, instalarRegistroDeTransacciones } from './transacciones-abiertas';
 
 const PROHIBIDO_CONTROLAR =
   'Dentro de ContextoEmpresa.ejecutar no se puede confirmar, revertir ni subdividir la transacción ' +
@@ -101,6 +102,18 @@ function esDuracionValida(valor: unknown): boolean {
  *    `bind` (de las opciones y del objeto) que no sea primitivo, `Date`, `Buffer`, arreglo u objeto plano, revisado en profundidad y
  *    sin funciones: Sequelize no escapa un valor con método `replace` (usa lo que devuelve, entre comillas) y `pg` llama a
  *    `toPostgres`, de modo que sin esta regla un parámetro colaría texto SQL después de que la guarda revisó el texto.
+ * 8. TEXTO FINAL (ronda 3): todas las reglas anteriores (control de transacción, nombres prohibidos, lista blanca, los textos fijos)
+ *    deciden sobre el texto que recibirá PostgreSQL, no sobre el que escribió el llamador. Sequelize 6.37.8 lo transforma antes de
+ *    enviarlo (sustituye `replacements`/`values`; reescribe `$$` y `$nombre` de `bind`) con un analizador que discrepa del de
+ *    PostgreSQL, así que la instantánea hace esas transformaciones con las mismas funciones de Sequelize y entrega a Sequelize el
+ *    texto ya transformado, sin `replacements` y con `bind` ya posicional. Se rechaza un `bind` vacío que cambie el texto, un
+ *    `$nombre` que sea propiedad heredada de `Object.prototype` y un `bind` cuyo texto reescrito cambiaría otra vez al enviarse.
+ * 9. Transacción (ronda 3, fallas F3 y F4): para cualquier sentencia la transacción debe ser una que abrió una instancia con guarda
+ *    (`transacciones-abiertas.ts`): un objeto armado a mano con la `connection` de una real se rechaza. Y si `opciones.transaction`
+ *    se pasa, tiene que ser exactamente la del contexto actual (`estadoActual().transaccion`) o un envío propio de `ContextoEmpresa`
+ *    (`enviarComoPropio`: fijar la empresa y el actor al abrir, `COMMIT`/`ROLLBACK` al cerrar); con la transacción de otra petición u
+ *    otra empresa se lanza `ContextoEmpresaAusenteError`. La única excepción son las sentencias de control sobre una transacción
+ *    abierta por la instancia que todavía nadie autorizó (abrirla, o cerrar una que nadie autorizó): no leen ni escriben datos.
  *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
@@ -125,6 +138,7 @@ export function instalarGuardaApi(
   const hermanas = opciones.hermanas ?? [];
   const autorizadas = opciones.autorizadas ?? new WeakSet<Transaction>();
   const cola = opciones.cola ?? new ColaPorTransaccion();
+  instalarRegistroDeTransacciones(sequelize);
   const consultar = sequelize.query.bind(sequelize) as (
     sql: unknown,
     opciones?: unknown,
@@ -133,7 +147,7 @@ export function instalarGuardaApi(
   async function guardada(entrada: unknown, opcionesEntrada: unknown = {}): Promise<unknown> {
     // Instantánea (ronda 2 de ataque de 9c): se decide sobre ella y a Sequelize se le entrega exactamente ella (`sql`, `opts`),
     // nunca el objeto del llamador, que podría cambiar mientras la sentencia espera su turno en la cola.
-    const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada);
+    const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada, sequelize);
 
     if (opts.sinEmpresa !== undefined) {
       if (
@@ -153,14 +167,33 @@ export function instalarGuardaApi(
       return consultar(sql, opts);
     }
 
-    const transaccion = (opts.transaction ?? estadoActual()?.transaccion) as
-      TransaccionInterna | undefined;
+    const delContexto = estadoActual()?.transaccion as TransaccionInterna | undefined;
+    const explicita = (opts.transaction ?? undefined) as TransaccionInterna | undefined;
+    const transaccion = explicita ?? delContexto;
     // Una transacción abierta en el pool separado (`hermanas`, ronda 9) también es de esta guarda: sus sentencias pasan por aquí.
     if (
       !transaccion ||
       (transaccion.sequelize !== sequelize && !hermanas.includes(transaccion.sequelize))
     ) {
       throw new ContextoEmpresaAusenteError();
+    }
+    // F3: solo vale una transacción que abrió una instancia con guarda; un objeto con la `connection` de una real, no.
+    if (!fueAbiertaPorElNucleo(transaccion)) {
+      throw new ContextoEmpresaAusenteError(
+        'La transacción no es una que haya abierto la conexión de la API: solo se aceptan las abiertas con sequelize.transaction()',
+      );
+    }
+    // F4: una transacción explícita tiene que ser la del contexto actual o un envío propio de `ContextoEmpresa`; si no, solo
+    // pasan las sentencias de control sobre una transacción abierta que nadie autorizó (no leen ni escriben datos).
+    if (
+      explicita !== undefined &&
+      explicita !== delContexto &&
+      !esEnvioPropio(explicita) &&
+      !(esControlDeTransaccion(texto) && !autorizadas.has(explicita))
+    ) {
+      throw new ContextoEmpresaAusenteError(
+        'La transacción indicada no es la del contexto de empresa actual: una consulta solo puede usar la transacción de su propia operación',
+      );
     }
     opts.transaction = transaccion;
 

@@ -16,6 +16,18 @@
  * `Buffer`, arreglo u objeto plano (en profundidad y sin funciones): Sequelize no escapa un valor con método `replace` y `pg` llama
  * a `toPostgres`, así que de otro modo un parámetro colaría SQL (`set_config`, `COMMIT`…) que la guarda no vio.
  *
+ * Texto final (ronda 3): las decisiones de esta guarda (control de transacción, nombres prohibidos) se toman sobre el texto que
+ * recibirá PostgreSQL. La instantánea sustituye `replacements`/`values` y reescribe `bind` con las funciones de Sequelize antes de
+ * que la guarda decida, y entrega a Sequelize el texto ya transformado (ver `instantanea-consulta.ts`): el analizador de
+ * Sequelize no coincide con el de PostgreSQL sobre qué es comentario o literal, y un texto revisado antes de transformarlo no es
+ * el que llega a la base.
+ *
+ * Transacción (ronda 3, fallas F3 y F4): solo vale una transacción que abrió esta instancia con `sequelize.transaction()`
+ * (`transacciones-abiertas.ts`): un objeto armado a mano con la `connection` de una real no es ninguna transacción para la
+ * guarda. Y toda sentencia que no sea de control debe usar la transacción de la operación en curso (la dueña de su estado), no la
+ * de otra operación de plataforma que corra a la vez. Las sentencias de control solo pasan para una transacción abierta por esta
+ * instancia y todavía sin autorizar (abrirla) o, una vez autorizada, para el cierre propio (`confirmar`/`revertir`).
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".
@@ -29,8 +41,9 @@ import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/ac
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
 import { ConsultaProhibidaError } from './errores';
-import { estadoActual } from './estado-operacion';
+import { estadoActual, type EstadoOperacion } from './estado-operacion';
 import type { TransaccionInterna } from './transaccion-interna';
+import { fueAbiertaPorElNucleo, instalarRegistroDeTransacciones } from './transacciones-abiertas';
 
 export const CONEXION_PLATAFORMA = Symbol('CONEXION_PLATAFORMA');
 
@@ -66,6 +79,8 @@ export class ConexionPlataforma {
   private readonly cerrando = new WeakSet<Transaction>();
   private readonly conActor = new WeakSet<Transaction>();
   private readonly cola = new ColaPorTransaccion();
+  /** Operación (su estado de `AsyncLocalStorage`) dentro de la cual se abrió cada transacción autorizada. */
+  private readonly duenas = new WeakMap<Transaction, EstadoOperacion>();
   /** `sequelize.query` original, sin la guarda: solo lo usa `fijarActor` con el texto exacto del actor. */
   private readonly consultarDirecto: (sql: unknown, opciones?: unknown) => Promise<unknown>;
 
@@ -89,9 +104,14 @@ export class ConexionPlataforma {
    * sentencia fija por la instancia sin guarda. Debe llamarse al empezar la operación.
    */
   async fijarActor(transaccion: Transaction, actor: ActorTransaccion): Promise<void> {
-    if (!estadoActual()?.plataforma) throw new OperacionPlataformaAusenteError();
+    const estado = estadoActual();
+    if (!estado?.plataforma) throw new OperacionPlataformaAusenteError();
     const interna = transaccion as TransaccionInterna;
-    if (!this.autorizadas.has(transaccion) || interna.finished) {
+    if (
+      !this.autorizadas.has(transaccion) ||
+      this.duenas.get(transaccion) !== estado ||
+      interna.finished
+    ) {
       throw new OperacionPlataformaAusenteError();
     }
     if (this.conActor.has(transaccion)) {
@@ -113,7 +133,8 @@ export class ConexionPlataforma {
    * `OperacionPlataforma.ejecutar`; quien la abre debe confirmarla o revertirla.
    */
   async abrirTransaccion(opciones: { soloLectura?: boolean } = {}): Promise<Transaction> {
-    if (!estadoActual()?.plataforma) throw new OperacionPlataformaAusenteError();
+    const estado = estadoActual();
+    if (!estado?.plataforma) throw new OperacionPlataformaAusenteError();
     const transaccion = await this.sequelize.transaction();
     try {
       if (opciones.soloLectura) {
@@ -124,6 +145,7 @@ export class ConexionPlataforma {
       await this.cierre(transaccion, 'rollback').catch(() => undefined);
       throw error;
     }
+    this.duenas.set(transaccion, estado);
     this.autorizadas.add(transaccion);
     return transaccion;
   }
@@ -159,6 +181,7 @@ export class ConexionPlataforma {
 
   private instalarGuarda(): void {
     const sequelize = this.sequelize;
+    instalarRegistroDeTransacciones(sequelize);
     const consultar = sequelize.query.bind(sequelize) as (
       sql: unknown,
       opciones?: unknown,
@@ -167,7 +190,7 @@ export class ConexionPlataforma {
     const guardada = async (entrada: unknown, opcionesEntrada: unknown = {}): Promise<unknown> => {
       // Instantánea (ronda 2 de ataque de 9c): se decide sobre ella y a Sequelize se le entrega exactamente ella (`sql`, `opts`),
       // nunca el objeto del llamador, que podría cambiar mientras la sentencia espera su turno en la cola.
-      const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada);
+      const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada, sequelize);
 
       if (opts.sinEmpresa !== undefined) {
         if (!esConsultaSinEmpresaValida(texto, opts, ['verificacion-roles'])) {
@@ -183,6 +206,12 @@ export class ConexionPlataforma {
       if (!transaccion || transaccion.sequelize !== sequelize) {
         throw new OperacionPlataformaAusenteError();
       }
+      // F3: solo vale una transacción que abrió esta instancia; un objeto con la `connection` de una real, no.
+      if (!fueAbiertaPorElNucleo(transaccion)) {
+        throw new OperacionPlataformaAusenteError(
+          'La transacción no es una que haya abierto la conexión de plataforma: solo se aceptan las abiertas con sequelize.transaction()',
+        );
+      }
       const autorizada = this.autorizadas.has(transaccion);
       if (esControlDeTransaccion(texto) || texto === SQL_SOLO_LECTURA) {
         // `START TRANSACTION` y `SET TRANSACTION …` solo abren la transacción; `COMMIT` y
@@ -196,10 +225,13 @@ export class ConexionPlataforma {
       if (texto === undefined || contieneControlDeTransaccion(texto)) {
         throw new ConsultaProhibidaError(PROHIBIDO_CERRAR);
       }
+      // F4: la transacción tiene que ser la de la operación en curso, no la de otra que corra a la vez.
+      const estado = estadoActual();
       if (
         !this.autorizadas.has(transaccion) ||
         (transaccion.finished && !opts.completesTransaction) ||
-        !estadoActual()?.plataforma
+        !estado?.plataforma ||
+        this.duenas.get(transaccion) !== estado
       ) {
         throw new OperacionPlataformaAusenteError();
       }

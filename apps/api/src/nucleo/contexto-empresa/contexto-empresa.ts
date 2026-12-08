@@ -8,7 +8,7 @@ import {
   registrarPendienteDeAutorizar,
   tieneLimiteFijado,
 } from '../base-de-datos/autorizacion-transaccion';
-import { confirmarPropia, revertirPropia } from '../base-de-datos/cierre-propio';
+import { confirmarPropia, enviarComoPropio, revertirPropia } from '../base-de-datos/cierre-propio';
 import {
   ejecutarConEstado,
   estadoActual,
@@ -100,7 +100,9 @@ export class ContextoEmpresa {
     try {
       // Solo esta transacción, abierta aquí sin contexto vigente, puede autorizarse (criterio 22c).
       registrarPendienteDeAutorizar(transaccion);
-      await this.conexion.query(SQL_FIJAR_CONTEXTO, { bind: [empresa], transaction: transaccion });
+      await enviarComoPropio(transaccion, () =>
+        this.conexion.query(SQL_FIJAR_CONTEXTO, { bind: [empresa], transaction: transaccion }),
+      );
       if (opciones.actor !== undefined) await this.enviarActor(transaccion, opciones.actor);
       let resultado: T;
       try {
@@ -189,10 +191,12 @@ export class ContextoEmpresa {
     // `true`: el tope vale hasta el fin de la transacción y la conexión vuelve al pool sin él.
     registrarLimitePendiente(transaccion);
     try {
-      await this.conexion.query(SQL_LIMITAR_DURACION, {
-        bind: [String(ms)],
-        transaction: transaccion,
-      });
+      await enviarComoPropio(transaccion, () =>
+        this.conexion.query(SQL_LIMITAR_DURACION, {
+          bind: [String(ms)],
+          transaction: transaccion,
+        }),
+      );
     } finally {
       // Si la guarda no llegó a consumir el registro, no queda uno pendiente que otro código pueda aprovechar.
       descartarLimitePendiente(transaccion);
@@ -211,7 +215,9 @@ export class ContextoEmpresa {
     this.conActor.add(transaccion);
     // Se registra y se manda en el mismo instante: la guarda consume el registro de forma síncrona.
     registrarActorPendiente(transaccion);
-    await this.conexion.query(SQL_FIJAR_ACTOR, { bind: argumentos, transaction: transaccion });
+    await enviarComoPropio(transaccion, () =>
+      this.conexion.query(SQL_FIJAR_ACTOR, { bind: argumentos, transaction: transaccion }),
+    );
   }
 
   /**
