@@ -4,15 +4,23 @@ import {
   ContextoEmpresaAusenteError,
   ContextoEmpresaConflictoError,
 } from '../contexto-empresa/errores';
-import { SQL_FIJAR_ACTOR, SQL_FIJAR_CONTEXTO } from '../fijar-contexto';
 import {
-  esConsultaSinEmpresaValida,
-  esControlDeTransaccion,
-  textoDeConsulta,
-  type OpcionesSinEmpresa,
-} from './consultas-sin-empresa';
+  LIMITE_DURACION_MS,
+  SQL_FIJAR_ACTOR,
+  SQL_FIJAR_CONTEXTO,
+  SQL_LIMITAR_DURACION,
+} from '../fijar-contexto';
+import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
+import { tomarInstantanea } from './instantanea-consulta';
 import { estaCerrandoPropio } from './cierre-propio';
-import { consumirActorPendiente, consumirPendienteDeAutorizar } from './autorizacion-transaccion';
+import {
+  consumirActorPendiente,
+  consumirLimitePendiente,
+  consumirPendienteDeAutorizar,
+  desmarcarLimiteFijado,
+  marcarLimiteFijado,
+  tieneLimiteFijado,
+} from './autorizacion-transaccion';
 import {
   contieneControlDeTransaccion,
   contieneSentenciaNoPermitida,
@@ -21,7 +29,7 @@ import {
 } from './control-transaccion';
 import { ColaPorTransaccion } from './cola-por-transaccion';
 import { ConsultaProhibidaError } from './errores';
-import type { OpcionesConsultaInterna, TransaccionInterna } from './transaccion-interna';
+import type { TransaccionInterna } from './transaccion-interna';
 import { estadoActual } from './estado-operacion';
 
 const PROHIBIDO_CONTROLAR =
@@ -40,6 +48,13 @@ const PROHIBIDO_NOMBRE =
 const PROHIBIDO_SENTENCIA =
   'Dentro de ContextoEmpresa.ejecutar solo se admiten sentencias que empiecen por SELECT, INSERT, ' +
   'UPDATE, DELETE, WITH, VALUES o TABLE';
+
+/** `true` si el valor es el texto de un entero de `LIMITE_DURACION_MS.minimo` a `LIMITE_DURACION_MS.maximo` (sin signo ni ceros a la izquierda). */
+function esDuracionValida(valor: unknown): boolean {
+  if (typeof valor !== 'string' || !/^[1-9][0-9]{0,6}$/.test(valor)) return false;
+  const ms = Number(valor);
+  return ms >= LIMITE_DURACION_MS.minimo && ms <= LIMITE_DURACION_MS.maximo;
+}
 
 /**
  * Instala la guarda de la API en `sequelize.query`, por donde pasan todas las consultas de la
@@ -60,6 +75,11 @@ const PROHIBIDO_SENTENCIA =
  *    Con la empresa ya fijada, el actor (historia 002, criterio 117) se fija con el texto exacto de
  *    `SQL_FIJAR_ACTOR`, que solo pasa si `ContextoEmpresa` la registró como pendiente en el mismo
  *    instante (`autorizacion-transaccion.ts`); cualquier otra mención de la función se rechaza (punto 5).
+ *    Lo mismo vale para el tope de duración de las sentencias (historia 009, criterio 91): el texto exacto de
+ *    `SQL_LIMITAR_DURACION` pasa una sola vez por transacción, registrado por `ContextoEmpresa.limitarDuracionDeSentencias`,
+ *    con un solo parámetro entero de 100 a 300 000 (es `set_config('statement_timeout', …, true)`, local a la transacción).
+ *    La marca de "ya limitada" es de la transacción y la pone la guarda (`autorizacion-transaccion.ts`), no una instancia de
+ *    `ContextoEmpresa`: un segundo envío lanza `ContextoEmpresaConflictoError` venga de donde venga; un bind inválido no la marca.
  * 4. Las sentencias de control de transacción (`START TRANSACTION`, `COMMIT`, `ROLLBACK`) pasan solo
  *    antes de la autorización, porque la transacción tiene que abrirse antes de poder fijar la
  *    empresa. Ya autorizada, solo pasan el `COMMIT` y el `ROLLBACK` de `ContextoEmpresa.ejecutar`
@@ -75,6 +95,8 @@ const PROHIBIDO_SENTENCIA =
  *    sentencia debe ser `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `VALUES` o `TABLE`; todo lo
  *    demás (`LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`…) se rechaza antes de pedir la conexión. No depende
  *    de nombres de funciones: es la capa que no se puede esquivar con una función nueva.
+ * 7. La decisión es sobre una instantánea de la llamada (`instantanea-consulta.ts`): cada propiedad del llamador se lee una sola
+ *    vez y a Sequelize se le entrega exactamente esa instantánea, no el objeto original que podría cambiar en la cola (ronda 2 de 9c).
  *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
@@ -104,9 +126,10 @@ export function instalarGuardaApi(
     opciones?: unknown,
   ) => Promise<unknown>;
 
-  async function guardada(sql: unknown, opciones: unknown = {}): Promise<unknown> {
-    const opts = { ...((opciones ?? {}) as OpcionesSinEmpresa & OpcionesConsultaInterna) };
-    const texto = textoDeConsulta(sql);
+  async function guardada(entrada: unknown, opcionesEntrada: unknown = {}): Promise<unknown> {
+    // Instantánea (ronda 2 de ataque de 9c): se decide sobre ella y a Sequelize se le entrega exactamente ella (`sql`, `opts`),
+    // nunca el objeto del llamador, que podría cambiar mientras la sentencia espera su turno en la cola.
+    const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada);
 
     if (opts.sinEmpresa !== undefined) {
       if (
@@ -180,6 +203,34 @@ export function instalarGuardaApi(
         throw new ConsultaProhibidaError();
       }
       return cola.ejecutar(transaccion, () => consultar(sql, opts));
+    }
+
+    if (texto === SQL_LIMITAR_DURACION) {
+      // El tope de duración se fija después de la empresa y solo lo manda `ContextoEmpresa`, que registra el envío justo
+      // antes. El mismo texto escrito por el código de `fn` recibe el rechazo de la guarda, como cualquier `set_config`.
+      if (!autorizadas.has(transaccion)) throw new ContextoEmpresaAusenteError();
+      if (!consumirLimitePendiente(transaccion)) {
+        throw new ConsultaProhibidaError(PROHIBIDO_NOMBRE);
+      }
+      const bind = opts.bind;
+      if (!Array.isArray(bind) || bind.length !== 1 || !esDuracionValida(bind[0])) {
+        throw new ConsultaProhibidaError();
+      }
+      // Una sola vez por transacción, venga de la instancia que venga (ronda 1 de 9c, F1): la marca es de la transacción y
+      // se pone aquí, de forma síncrona (sin `await` entre la comprobación y la marca), así que dos envíos a la vez no pasan.
+      if (tieneLimiteFijado(transaccion)) {
+        throw new ContextoEmpresaConflictoError(
+          'El tope de duración de las sentencias de la transacción ya está fijado',
+        );
+      }
+      marcarLimiteFijado(transaccion);
+      try {
+        return await cola.ejecutar(transaccion, () => consultar(sql, opts));
+      } catch (error) {
+        // La sentencia no llegó a fijar el tope: la transacción sigue sin él.
+        desmarcarLimiteFijado(transaccion);
+        throw error;
+      }
     }
 
     if (!autorizadas.has(transaccion)) throw new ContextoEmpresaAusenteError();

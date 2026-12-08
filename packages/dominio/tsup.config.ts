@@ -16,6 +16,8 @@ export default defineConfig({
     // `delivery-montos` es su parte con `decimal.js`.
     delivery: 'src/delivery/index.ts',
     'delivery-montos': 'src/delivery/montos.ts',
+    // Historia 009: `reportes` va aparte (la PWA lo carga bajo demanda desde la pantalla de Reportes).
+    reportes: 'src/reportes/index.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,

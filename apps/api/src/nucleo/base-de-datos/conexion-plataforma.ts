@@ -17,19 +17,15 @@
  */
 import type { Sequelize, Transaction } from 'sequelize';
 import { ColaPorTransaccion } from './cola-por-transaccion';
-import {
-  esConsultaSinEmpresaValida,
-  esControlDeTransaccion,
-  textoDeConsulta,
-} from './consultas-sin-empresa';
-import type { OpcionesSinEmpresa } from './consultas-sin-empresa';
+import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
+import { tomarInstantanea } from './instantanea-consulta';
 import { contieneControlDeTransaccion, mencionaContextoDeEmpresa } from './control-transaccion';
 import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/actor';
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
 import { ConsultaProhibidaError } from './errores';
 import { estadoActual } from './estado-operacion';
-import type { OpcionesConsultaInterna, TransaccionInterna } from './transaccion-interna';
+import type { TransaccionInterna } from './transaccion-interna';
 
 export const CONEXION_PLATAFORMA = Symbol('CONEXION_PLATAFORMA');
 
@@ -163,9 +159,10 @@ export class ConexionPlataforma {
       opciones?: unknown,
     ) => Promise<unknown>;
 
-    const guardada = async (sql: unknown, opciones: unknown = {}): Promise<unknown> => {
-      const opts = { ...((opciones ?? {}) as OpcionesSinEmpresa & OpcionesConsultaInterna) };
-      const texto = textoDeConsulta(sql);
+    const guardada = async (entrada: unknown, opcionesEntrada: unknown = {}): Promise<unknown> => {
+      // Instantánea (ronda 2 de ataque de 9c): se decide sobre ella y a Sequelize se le entrega exactamente ella (`sql`, `opts`),
+      // nunca el objeto del llamador, que podría cambiar mientras la sentencia espera su turno en la cola.
+      const { sql, texto, opciones: opts } = tomarInstantanea(entrada, opcionesEntrada);
 
       if (opts.sinEmpresa !== undefined) {
         if (!esConsultaSinEmpresaValida(texto, opts, ['verificacion-roles'])) {

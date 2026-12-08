@@ -159,7 +159,7 @@ export async function crearAplicacion(
       'Idempotency-Key',
       'If-None-Match',
     ],
-    exposedHeaders: ['Retry-After', 'Date', 'ETag'],
+    exposedHeaders: ['Retry-After', 'Date', 'ETag', 'Content-Disposition'],
     maxAge: 600,
   };
   app.enableCors(

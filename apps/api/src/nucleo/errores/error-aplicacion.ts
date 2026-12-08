@@ -68,7 +68,7 @@ export class ErrorAplicacion extends HttpException {
     readonly codigo: CodigoError,
     mensaje: string,
     readonly campos?: CampoError[],
-    /** Solo en 429 (`BLOQUEO_TEMPORAL`, `DEMASIADAS_PETICIONES`): segundos que faltan; el filtro lo pone también en `Retry-After`. */
+    /** Solo en 429 (`BLOQUEO_TEMPORAL`, `DEMASIADAS_PETICIONES`, `EXPORTACION_OCUPADA`): segundos que faltan; el filtro lo pone también en `Retry-After`. */
     readonly reintentarEnSegundos?: number,
     /** Solo en los 409 del cambio de tipo de un producto (criterios 10b y 10c de 003). */
     readonly detalle?: DetalleDeError,

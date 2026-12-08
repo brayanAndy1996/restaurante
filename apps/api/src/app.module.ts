@@ -30,6 +30,7 @@ import { LlamadosModule } from './modulos/llamados';
 import { InventarioModule } from './modulos/inventario';
 import { PedidosModule, PuertoInventarioModule, type InventarioPuerto } from './modulos/pedidos';
 import { PlataformaModule } from './modulos/plataforma';
+import { ReportesModule } from './modulos/reportes';
 import { SaludModule } from './modulos/salud';
 import { SalonModule } from './modulos/salon';
 import { SeguridadModule } from './modulos/seguridad';
@@ -86,6 +87,7 @@ export interface OpcionesAppModule {
     LlamadosModule,
     DeliveryModule,
     InventarioModule,
+    ReportesModule,
     SaludModule,
   ],
 })

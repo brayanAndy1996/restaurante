@@ -46,7 +46,7 @@ export const RUC = {
   },
 } as const;
 
-async function tokenDeSuperadmin(request: APIRequestContext): Promise<string> {
+export async function tokenDeSuperadmin(request: APIRequestContext): Promise<string> {
   const ingreso = await llamarApi<{ token: string }>(request, '/plataforma/sesiones', {
     metodo: 'POST',
     cuerpo: { usuario: SUPERADMIN_USUARIO, contrasena: SUPERADMIN_CONTRASENA },

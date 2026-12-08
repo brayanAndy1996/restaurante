@@ -154,7 +154,7 @@ export class FiltroGlobalErrores implements ExceptionFilter {
   catch(excepcion: unknown, host: ArgumentsHost): void {
     const respuesta = host.switchToHttp().getResponse<Response>();
     const { estado, cuerpo } = this.traducir(excepcion);
-    // `Retry-After` solo acompaña al bloqueo temporal (429 con `reintentarEnSegundos`).
+    // `Retry-After` acompaña a todo error con `reintentarEnSegundos` (429: `BLOQUEO_TEMPORAL`, `DEMASIADAS_PETICIONES` y `EXPORTACION_OCUPADA`).
     if (cuerpo.reintentarEnSegundos !== undefined) {
       respuesta.setHeader('Retry-After', String(cuerpo.reintentarEnSegundos));
     }

@@ -73,6 +73,8 @@ export interface OpcionesApi<T> {
    * leerla como JSON. Los errores siguen llegando como `ErrorApi`.
    */
   comoBlob?: boolean;
+  /** Lo que acepta la llamada (`Accept`); por defecto JSON, o PDF y JSON con `comoBlob`. Un `.xlsx` lo dice aquí. */
+  aceptar?: string;
 }
 
 /** Espera entre intentos, en milisegundos. El primer intento sale de inmediato. */
@@ -81,9 +83,14 @@ const TIEMPO_MAXIMO_MS = 15000;
 const ESTADOS_REINTENTABLES = new Set([502, 503, 504]);
 /**
  * Un 503 que no es un corte de paso: el servidor contesta, y repetir no lo arregla (falta una configuración
- * del sistema, o el padrón de RUC sin ninguna carga). Se muestra de inmediato en vez de esperar los reintentos.
+ * del sistema, o el padrón de RUC sin ninguna carga; o la exportación a Excel que pasó del tope de tiempo y
+ * volvería a pasarlo). Se muestra de inmediato en vez de esperar los reintentos.
  */
-const CODIGOS_503_SIN_REINTENTO = new Set(['CONFIGURACION_INCOMPLETA', 'PADRON_NO_DISPONIBLE']);
+const CODIGOS_503_SIN_REINTENTO = new Set([
+  'CONFIGURACION_INCOMPLETA',
+  'PADRON_NO_DISPONIBLE',
+  'EXPORTACION_DEMORADA',
+]);
 
 interface Manejadores {
   /** Un 401 `NO_AUTENTICADO` o `SESION_EXPIRADA` con una credencial guardada: la sesión ya no vale. */
@@ -169,7 +176,9 @@ export async function llamar<T = void>(ruta: string, opciones: OpcionesApi<T> = 
   const token = opciones.sinToken ? null : tokenDe(ambito);
 
   const cabeceras: Record<string, string> = {
-    Accept: opciones.comoBlob ? 'application/pdf, application/json;q=0.9' : 'application/json',
+    Accept:
+      opciones.aceptar ??
+      (opciones.comoBlob ? 'application/pdf, application/json;q=0.9' : 'application/json'),
   };
   if (token) cabeceras.Authorization = `Bearer ${token}`;
   // Una sesión PIN trae el equipo en cada petición (criterio 37); `equipo` explícito manda sobre ella.

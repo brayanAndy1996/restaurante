@@ -6,6 +6,7 @@ import { ResolutorDeAlcanceDelPanel } from './alcance-del-panel';
 import { RegistroAlcanceDeTurnos } from './alcance-de-turnos';
 import { AlertasParaPlataforma } from './alertas-para-plataforma';
 import { AlcanceDeReimpresionDeComprobantes } from './alcance-de-reimpresion-de-comprobantes';
+import { ComprobantesConsultaService } from './comprobantes-consulta.service';
 import { ComprobantesController } from './comprobantes.controller';
 import { ComprobantesService } from './comprobantes.service';
 import { DevolucionDeNotaParaTicket } from './devolucion-de-nota';
@@ -61,6 +62,7 @@ import { UltimaEmisionDeComprobantes } from './ultima-emision-de-comprobantes';
     EmisionService,
     FacturadoService,
     ComprobantesService,
+    ComprobantesConsultaService,
     RegistroImpresoraDeCaja,
     RegistroPagosDeCobro,
     RegistroDevolucionDeNota,
@@ -91,6 +93,7 @@ import { UltimaEmisionDeComprobantes } from './ultima-emision-de-comprobantes';
     EmisionService,
     FacturadoService,
     ComprobantesService,
+    ComprobantesConsultaService,
     RegistroImpresoraDeCaja,
     RegistroPagosDeCobro,
     RegistroDevolucionDeNota,

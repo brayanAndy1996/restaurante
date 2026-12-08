@@ -2,13 +2,14 @@ import { Segmentos, type OpcionDeSegmento } from '@restaurante/ui';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pagina } from '../../componentes/Pagina';
-import { tieneFacturacion } from '../acceso/navegacion';
+import { cartaVaEnAjustes, tieneFacturacion } from '../acceso/navegacion';
 import { useSesion } from '../acceso/sesion';
 
 export type SeccionDeAjustes =
   | 'usuarios'
   | 'acceso'
   | 'mesas'
+  | 'carta'
   | 'impresion'
   | 'carta-web'
   | 'cajas'
@@ -22,6 +23,7 @@ const SECCIONES: readonly OpcionDeSegmento<SeccionDeAjustes>[] = [
   { valor: 'usuarios', etiqueta: 'Usuarios' },
   { valor: 'acceso', etiqueta: 'Acceso' },
   { valor: 'mesas', etiqueta: 'Mapa de mesas' },
+  { valor: 'carta', etiqueta: 'Carta' },
   { valor: 'impresion', etiqueta: 'Impresión' },
   { valor: 'carta-web', etiqueta: 'Carta web' },
   { valor: 'cajas', etiqueta: 'Cajas' },
@@ -36,6 +38,7 @@ export const RUTA_DE_SECCION: Record<SeccionDeAjustes, string> = {
   usuarios: '/administracion/usuarios',
   acceso: '/administracion/acceso',
   mesas: '/administracion/mesas',
+  carta: '/carta',
   impresion: '/administracion/impresion',
   'carta-web': '/administracion/carta-web',
   cajas: '/administracion/cajas',
@@ -56,7 +59,7 @@ interface PropsMarco {
 
 /**
  * Ajustes del Administrador (criterio 87 de 004): una sola puerta para Usuarios, Acceso, Mapa de
- * mesas, Impresión (3b), Carta web (005), Cajas, Emisores, Comprobantes (006) e Inventario (007). Es una pantalla con el cambio de sección arriba, como la Carta, para que
+ * mesas, Impresión (3b), Carta web (005), Cajas, Emisores, Comprobantes (006), Inventario (007) y la Carta (009, que sale de la barra). Es una pantalla con el cambio de sección arriba, como la Carta, para que
  * "Ajustes" sea un destino de la navegación y no tres.
  */
 export function MarcoDeAjustes({ actual, pie, ancho = 'estrecho', children }: PropsMarco) {
@@ -67,6 +70,8 @@ export function MarcoDeAjustes({ actual, pie, ancho = 'estrecho', children }: Pr
   const tienePedidosWeb = sesion?.modulos.includes('PEDIDOS_WEB') ?? false;
   const secciones = SECCIONES.filter(
     (s) =>
+      // «Carta» (009, criterio 46) es la puerta de la carta del Administrador: ya no está en la barra.
+      (s.valor !== 'carta' || cartaVaEnAjustes(sesion)) &&
       (s.valor !== 'comprobantes' || tieneFacturacion(sesion)) &&
       (s.valor !== 'inventario' || (sesion?.modulos.includes('INVENTARIO') ?? false)) &&
       (s.valor !== 'delivery' || tienePedidosWeb) &&

@@ -70,6 +70,20 @@ test.afterAll(async () => {
 const destino = (page: Page, nombre: string): Locator =>
   page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nombre });
 
+/**
+ * La carta del Administrador ya no está en la barra (009, criterio 46: su barra tiene Reportes): su puerta es
+ * Ajustes › Carta. La barra no debe traerla, y desde cualquier pantalla se llega por Ajustes.
+ */
+async function irALaCartaDelAdministrador(page: Page): Promise<void> {
+  await expect(destino(page, 'Carta')).toHaveCount(0);
+  await destino(page, 'Ajustes').click();
+  await page
+    .getByRole('group', { name: 'Secciones de Ajustes' })
+    .getByRole('button', { name: 'Carta', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/carta(\?.*)?$/);
+}
+
 /** Una sección de la carta ("Familias", "Estaciones"…). */
 const seccionDeCarta = (page: Page, nombre: string): Locator =>
   page
@@ -163,7 +177,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   abiertos.push(contexto);
 
   await test.step('estación y familia', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await expect(page.getByRole('heading', { name: 'Carta', level: 1 })).toBeVisible();
     await expect(seccionDeCarta(page, 'Estaciones')).toBeVisible();
     await agregarEnLaLista(page, 'Estaciones', ESTACION);
@@ -206,12 +220,12 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('otro plato simple', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await crearProducto(page, { nombre: ARROZ, precio: '18.00', estacion: ESTACION });
   });
 
   await test.step('un producto que nace sin venderse solo (sin precio)', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await crearProducto(page, { nombre: AJI, estacion: ESTACION });
     await expect(
       page.getByText('Este producto no se vende solo, así que no lleva precio.'),
@@ -223,7 +237,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('un producto que deja de venderse solo después', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await crearProducto(page, { nombre: SALSA, precio: '4.00', estacion: ESTACION });
     await expect(filaDeSucursal(page, e.s1.nombre).locator('.sucursal__monto')).toHaveText(
       'S/ 4.00',
@@ -242,7 +256,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('un producto desactivado', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await crearProducto(page, { nombre: GASEOSA, precio: '6.00', estacion: ESTACION });
     await page.getByRole('button', { name: 'Desactivar producto' }).click();
     await page
@@ -253,7 +267,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('combo con tres componentes', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await page.getByRole('link', { name: 'Nuevo producto' }).last().click();
     await page
       .getByRole('group', { name: 'Tipo de producto' })
@@ -278,7 +292,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('menú del día con un tiempo creado desde el propio producto', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await page.getByRole('link', { name: 'Nuevo producto' }).last().click();
     await page
       .getByRole('group', { name: 'Tipo de producto' })
@@ -309,7 +323,7 @@ test('el Administrador arma la carta: estación, familia, productos con foto y p
   });
 
   await test.step('la lista de productos, con la miniatura de la foto', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     for (const nombre of [LOMO, ARROZ, AJI, SALSA, COMBO, MENU]) {
       await expect(familia(page).getByText(nombre, { exact: true }).first()).toBeVisible();
     }
@@ -548,7 +562,7 @@ test('el Administrador cambia el combo a simple y confirma la hoja que lista lo 
   );
   abiertos.push(contexto);
 
-  await destino(page, 'Carta').click();
+  await irALaCartaDelAdministrador(page);
 
   await test.step('el lomo tiene precio propio en S1: no puede dejar de venderse solo', async () => {
     await familia(page).getByRole('link', { name: LOMO }).first().click();
@@ -557,7 +571,7 @@ test('el Administrador cambia el combo a simple y confirma la hoja que lista lo 
     const aviso = page.getByText('No pudimos guardar').locator('..');
     await expect(aviso).toContainText('Quita primero esos precios en «Precio por sucursal»');
     await expect(aviso).toContainText(e.s1.nombre);
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
   });
 
   await familia(page).getByRole('link', { name: COMBO }).first().click();
@@ -607,7 +621,7 @@ test('a 360 px de ancho, las pantallas de la carta y de Disponibilidad no se des
   expect(page.viewportSize()?.width, 'el celular de la prueba mide 360 px').toBe(360);
 
   await test.step('Carta: las cuatro secciones', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await expect(familia(page)).toBeVisible();
     await afirmarPantallaDeCelular(page, 'Carta > Productos');
     for (const nombre of ['Familias', 'Estaciones', 'Modificadores']) {
@@ -633,7 +647,7 @@ test('a 360 px de ancho, las pantallas de la carta y de Disponibilidad no se des
   });
 
   await test.step('Carta: producto nuevo (simple, combo y menú del día)', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await page.getByRole('link', { name: 'Nuevo producto' }).last().click();
     await expect(page.getByRole('heading', { name: 'Nuevo producto' })).toBeVisible();
     await afirmarPantallaDeCelular(page, 'Carta > producto nuevo (simple)');
@@ -647,7 +661,7 @@ test('a 360 px de ancho, las pantallas de la carta y de Disponibilidad no se des
   });
 
   await test.step('Carta: grupo de modificadores nuevo', async () => {
-    await destino(page, 'Carta').click();
+    await irALaCartaDelAdministrador(page);
     await seccionDeCarta(page, 'Modificadores').click();
     await page.getByRole('link', { name: 'Nuevo grupo' }).last().click();
     await expect(page.getByRole('heading', { name: 'Nuevo grupo' })).toBeVisible();

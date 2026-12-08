@@ -3,7 +3,7 @@
 Sistema en la nube para restaurantes pequeños del Perú, alquilado por sucursal. Monorepo con pnpm y
 Turborepo: `apps/api` (NestJS + Sequelize + PostgreSQL), `packages/dominio` (reglas puras),
 `packages/contratos` (esquemas zod) y `packages/config`. La PWA del personal (`apps/app`) y la carta web de los clientes (`apps/web`) ya existen; el puente Android
-llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 7b, el mismo módulo lleva los proveedores, los ingresos de mercadería, el costo promedio del kardex y las alertas de stock mínimo (ver «Inventario: compras y costo promedio (7b)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). El diseño y los requerimientos viven en los documentos compartidos
+llega en historias posteriores. En `apps/api/src/modulos/` están además los módulos `carta-web` (configuración de la carta y carta pública) y `llamados` (llamados desde la mesa, dueño de la tabla `llamado`) y, desde la 6a, `caja` y `facturacion` (ver «Caja, cobro y comprobante (6a)»), y desde la 6b, en `facturacion`, las partes `pse`, `padron` y `envios`, y la configuración del PSE en `plataforma` (ver «Facturación electrónica (6b)»); los QR de las mesas viven en `salon`. Desde la 7a, `inventario` es dueño del stock y del kardex (ver «Inventario: stock en la operación (7a)»). Desde la 7b, el mismo módulo lleva los proveedores, los ingresos de mercadería, el costo promedio del kardex y las alertas de stock mínimo (ver «Inventario: compras y costo promedio (7b)»). Desde la 8a, `delivery` es dueño de la configuración de delivery, la entrega, el cliente y el pedido web (ver «Para llevar y delivery (8a y 8b)»). Desde la 9a, `reportes` no tiene tablas: compone los reportes con los servicios de consulta de los demás módulos (ver «Reportes: ventas y control (9a)» más abajo). El diseño y los requerimientos viven en los documentos compartidos
 que enlaza `CLAUDE.md`; las historias, en `specs/NNN-nombre/`.
 
 ## Estado
@@ -80,6 +80,12 @@ La entrega 7a de la especificación 007, «Inventario: stock en la operación» 
 La entrega 8a de la especificación 008, «Para llevar y delivery» (HU-22 a HU-24 completas; HU-21 en lo que es de la API), está terminada y ya está en `main`. Su especificación, plan y tareas están en [`specs/008-para-llevar-y-delivery/`](specs/008-para-llevar-y-delivery/). Incluye la revisión y cinco rondas de ataque adversarial sobre la ruta crítica (aislamiento, pedido web, pedido por teléfono, montos, cierre de caja y permisos) y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Para llevar y delivery (8a y 8b)» más abajo.
 
 La entrega 8b de la especificación 008, «Pedir desde la carta web» (HU-21 completa del lado del cliente, en `apps/web`), está terminada e integrada en `main`. Incluye la revisión de `revisor` con su remediación, pruebas de componentes y dos E2E: con la API falsa, y de punta a punta con la API real y PostgreSQL. No es ruta crítica, así que no tuvo ronda de ataque adversarial.
+
+La entrega 9a de la especificación 009, «Reportes: ventas y control» (HU-35 y HU-36 completas; RF-79 y RF-80), está terminada **en la rama `claude/gracious-brahmagupta-k7330c`, todavía no integrada en `main`**. Su especificación, plan y tareas están en [`specs/009-reportes/`](specs/009-reportes/). Incluye la revisión y dos rondas de ataque adversarial sobre la ruta crítica (aislamiento, alcance por rol, cuadre de montos y fidelidad del control), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/ventas/resumen`, `/reportes/ventas/turnos`, `/reportes/ventas/productos`, `/reportes/ventas/mozos` y `/reportes/control`, y el destino **Reportes** de la PWA (`/reportes`), con Resumen, Turnos, Productos, Mozos y Control. Reportes entra en la barra del Supervisor y del Administrador: «Disponibilidad» queda dentro de Cocina para el Supervisor, y «Carta» dentro de Ajustes para el Administrador. Ver «Reportes: ventas y control (9a)» más abajo.
+
+La entrega 9b de la especificación 009, «Reportes: stock, comprobantes y Excel» (HU-37 completa; RF-81 a RF-83), está terminada **en la misma rama, todavía no integrada en `main`**. Incluye dos rondas de ataque adversarial y una revisión sobre la ruta crítica (aislamiento, quién exporta, montos y auditoría del Excel), y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Son las rutas `GET /reportes/inventario/stock`, `/reportes/inventario/kardex/:productoId`, `/reportes/inventario/mermas`, `/reportes/comprobantes` y `/reportes/comprobantes/exportacion` (esta última, solo para el Administrador, descarga un `.xlsx`), y las pestañas Inventario y Comprobantes de **Reportes** en la PWA. Ver «Reportes: stock, comprobantes y Excel (9b)» más abajo.
+
+La entrega 9c de la especificación 009, «Cierre de pendientes» (criterios 78 a 92), está terminada **en la misma rama, todavía no integrada en `main`**. Cierra los pendientes (a) y (d) con las decisiones del usuario del 2026-12-08, y confirma el (b) sin cambio de código: el cambio de boleta a factura no baja las ventas netas (y en Control aparece sin monto), la exportación a Excel tiene un cupo de dos en curso por instancia de la API (429 al resto) y un tope de 30 s por sentencia (503), y las notas de crédito del Excel van en negativo. Incluye dos rondas de ataque adversarial (la segunda encontró una falla crítica y preexistente en las guardas del núcleo, que se corrigió), una revisión y la verificación de la suite, el lint, los tipos, el presupuesto de la PWA y las E2E. Ver «Reportes: cierre de pendientes (9c)» más abajo.
 
 ## Requisitos
 
@@ -821,6 +827,112 @@ pnpm --filter @restaurante/web e2e pedido.spec.ts                    # E2E del p
 E2E_API_URL=http://localhost:3000 pnpm --filter @restaurante/web e2e pedido-punta-a-punta.spec.ts   # de punta a punta (8b; necesita PostgreSQL)
 ```
 
+## Reportes: ventas y control (9a)
+
+La 9a incluye el módulo `reportes` de la API (`apps/api/src/modulos/reportes/`) y la pantalla **Reportes** de la PWA (`apps/app/src/modulos/reportes/`, más `TurnoReportePagina` en Caja). El módulo no tiene tablas ni SQL: compone lo que le dan los servicios de consulta de los módulos dueños. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/), y el plan guarda las decisiones de las dos rondas de ataque adversarial.
+
+### Qué hace
+
+- **Resumen de ventas** (RF-79, HU-35): `GET /reportes/ventas/resumen?desde&hasta&sucursalId`. Las ventas son los comprobantes nacidos de un cobro, por día operativo guardado. El resumen trae el total, la cantidad, los medios de pago, los tipos de comprobante, el día, la sucursal, el tipo de orden y el canal, con descuentos, cortesías, IGV, ICBPER, redondeos y vueltos. Las notas de crédito van aparte, con lo devuelto, y las ventas netas son las ventas menos las notas; la nota de un cambio de boleta a factura no cuenta (9c).
+- **Turnos, productos y mozos** (HU-35): `GET /reportes/ventas/turnos` (lista paginada con cursor; cada turno tiene las mismas cifras que su X o su Z), `GET /reportes/ventas/productos?agrupar=PRODUCTO|FAMILIA` (con la fila `sinDesglose` para las partes iguales) y `GET /reportes/ventas/mozos` (con «Sin mozo» para mostrador, para llevar y delivery).
+- **Control** (HU-36, RF-80): `GET /reportes/control?desde&hasta&sucursalId&usuarioId&tipo&cursor` lista cada anulación de ítem y de orden, descuento, cortesía y nota de crédito (y también cuando se quita un descuento o una cortesía), con quién la pidió, quién la autorizó (con la clave de supervisor o con el permiso de su rol), el equipo, el motivo y el monto guardado (el cambio de boleta a factura sale como nota sin monto, 9c). Los totales por tipo aplican todos los filtros salvo `tipo`, no solo la página.
+- **Alcance:** el Supervisor ve solo su sucursal activa; el Administrador ve el consolidado de sus sucursales, o una con `sucursalId`. El Cajero, el Mozo y Cocina/Barra reciben 403. Ninguna ruta escribe datos, deja auditoría ni pide clave de supervisor, y todas responden con `Cache-Control: private, no-store`.
+- **Rango:** días operativos `AAAA-MM-DD`, inclusive, de 93 días como máximo. Sin fechas, es el día operativo actual de la sucursal activa; con un solo extremo, el que falta toma ese día.
+
+### Cómo se relaciona con los demás módulos
+
+- **Sin tablas ni SQL propio.** Lee por los servicios de consulta de cada módulo dueño, dentro de la transacción de la petición (con la empresa fijada para la RLS): `ComprobantesConsultaService` (facturación), `CobrosConsultaService` (caja), `PedidosConsultaService` (pedidos), `CartaConsultaService` (carta), `AuditoriaService` (auditoría), `UsuariosConsultaService` y `EquiposConsultaService` (seguridad), y `SucursalesConsultaService` (plataforma). Una prueba revisa que ningún archivo de la carpeta tenga SQL.
+- **Turnos iguales a su X o a su Z.** `ComprobantesService.resumenDeTurno` delega en `resumenDeTurnos([id])`, la misma consulta que usa la lista de turnos.
+- **Alcance y cursor.** `AlcanceDeReporteService` valida el rango y pide las sucursales al resolutor de seguridad (`ResolutorDeAlcanceDeReportes`, con `@AlcanceDeReportes`). Los cursores van firmados con una clave derivada de `PIN_PEPPER`: uno alterado o de otro filtro responde 400.
+- **Pantalla de un turno.** Desde la lista de turnos, «reporte X» o «reporte Z» abre `/caja/turnos/:id` (`TurnoReportePagina`), el mismo reporte de `GET /turnos/:id/reporte`. Solo enlaza los turnos de la sucursal activa.
+
+### Decisiones de negocio tomadas
+
+- Las ventas son los comprobantes con cobro, por día operativo guardado. Las notas de crédito, las reemisiones y las facturas de cambio no son ventas (criterio 16).
+- El control sale de la auditoría, no de las tablas de pedidos: guarda al solicitante, al autorizador y al equipo, y es inmutable (criterio 41).
+- Lo cobrado en partes iguales no dice de qué producto es: va en «Sin desglose» y no se reparte (pregunta 3).
+
+### Límites conocidos
+
+- Lo de la 9b (stock, kardex, mermas, comprobantes, cuota y Excel) tiene su propia sección, más abajo.
+- Las fechas de los años 0001 a 0099 responden 400 «La fecha no existe», y la huella del cursor no incluye la hora de corte. Son observaciones aceptadas de la ronda 2 de ataque.
+- Los reportes leen en `READ COMMITTED`: cada respuesta cuadra por dentro, pero dos reportes pedidos durante cobros pueden diferir entre sí (riesgo de la especificación).
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/` (la API contra PostgreSQL real: aislamiento, alcance por rol, cuadre de montos y fidelidad del control, con las pruebas de las rondas de ataque) y `packages/dominio/test/reportes/` (reglas puras de rango, instantes, cuadre y control). Las de desarrollo están en `apps/api/test/reportes/`, con una medición de volumen que no es protegida.
+- **E2E:** `apps/app/e2e/reportes.spec.ts` recorre Reportes contra la API real.
+
+```bash
+pnpm --filter @restaurante/api exec vitest run test/reportes-critica   # pruebas protegidas (necesitan DATABASE_ADMIN_URL)
+pnpm --filter @restaurante/app e2e reportes.spec.ts                    # E2E de Reportes
+```
+
+## Reportes: stock, comprobantes y Excel (9b)
+
+La 9b completa el módulo `reportes` de la API con el stock, el kardex y las mermas (lecturas de Inventario), el estado de los comprobantes del mes con la cuota del plan, y la exportación a Excel para el contador. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/), y el plan guarda las decisiones de las dos rondas de ataque y de la revisión. En la PWA, **Reportes** tiene las pestañas **Inventario** (stock, mermas y el kardex de un producto) y **Comprobantes** (estado del mes, cuota y **Exportar a Excel**, solo para el Administrador).
+
+### Qué hace
+
+- **Stock** (RF-81): `GET /reportes/inventario/stock?sucursalId&control&buscar` trae el stock valorizado de cada sucursal del alcance, con el mismo cálculo que Inventario. Las sucursales sin `REPORTES` o sin `INVENTARIO` salen en `sucursalesSinModulo`.
+- **Kardex** (RF-81): `GET /reportes/inventario/kardex/:productoId?sucursalId&desde&hasta&antesDe&limite` muestra el kardex de Inventario de cualquier sucursal del alcance, sin cambiar la sucursal activa.
+- **Mermas** (RF-81): `GET /reportes/inventario/mermas?desde&hasta&sucursalId&origen&cursor` lista las mermas del rango con sus totales por origen (`MERMA`, `ANULACION` o `CIERRE_DIA`), del más nuevo al más antiguo y de a 50. El costo sale del movimiento guardado; las porciones y los movimientos sin costo no suman.
+- **Estado de comprobantes y cuota** (RF-82): `GET /reportes/comprobantes?mes&sucursalId` cuenta por estado y por tipo los comprobantes del mes por fecha de emisión, y muestra la cuota del plan con los emitidos y el excedente. Lo ven el Supervisor y el Administrador; el Cajero recibe 403.
+- **Excel para el contador** (HU-37, RF-83): `GET /reportes/comprobantes/exportacion?mes&sucursalId` devuelve un `.xlsx` solo para el Administrador: una fila por comprobante no simulado, con las notas de crédito en negativo, y una hoja «Resumen» con los totales. Si pasa de 50 000 filas, responde 422 `EXPORTACION_DEMASIADO_GRANDE` sin generar nada. Cada descarga con éxito deja una fila de auditoría `exportar_comprobantes`. El archivo se arma en la petición con `exceljs` y no se guarda en el servidor.
+
+### Cómo se relaciona con los demás módulos
+
+- Sin tablas ni SQL propio, como la 9a: lee por los servicios de consulta de Inventario (`InventarioConsultaService`, con la sucursal como parámetro), Facturación (`ComprobantesConsultaService`: estado del mes y filas del Excel), Plataforma (`SuscripcionService.consumoDeSucursales`), dentro de la transacción de la petición; la exportación escribe su fila de auditoría (`AuditoriaService.registrar`) en esa misma transacción.
+- Las reglas puras del Excel (el signo de las notas de crédito y el resumen por tipo y por estado) están en `packages/dominio/src/reportes/exportacion.ts`.
+
+### Decisiones de negocio tomadas
+
+- El mes de los comprobantes y del Excel es el de la fecha de emisión, que es la que ve SUNAT; las ventas siguen por día operativo (pregunta 14).
+- El Excel lo descarga solo el Administrador, porque lleva datos personales de clientes; el Supervisor ve el estado y la cuota de su sucursal (pregunta 15).
+- Los rechazados y anulados van en el Excel con su estado. Una reemisión dice a cuál documento reemplaza y qué documento modifica (criterio 68).
+
+### Límites conocidos
+
+- Por confirmar: los textos con la forma `_xHHHH_`, abriendo el archivo en Excel («Pendientes al cierre de 9b», (e)). El signo de las notas de crédito lo confirmó el usuario el 2026-12-08: van en negativo.
+- `exceljs` 4.4.0 es la última versión publicada (diciembre de 2024). `pnpm audit` da dos avisos moderados en dependencias transitivas (`uuid` y `glob`), sin parche; ver `specs/009-reportes/plan.md`, «Revisión de 9b (T36)».
+- La pestaña Inventario se decide por el plan de la sucursal activa, no por la del filtro («Pendientes al cierre de 9b», (g)).
+- La descarga del Excel no se reintenta sola: un fallo se muestra y el usuario decide reintentar.
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/` (los archivos de 9b: aislamiento del Excel, alcance y estado del mes, montos del Excel, auditoría de la exportación, y las pruebas de las rondas de ataque y de la revisión).
+- **De desarrollo:** `apps/api/test/reportes/` (inventario, comprobantes, índices, la cabecera CORS del `Content-Disposition` y la medición del Excel, que no es protegida) y `packages/dominio/test/reportes/exportacion.spec.ts`.
+- **E2E:** `apps/app/e2e/reportes-inventario-comprobantes.spec.ts` recorre las pestañas de Inventario y Comprobantes y la descarga del Excel contra la API real.
+
+```bash
+pnpm --filter @restaurante/app e2e reportes-inventario-comprobantes.spec.ts   # E2E de Inventario y Comprobantes
+```
+
+## Reportes: cierre de pendientes (9c)
+
+La 9c cierra los pendientes (a) y (d) de 9a y 9b con las decisiones del usuario del 2026-12-08, y confirma el (b) sin cambio de código. La especificación, el plan y las tareas están en [`specs/009-reportes/`](specs/009-reportes/). No hay rutas nuevas ni cambian las respuestas: hay dos códigos de error (`EXPORTACION_OCUPADA` y `EXPORTACION_DEMORADA`) y dos variables de entorno.
+
+### Qué cambia
+
+- **El cambio de boleta a factura no baja las ventas netas.** La nota de crédito que emite el cambio, y sus reemisiones, no cuenta en `notasCredito` ni en `ventasNetas`, ni en el consolidado ni por sucursal: un cambio no devuelve dinero. Las notas que se emitan después sobre la factura del cambio sí cuentan. El X, la Z, la lista de turnos y el estado del mes no cambian, y el Excel sigue con la nota del cambio, en negativo.
+- **En Control, el cambio aparece sin monto.** Sigue siendo un evento de nota de crédito, con su solicitante, su autorizador y su motivo, y con una descripción que nombra la boleta cambiada y la factura nueva. No suma en el monto de las pérdidas (`monto` es `null`), aunque sí en la cantidad de notas.
+- **La exportación a Excel tiene cupo y tope de tiempo.**
+  - Hay como máximo dos exportaciones en curso por instancia de la API, sumando todas las empresas (`EXPORTACIONES_SIMULTANEAS`, de 1 a 10; por defecto, 2). Si el cupo está lleno, la exportación responde **429 `EXPORTACION_OCUPADA`** con `Retry-After: 5` (y `reintentarEnSegundos: 5`), sin contar filas, sin archivo y sin fila de auditoría.
+  - Cada sentencia de la transacción de la exportación tiene un tope de tiempo (`EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS`, de 100 a 300 000 ms; por defecto, 30000). Si una lo pasa, la exportación responde **503 `EXPORTACION_DEMORADA`**, sin archivo y sin fila de auditoría.
+  - La PWA muestra un mensaje para cada caso y no reintenta la descarga sola.
+- **Orden de los rechazos** de la exportación: 401, 409, 403 de rol, 403 de módulo, 405 (`HEAD`), 400, 404, **429**, 422 `EXPORTACION_DEMASIADO_GRANDE` y **503**. Con el cupo lleno, un rechazo anterior al cupo (sin sesión, Supervisor, mes inválido, sucursal de otra empresa, `HEAD`) responde como antes y no ocupa lugar.
+
+### Límites conocidos
+
+- El cupo es por instancia y lo comparten todas las empresas: una empresa puede ocupar los dos lugares, y la exportación de otra recibe 429 y reintenta. Con varias instancias, el límite se suma (riesgo aceptado).
+- El tope es por sentencia, no por exportación: un archivo de 50 000 filas son unas 26 sentencias.
+- Pendiente, sin probar: un parámetro con método `replace` podría inyectar SQL tras la revisión de la guarda (tarea aparte; «Pendientes al cierre de 9c», (i) en `specs/009-reportes/spec.md`).
+
+### Pruebas
+
+- **Protegidas:** `apps/api/test/reportes-critica/9c-*.spec.ts` (el cambio en las ventas y en Control, el cupo, el tope de tiempo y la vía del tope) y `packages/dominio/test/reportes/9c-cambio-a-factura.spec.ts`. La prueba de la falla de la guarda de la ronda 2 es de 001: `apps/api/test/guarda-texto-enviado.spec.ts`.
+- **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/reportes-critica` (necesita `DATABASE_ADMIN_URL`; las de cupo y de tope bloquean `comprobante` desde esa conexión y la sueltan siempre) y `pnpm --filter @restaurante/dominio test`.
+
 ## Pruebas
 
 Las pruebas de la API son de integración contra PostgreSQL real, sin mocks de la base. Necesitan
@@ -853,6 +965,8 @@ utilidades están en `apps/api/test/README.md`. Las pruebas de `packages/*` no u
 | `DB_PASSWORD_TIEMPO_REAL`                                                | Contraseña que `db:preparar` asigna al rol `restaurante_tiempo_real`; obligatoria salvo con `NODE_ENV` `development` o `test`                                                                                                                                                                                                                                                                                    |
 | `DB_PROTECCION_CATALOGO`                                                 | Solo `db:preparar`. `omitir`: sin superusuario, omite las protecciones del catálogo y avisa (producción); otro valor es un error                                                                                                                                                                                                                                                                                 |
 | `DB_POOL_MAX`                                                            | Tamaño del pool de la API (por defecto 10)                                                                                                                                                                                                                                                                                                                                                                       |
+| `EXPORTACIONES_SIMULTANEAS`                                              | Exportaciones a Excel en curso a la vez por instancia de la API, de 1 a 10 (por defecto 2). Las demás reciben 429 `EXPORTACION_OCUPADA` con `Retry-After` (9c)                                                                                                                                                                                                                                                   |
+| `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS`                                 | Tope de tiempo de cada sentencia de la transacción de una exportación, en milisegundos, de 100 a 300000 (por defecto 30000). Si una sentencia lo pasa, la exportación responde 503 `EXPORTACION_DEMORADA` (9c)                                                                                                                                                                                                   |
 | `TIEMPO_REAL`                                                            | `habilitado` o `deshabilitado`: enciende o apaga el servidor de Socket.IO (`/tiempo-real`). Por defecto `habilitado`, salvo con `NODE_ENV=test`                                                                                                                                                                                                                                                                  |
 | `API_URL_PUBLICA`                                                        | URL pública de la API, sin barra final: va en el QR de vinculación del puente de impresión (`restaurante-puente://vincular?api=<URL>&t=<código>`). Con `development` y `test` vale `http://localhost:<PORT>` si falta; en producción hay que definirla; sin ella, crear un código de vinculación responde 503 `CONFIGURACION_INCOMPLETA`. También es la base del enlace público del PDF de cada comprobante (6b) |
 | `CARTA_WEB_URL`                                                          | URL base de la carta web (`apps/web`), sin barra final: la de los QR (`<CARTA_WEB_URL>/m/<código>`). Con `development` y `test` vale `http://localhost:3001`; en producción hay que definirla (ver «Carta web y llamados (5a)»)                                                                                                                                                                                  |
@@ -925,13 +1039,14 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   `VALUES` o `TABLE`: `LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`, `SHOW`, `CREATE`… lanzan
   `ConsultaProhibidaError` antes de la base (lista blanca, criterio 22d), y se rechaza toda mención,
   fuera de literales y comentarios, de los nombres y prefijos de la lista del criterio 38e (`set_config`,
-  `fijar_contexto_empresa`, `pg_stat_activity`, `lo_*`…; ver la sección de producción sin superusuario).
+  `fijar_contexto_empresa`, `pg_stat_activity`, `lo_*`…; ver la sección de producción sin superusuario); la única excepción es el texto exacto de la vía de 9c, que se describe abajo.
 - **Después de `ejecutar` no queda contexto.** Un efecto secundario lanzado desde `fn` (imprimir, PSE,
   avisos en tiempo real) corre después de confirmar y hereda el almacén asíncrono de la petición, pero
   ya sin contexto: `empresaActual()` y los servicios de empresa lanzan `ContextoEmpresaAusenteError`.
   Si necesita leer o escribir datos de la empresa, abre su propio `ContextoEmpresa.ejecutar(empresaId,
 …)` (con la misma empresa o con otra); y puede llamar `OperacionPlataforma`. Lo mismo vale tras una
   `OperacionPlataforma.ejecutar` o `consultar` terminada (criterio 27b).
+- **Límite de duración (9c).** `ContextoEmpresa.limitarDuracionDeSentencias(ms)` es la única vía para fijar un tope de tiempo a las sentencias: un entero de 100 a 300 000, una vez por transacción, con `SET LOCAL` (`SELECT set_config('statement_timeout', $1, true)`, el texto exacto `SQL_LIMITAR_DURACION`). Ese texto mandado a mano, sin su registro pendiente, lanza `ConsultaProhibidaError`. Al terminar la transacción el tope se va, así que la conexión vuelve al pool sin él. La guarda decide además sobre una **instantánea** de la consulta (`nucleo/base-de-datos/instantanea-consulta.ts`), la misma copia que recibe Sequelize, y no sobre el objeto del llamador: así lo que revisa es lo que llega a PostgreSQL (corrección de una falla de la ronda 2 de ataque de 9c, preexistente en 001).
 - **Fuera de HTTP** (colas pg-boss, WebSockets, tareas programadas): envuelve siempre el trabajo en
   `ContextoEmpresa.ejecutar(empresaId, async () => { … })`. Sin eso, los servicios y modelos de
   empresa fallan. No lances efectos secundarios (imprimir, PSE, avisos) dentro de esa transacción: se

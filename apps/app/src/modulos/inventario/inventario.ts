@@ -144,6 +144,13 @@ export function cantidadConSigno(cantidad: number): string {
   return '0';
 }
 
+/** Cómo se controla el stock de un producto, dicho en la lista de stock, en el kardex y en los reportes. */
+export const ETIQUETA_DE_CONTROL = {
+  UNIDADES: 'Unidades',
+  PORCIONES: 'Porciones del día',
+  SIN_CONTROL: 'Sin control',
+} as const;
+
 export const ETIQUETA_DE_TIPO: Record<TipoMovimiento, string> = {
   VENTA: 'Venta',
   DEVOLUCION: 'Devolución',

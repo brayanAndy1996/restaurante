@@ -59,3 +59,13 @@ export const NOMBRE_FUNCION_EMPRESA_DE_CARTA = 'empresa_de_carta';
  * 12 y 13). Mismo trato que `empresa_de_carta`.
  */
 export const NOMBRE_FUNCION_EMPRESA_DE_CODIGO_MESA = 'empresa_de_codigo_mesa';
+
+/**
+ * Sentencia con la que `ContextoEmpresa.limitarDuracionDeSentencias` fija el `statement_timeout` **local a la transacción**
+ * (historia 009, entrega 9c, criterio 91). El valor va como texto en `$1` y `is_local` es siempre `true`: nunca se usa la
+ * forma de sesión. La guarda de la API reconoce este texto exacto, pero solo lo deja pasar si `ContextoEmpresa` lo
+ * registró antes como pendiente; mandado por el código de un módulo recibe `ConsultaProhibidaError`.
+ */
+export const SQL_LIMITAR_DURACION = "SELECT set_config('statement_timeout', $1, true)";
+
+export { LIMITE_DURACION_MS } from './limite-duracion';

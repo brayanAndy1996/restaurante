@@ -6,6 +6,7 @@ import { PlataformaModule } from '../plataforma';
 import { SeguridadModule } from '../seguridad';
 import { CajasController } from './cajas.controller';
 import { CajasService } from './cajas.service';
+import { CobrosConsultaService } from './cobros-consulta.service';
 import { CobrosDePedidos } from './cobros-de-pedidos';
 import { CobrosService } from './cobros.service';
 import { CuentasController } from './cuentas.controller';
@@ -44,6 +45,7 @@ import { TurnosService } from './turnos.service';
     CajasService,
     TurnosService,
     CobrosService,
+    CobrosConsultaService,
     MostradorService,
     NotasCreditoService,
     CobrosDePedidos,
@@ -56,5 +58,7 @@ import { TurnosService } from './turnos.service';
     ReportesCaja,
     TicketsDeCaja,
   ],
+  // Historia 009: los reportes leen cobros, pagos y turnos solo por este servicio de consulta.
+  exports: [CobrosConsultaService],
 })
 export class CajaModule {}

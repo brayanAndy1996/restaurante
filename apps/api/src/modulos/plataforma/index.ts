@@ -23,6 +23,7 @@ export type {
 } from './tipos';
 export { SuscripcionService } from './suscripcion.service';
 export type {
+  ConsumoDeSucursal,
   ConsumoRegistrado,
   DatosSuscripcionNueva,
   EstadoDeSucursal,

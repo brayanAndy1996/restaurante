@@ -18,6 +18,7 @@ export {
   Clock as IconoReloj,
   Copy as IconoCopiar,
   Delete as IconoBorrar,
+  Download as IconoDescargar,
   Eye as IconoOjo,
   EyeOff as IconoOjoCerrado,
   House as IconoInicio,
@@ -96,6 +97,8 @@ export {
   Truck as IconoDelivery,
   MessageCircle as IconoWhatsapp,
   PhoneCall as IconoTelefono,
+  ChartColumn as IconoReportes,
+  ShieldAlert as IconoControl,
 } from 'lucide-react';
 
 interface PropsIcono {

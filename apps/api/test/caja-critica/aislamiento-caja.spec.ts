@@ -8,6 +8,12 @@
 // - 107: con un pool de 2 conexiones, 100 cobros concurrentes alternando A y B (cada una con su turno y su serie `B001`)
 //   dejan cada serie con sus números consecutivos, cada cobro en su empresa y cada evento solo en su empresa.
 // Hoy falla por "No implementado": las rutas de caja responden 500 sin `@Permiso`.
+//
+// Corrección (falla intermitente en la suite completa): la consulta de `cruzados` del criterio 107 unía comprobante con
+// orden solo por id de orden y miraba toda la base compartida; las dos órdenes gemelas que crea a propósito 009 (criterio
+// 43, el mismo UUID en A y en B) daban exactamente 2 filas "cruzadas" sin fuga alguna. Ahora une por id y empresa, se
+// acota a las empresas A y B de este archivo y se añade la comprobación por las órdenes propias; una fuga real entre A y
+// B sigue detectándose (un comprobante cuya empresa no tiene esa orden, o un comprobante de nuestras órdenes en otra).
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -553,11 +559,27 @@ describe('criterio 107 · concurrencia con un pool de 2 conexiones', () => {
     const nB = (await numeros(B().id, 'B001')).filter((n) => n > antesB);
     expect(nA).toEqual(Array.from({ length: 50 }, (_, i) => antesA + 1 + i));
     expect(nB).toEqual(Array.from({ length: 50 }, (_, i) => antesB + 1 + i));
-    // Cada cobro quedó en su empresa: el comprobante y su orden son de la misma empresa que el token.
+    // Cada cobro quedó en su empresa: el comprobante y su orden son de la misma empresa que el token. La base es
+    // compartida con otros archivos que repiten a propósito un UUID de orden entre empresas (009, criterio 43), así que la
+    // orden se busca por id Y empresa: un comprobante de A o de B sin una orden de su misma empresa es una fuga.
     const cruzados = await filas(
-      `SELECT 1 FROM comprobante c JOIN orden o ON o.id = c.orden_id WHERE c.empresa_id <> o.empresa_id`,
+      `SELECT c.id FROM comprobante c
+        WHERE c.empresa_id = ANY($1::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM orden o WHERE o.id = c.orden_id AND o.empresa_id = c.empresa_id)`,
+      [[A().id, B().id]],
     );
     expect(cruzados).toEqual([]);
+    // Y los comprobantes de las 100 órdenes de esta prueba están solo en la empresa que las cobró.
+    for (const [e, cuentas] of [
+      [A(), cuentasA],
+      [B(), cuentasB],
+    ] as const) {
+      const ajenos = await filas(
+        `SELECT id FROM comprobante WHERE orden_id = ANY($1::uuid[]) AND empresa_id <> $2`,
+        [cuentas.map((c) => c.ordenId), e.id],
+      );
+      expect(ajenos).toEqual([]);
+    }
     for (const [e, cuentas] of [
       [A(), cuentasA],
       [B(), cuentasB],
