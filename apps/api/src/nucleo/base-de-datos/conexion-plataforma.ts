@@ -86,6 +86,7 @@ import type { TransaccionInterna } from './transaccion-interna';
 import {
   estaTerminada,
   fueAbiertaPorElNucleo,
+  abrirTransaccionDelNucleo,
   instalarRegistroDeTransacciones,
   marcarTerminada,
 } from './transacciones-abiertas';
@@ -243,7 +244,7 @@ export class ConexionPlataforma {
   ): Promise<Transaction> {
     if (estadoActual() !== estado || !estado.plataforma)
       throw new OperacionPlataformaAusenteError();
-    const transaccion = await this.sequelize.transaction();
+    const transaccion = await abrirTransaccionDelNucleo(() => this.sequelize.transaction());
     try {
       if (soloLectura) {
         // Antes de autorizarla: así `fn` no puede escribir ni confirmar nada en esta transacción.

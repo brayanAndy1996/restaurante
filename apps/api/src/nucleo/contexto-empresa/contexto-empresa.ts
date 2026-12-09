@@ -17,7 +17,12 @@ import {
   estadoActual,
   terminarEstado,
 } from '../base-de-datos/estado-operacion';
-import { duenoDe, estaTerminada, registrarDueno } from '../base-de-datos/transacciones-abiertas';
+import {
+  abrirTransaccionDelNucleo,
+  duenoDe,
+  estaTerminada,
+  registrarDueno,
+} from '../base-de-datos/transacciones-abiertas';
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
 import { TransaccionAbortadaError, comoTransaccionAbortada } from '../base-de-datos/errores';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
@@ -120,7 +125,9 @@ export class ContextoEmpresa {
     // (historia 007, ronda 9): sale del pool separado. Sus sentencias pasan igual por la guarda de `conexion`.
     const abridora =
       opciones.independiente === true ? (this.aparte ?? this.conexion) : this.conexion;
-    const transaccion = (await abridora.transaction()) as TransaccionInterna;
+    const transaccion = (await abrirTransaccionDelNucleo(() =>
+      abridora.transaction(),
+    )) as TransaccionInterna;
     const efectos: Array<() => void | Promise<void>> = [];
     const nuevoEstado = crearEstado({
       empresaId: empresa,

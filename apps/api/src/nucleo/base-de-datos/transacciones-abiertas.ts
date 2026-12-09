@@ -34,11 +34,23 @@
  *   · `conexion` y `sequelize`: lo que la transacción tenía al abrirse. El cierre propio los usa para liberar la conexión (ver
  *     `cierre-propio.ts`) sin leer lo que un módulo haya reescrito en el objeto.
  *
+ * Transacción nueva dentro de un contexto (criterio 22g): dentro de `ContextoEmpresa.ejecutar` o de una operación de plataforma ya hay una
+ * transacción con una conexión del pool, y toda sentencia del módulo usa esa. Una transacción más (`sequelize.transaction()` o, lo
+ * típico, `findOrCreate` sin `transaction`) pediría OTRA conexión al pool: con el pool agotado (con un pool de 1, siempre) esa conexión
+ * no llega nunca porque la retiene la propia operación, que está esperando, y se cuelga hasta el tiempo de espera del pool. Por eso
+ * `sequelize.transaction()` se rechaza ANTES de pedir la conexión mientras haya un estado de operación vigente (`estadoActual()`),
+ * en cualquiera de las instancias con guarda (API, plataforma y el pool aparte). Fuera de todo contexto, y dentro de un efecto
+ * posterior a la confirmación (su estado cuenta como ausente), sigue funcionando como siempre: la guarda rechaza después cualquier
+ * consulta por una transacción sin autorizar.
+ * Las aperturas legítimas del núcleo dentro de un contexto (la transacción propia de `ejecutar(…, { independiente: true })`, que sale del
+ * pool aparte, y la de `ConexionPlataforma.abrirTransaccion`) se distinguen por una marca del núcleo, `abrirTransaccionDelNucleo`: un
+ * indicador de módulo que vale solo durante esa llamada síncrona y que `abrir` consume en su primera línea. No se mira la pila.
+ *
  * Este archivo no sale por el `index.ts` de la carpeta.
  */
 import { Transaction, type Sequelize, type TransactionOptions } from 'sequelize';
 import { ConsultaProhibidaError } from './errores';
-import type { EstadoOperacion } from './estado-operacion';
+import { estadoActual, type EstadoOperacion } from './estado-operacion';
 
 interface RegistroDeTransaccion {
   readonly sequelize: Sequelize;
@@ -93,6 +105,23 @@ export function origenDeTransaccion(
   return { sequelize: registro.sequelize, conexion: registro.conexion };
 }
 
+/** La llamada que está en curso a `sequelize.transaction()` la hace el núcleo (ver `abrirTransaccionDelNucleo`). */
+let aperturaDelNucleo = false;
+
+/**
+ * Marca del núcleo: ejecuta `abrir` (que debe llamar a `sequelize.transaction()` de forma síncrona, como primera cosa) con la marca puesta,
+ * de modo que `abrir` de este archivo no la trate como la transacción propia de un módulo. La marca solo vale durante esa llamada
+ * síncrona; `abrir` la consume antes de leer nada del llamador. Solo la usan `ContextoEmpresa.ejecutar` y `ConexionPlataforma`.
+ */
+export function abrirTransaccionDelNucleo<T>(abrir: () => T): T {
+  aperturaDelNucleo = true;
+  try {
+    return abrir();
+  } finally {
+    aperturaDelNucleo = false;
+  }
+}
+
 /** Lo que de `Transaction` existe en Sequelize 6 en tiempo de ejecución pero no en sus tipos. */
 type TransaccionAbrible = Transaction & { prepareEnvironment(usarCls: boolean): Promise<unknown> };
 
@@ -106,6 +135,16 @@ export function instalarRegistroDeTransacciones(sequelize: Sequelize): void {
     opciones?: TransactionOptions | ((transaccion: Transaction) => unknown),
     funcion?: (transaccion: Transaction) => unknown,
   ): Promise<unknown> {
+    // Se consume antes de leer nada del llamador: la marca de una llamada no pasa a la siguiente.
+    const delNucleo = aperturaDelNucleo;
+    aperturaDelNucleo = false;
+    if (!delNucleo && estadoActual() !== undefined) {
+      throw new ConsultaProhibidaError(
+        'Dentro de ContextoEmpresa.ejecutar (y de una operación de plataforma) no se abren transacciones propias: la operación ya tiene la ' +
+          'suya y una más pediría otra conexión al pool (con el pool agotado, la operación se queda esperándola). Causa típica: ' +
+          'findOrCreate sin transaction, que abre una transacción independiente; use un INSERT … ON CONFLICT o un SELECT seguido de INSERT',
+      );
+    }
     if (typeof opciones === 'function') {
       funcion = opciones;
       opciones = undefined;
