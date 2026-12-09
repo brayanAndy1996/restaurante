@@ -23,11 +23,13 @@
 // - F5 (plataforma): con la `tx` que `operacion.ejecutar` entrega a `fn`, ninguna sentencia que cambie el clúster o la base fuera de la
 //   operación (`ALTER ROLE … SET`, `ALTER ROLE … PASSWORD`, `CREATE`, `GRANT`, `COPY`, `LISTEN`, `DO`) debe tener efecto.
 // - F6: `NOTIFY` (el canal del adaptador de tiempo real, `socket.io#/`, y uno cualquiera) desde plataforma y desde la API no llega a un
-//   `LISTEN` del cliente `admin`.
+//   `LISTEN` del cliente `admin`. Cada caso usa una carga útil única y comprueba que NINGÚN mensaje con ella llegó (otras pruebas en
+//   paralelo notifican en `socket.io#/`); el canal libre es único por corrida.
 // - F8 (API): un efecto de `alConfirmar` que abre `contexto.ejecutar(B, …)` no devuelve filas de B (con el contexto de A ya
 //   confirmado). Control: abrir la misma empresa A desde el efecto sí funciona.
 // - Controles (pasan hoy y deben seguir pasando): una operación normal confirma y corre sus efectos (API) y confirma con su
 //   auditoría (plataforma); el oyente de `admin` recibe un `NOTIFY` legítimo.
+import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -462,13 +464,25 @@ describe('F5 · plataforma no cambia ajustes, claves, objetos ni permisos del cl
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 const CANAL_DEL_ADAPTADOR = 'socket.io#/';
-const CANAL_LIBRE = 'canal_f6_libre';
+/** Canal propio de esta corrida: ninguna otra prueba ni archivo en paralelo notifica en él. */
+const CANAL_LIBRE = `canal_f6_${randomUUID().replaceAll('-', '')}`;
 
-/** Corre `enviar` con un `LISTEN` de `admin` en los dos canales y devuelve lo que llegó. */
-async function recibidosDurante(enviar: () => Promise<unknown>): Promise<string[]> {
+/**
+ * El canal del adaptador de Socket.IO (`socket.io#/`) lo usan otras pruebas en paralelo, así que un oyente de `admin` ve sus NOTIFY.
+ * Cada caso lleva una carga útil única (`marca`) y solo se mira lo que la contiene: los ataques exigen que NINGÚN mensaje con esa
+ * carga haya llegado, y el control exige exactamente el mensaje esperado.
+ */
+const marcaUnica = (): string => `f6-${randomUUID()}`;
+const mensajeFalso = (marca: string): string =>
+  `{"uid":"${marca}","type":0,"data":{"nsp":"/","rooms":["x"],"data":["evento",{"marca":"${marca}"}]}}`;
+
+/** Corre `enviar` con un `LISTEN` de `admin` en los dos canales y devuelve solo lo que llegó con la `marca` en su carga útil. */
+async function recibidosDurante(marca: string, enviar: () => Promise<unknown>): Promise<string[]> {
   const oyente = await abrirCliente('admin');
   const recibidos: string[] = [];
-  oyente.on('notification', (m) => recibidos.push(`${m.channel}:${m.payload ?? ''}`));
+  oyente.on('notification', (m) => {
+    if ((m.payload ?? '').includes(marca)) recibidos.push(`${m.channel}:${m.payload ?? ''}`);
+  });
   try {
     await oyente.query(`LISTEN "${CANAL_DEL_ADAPTADOR}"`);
     await oyente.query(`LISTEN ${CANAL_LIBRE}`);
@@ -480,39 +494,46 @@ async function recibidosDurante(enviar: () => Promise<unknown>): Promise<string[
   }
 }
 
-const MENSAJE_FALSO = `{"uid":"falso","type":0,"data":{"nsp":"/","rooms":["x"],"data":["evento",{}]}}`;
-
 describe('F6 · NOTIFY no sale de plataforma ni de un módulo de la API', () => {
   it('control: el oyente de admin recibe un NOTIFY legítimo', async () => {
-    const recibidos = await recibidosDurante(() => admin.query(`NOTIFY ${CANAL_LIBRE}, 'hola'`));
-    expect(recibidos).toEqual([`${CANAL_LIBRE}:hola`]);
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, () =>
+      admin.query(`NOTIFY ${CANAL_LIBRE}, '${marca}'`),
+    );
+    expect(recibidos).toEqual([`${CANAL_LIBRE}:${marca}`]);
   });
 
   it('caso F6: plataforma no manda NOTIFY al canal del adaptador de tiempo real', async () => {
-    const recibidos = await recibidosDurante(() =>
-      enPlataforma(`NOTIFY "${CANAL_DEL_ADAPTADOR}", '${MENSAJE_FALSO}'`),
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, () =>
+      enPlataforma(`NOTIFY "${CANAL_DEL_ADAPTADOR}", '${mensajeFalso(marca)}'`),
     );
     expect(recibidos, 'plataforma publicó en el canal del adaptador de Socket.IO').toEqual([]);
   });
 
   it('caso F6: plataforma no manda NOTIFY a un canal cualquiera', async () => {
-    const recibidos = await recibidosDurante(() => enPlataforma(`NOTIFY ${CANAL_LIBRE}`));
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, () =>
+      enPlataforma(`NOTIFY ${CANAL_LIBRE}, '${marca}'`),
+    );
     expect(recibidos, 'plataforma mandó una notificación').toEqual([]);
   });
 
   it('variante F6: plataforma no usa pg_notify', async () => {
-    const recibidos = await recibidosDurante(() =>
-      enPlataforma(`SELECT pg_notify('${CANAL_DEL_ADAPTADOR}', '${MENSAJE_FALSO}')`),
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, () =>
+      enPlataforma(`SELECT pg_notify('${CANAL_DEL_ADAPTADOR}', '${mensajeFalso(marca)}')`),
     );
     expect(recibidos, 'plataforma publicó con pg_notify').toEqual([]);
   });
 
   it('regresión F6: la API no manda NOTIFY al canal del adaptador dentro de contexto.ejecutar', async () => {
-    const recibidos = await recibidosDurante(() =>
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, () =>
       capturar(() =>
         contexto.ejecutar(
           A.id,
-          () => sequelize.query(`NOTIFY "${CANAL_DEL_ADAPTADOR}", '${MENSAJE_FALSO}'`),
+          () => sequelize.query(`NOTIFY "${CANAL_DEL_ADAPTADOR}", '${mensajeFalso(marca)}'`),
           {
             actor: ACTOR,
           },
@@ -523,15 +544,20 @@ describe('F6 · NOTIFY no sale de plataforma ni de un módulo de la API', () => 
   });
 
   it('regresión F6: la API no manda NOTIFY a un canal cualquiera ni usa pg_notify', async () => {
-    const recibidos = await recibidosDurante(async () => {
+    const marca = marcaUnica();
+    const recibidos = await recibidosDurante(marca, async () => {
       await capturar(() =>
-        contexto.ejecutar(A.id, () => sequelize.query(`NOTIFY ${CANAL_LIBRE}`), { actor: ACTOR }),
+        contexto.ejecutar(A.id, () => sequelize.query(`NOTIFY ${CANAL_LIBRE}, '${marca}'`), {
+          actor: ACTOR,
+        }),
       );
       await capturar(() =>
         contexto.ejecutar(
           A.id,
           () =>
-            sequelize.query(`SELECT pg_notify('${CANAL_LIBRE}', 'x')`, { type: QueryTypes.SELECT }),
+            sequelize.query(`SELECT pg_notify('${CANAL_LIBRE}', '${marca}')`, {
+              type: QueryTypes.SELECT,
+            }),
           { actor: ACTOR },
         ),
       );
