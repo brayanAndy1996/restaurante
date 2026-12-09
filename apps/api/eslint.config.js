@@ -27,14 +27,21 @@
 // 5. (Historia 001, regla de acceso crudo) Fuera de `src/nucleo/` se prohíbe lo que la guarda de consultas del
 //    núcleo no puede ver: `connectionManager`, `.connection`, `AsyncLocalStorage`/`async_hooks`, los ganchos
 //    (hooks) de Sequelize, `defineProperty`/`setPrototypeOf`/`__proto__`, escribir en `Object.prototype`,
-//    `Array.prototype` o `*.options`, importar `pg` o `sequelize/lib/**`, y las opciones `logging`, `searchPath`,
+//    `Array.prototype` (y los demás tipos básicos) o `*.options`, importar `pg` o `sequelize/lib/**`, y las opciones `logging`, `searchPath`,
 //    `minifyAliases`, `includeAliases` y `completesTransaction`; (ronda 4) escribir, borrar o desestructurar como destino
-//    cualquier propiedad de `this.conexion`, `this.contexto`, `this.operacion` o `sequelize` y pasarlos a `Object.assign` o
-//    `Reflect.set`, cualquier `.prototype` que no sea el de un tipo básico de JavaScript, `getPrototypeOf`, `new Sequelize`,
+//    cualquier propiedad de `this.conexion`, `this.contexto`, `this.operacion` o `x.sequelize` y pasarlos a `Object.assign` o
+//    `Reflect.set`, el `.prototype` de las clases de Sequelize y del núcleo, de un alias de ellas o de `x.constructor`, `getPrototypeOf`, `new Sequelize`,
 //    `.config`, `.close()` de una conexión, `getQueryInterface` y `U&"…"` dentro de un texto. La guarda protege en ejecución
 //    contra errores de un módulo y opciones ordinarias; esta regla prohíbe el acceso crudo y los patrones nombrados; un módulo que
 //    manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la
-//    revisión de código. Los datos viven en `herramientas/regla-acceso-crudo.js`. Única excepción: la carga del padrón de RUC
+//    revisión de código. Los datos viven en `herramientas/regla-acceso-crudo.js`. (Ronda 5) Los objetos compartidos se reconocen por
+//    su tipo o su decorador (`bd: Sequelize`, `@Inject(CONEXION_API)`, `ctx: ContextoEmpresa`, también en parámetros de función) o por
+//    `this.<nombre>`, no por un identificador suelto: un paso del parser (`herramientas/marcar-compartidos.js`, que envuelve al de
+//    textos calculados en `herramientas/parser-acceso-crudo.js`) deja marcas en el árbol que leen los selectores. También: escribir en
+//    el `.prototype` de cualquier tipo básico (`WeakMap`, `Map`, `Promise`, `Function`, `String`…), los alias de la clase `Sequelize`
+//    (`const { Sequelize: C } = sq`, `import S from 'sequelize'`), `new x.constructor(…)`, `Reflect.get(conexion, 'config' | 'close')`,
+//    `close` desestructurado o con `bind`/`call` y `setPrototypeOf` (salvo `Object.setPrototypeOf(this, MiClase.prototype)` en una
+//    clase propia). Única excepción: la carga del padrón de RUC
 //    (`modulos/facturacion/padron/`) importa `pg` para su conexión propia con el rol `restaurante_referencia`.
 //
 // 6. (Historia 001, estado del núcleo) Fuera de `src/nucleo/` solo se importa el índice de `nucleo/base-de-datos`
@@ -47,7 +54,8 @@
 // de la regla 2 porque su SQL tiene que nombrar el parámetro y la función; las pruebas
 // y los scripts quedan fuera de todas porque no son código de la API.
 const base = require('@restaurante/config/eslint');
-const parserTextosCalculados = require('./herramientas/parser-textos-calculados');
+// El parser de textos calculados, más las marcas de objetos compartidos de la regla de acceso crudo (ronda 5).
+const parserAccesoCrudo = require('./herramientas/parser-acceso-crudo');
 const {
   PROPIEDADES_ACCESO_CRUDO,
   SELECTORES_ACCESO_CRUDO,
@@ -248,7 +256,7 @@ module.exports = [
   {
     // Todo `src/`: el parser que calcula los textos formados solo por literales.
     files: [SRC],
-    languageOptions: { parser: parserTextosCalculados },
+    languageOptions: { parser: parserAccesoCrudo },
   },
   // Importaciones estáticas y reexportes (`no-restricted-imports`).
   {

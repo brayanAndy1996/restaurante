@@ -19,6 +19,7 @@ import {
 } from '../base-de-datos/estado-operacion';
 import { duenoDe, estaTerminada, registrarDueno } from '../base-de-datos/transacciones-abiertas';
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
+import { TransaccionAbortadaError } from '../base-de-datos/errores';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
 import { ejecutarSinPrincipal } from '../principal/almacen';
 import {
@@ -50,9 +51,11 @@ import {
  *
  * Si un módulo atrapa un error de la base dentro de `fn` y sigue, la transacción queda abortada y PostgreSQL contesta `ROLLBACK` al
  * `COMMIT` sin lanzar nada (falla F7): `ejecutar` lo detecta (`TransaccionAbortadaError`, ver `cierre-propio.ts`), no resuelve con
- * éxito y los efectos de `alConfirmar` no corren. Tras un error de la base no se puede seguir (no hay `SAVEPOINT`): se deja subir.
+ * éxito y los efectos de `alConfirmar` no corren. Tras un error de la base no se puede seguir (no hay `SAVEPOINT`): se deja subir. Con un rechazo `conservarCambios` pasa
+ * lo mismo: si el `COMMIT` del rechazo termina en `ROLLBACK`, `ejecutar` lanza `TransaccionAbortadaError` y no el `ErrorAplicacion`.
  * Los efectos posteriores a la confirmación corren en un estado de efectos de la empresa de la operación y solo pueden abrir esa
- * misma empresa, no otra (falla F8).
+ * misma empresa, no otra (falla F8), también desde una operación que un efecto abre y cuya continuación sobrevive a su `fn` (el estado
+ * hereda la marca de empresa de los efectos, ver `estado-operacion.ts`).
  */
 @Injectable()
 export class ContextoEmpresa {
@@ -161,7 +164,11 @@ export class ContextoEmpresa {
         try {
           if (conservar) await confirmarPropia(transaccion);
           else await revertirPropia(transaccion);
-        } catch {
+        } catch (errorDeCierre) {
+          // F7 con `conservarCambios`: si `fn` atrapó un error de la base, el `COMMIT` del rechazo termina en `ROLLBACK` sin avisar y
+          // nada de lo escrito se guardó; se lanza `TransaccionAbortadaError` y no el `ErrorAplicacion`, para que el cliente no crea
+          // que el rechazo dejó constancia.
+          if (conservar && errorDeCierre instanceof TransaccionAbortadaError) throw errorDeCierre;
           // Sequelize ya destruye la conexión si el rollback falla; el error original es el que importa. Si el
           // `COMMIT` del rechazo falla, se intenta revertir y se responde igual el error original.
           if (conservar && !estaTerminada(transaccion)) {

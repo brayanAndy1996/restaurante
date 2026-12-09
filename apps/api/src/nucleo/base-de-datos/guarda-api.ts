@@ -51,7 +51,7 @@ const PROHIBIDO_NOMBRE =
   'grandes ajenos, o el estado de las transacciones y la base entera (set_config, pg_settings, ' +
   'ts_rewrite, *_to_xml*, pg_stat_activity, pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, ' +
   'pg_notify, pg_locks, txid_*, pg_current_xact_id*, pg_xact_status, pg_stat_database, ' +
-  'los cerrojos de sesión pg_advisory_lock*…)';
+  'los cerrojos de sesión pg_advisory_lock*, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
 
 const PROHIBIDO_SENTENCIA =
   'Dentro de ContextoEmpresa.ejecutar solo se admiten sentencias que empiecen por SELECT, INSERT, ' +

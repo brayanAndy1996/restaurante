@@ -112,7 +112,7 @@ const PROHIBIDO_NOMBRE =
   'sesión, ejecuten SQL armado como texto o muestren sesiones, consultas u objetos grandes ajenos, ' +
   'o el estado de las transacciones y la base entera (set_config, pg_settings, ts_rewrite, *_to_xml*, ' +
   'pg_stat_activity, pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, txid_*, ' +
-  'pg_current_xact_id*, pg_xact_status, pg_stat_database…)';
+  'pg_current_xact_id*, pg_xact_status, pg_stat_database, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
 
 const PROHIBIDO_SENTENCIA =
   'Una operación de plataforma solo admite sentencias que empiecen por SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE: ' +

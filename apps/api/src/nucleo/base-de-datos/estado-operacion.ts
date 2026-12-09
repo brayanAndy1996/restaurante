@@ -26,6 +26,12 @@ import type { Transaction } from 'sequelize';
  * un estado de "efectos de la empresa A" (`ejecutarComoEfectos`). Ese estado cuenta como ausente para todo (`estadoActual()` no lo
  * ve: ni empresa, ni transacción, ni operación de plataforma), pero `ejecutar` lo reconoce con `empresaDeEfectosActual()` y solo
  * deja abrir A desde él: un efecto registrado por una operación de A no puede abrir el contexto de B.
+ *
+ * Efectos anidados (ronda 5, falla F8 anidado): la marca de empresa de los efectos la hereda todo estado que se crea dentro de un
+ * estado de efectos (`ejecutarConEstado` la copia del estado vigente al entrar): una operación que un efecto de A abre
+ * (`ejecutar(A)` normal o `independiente`, `operacion.consultar`/`ejecutarOperacion` de plataforma) corre en un estado con la marca de
+ * A, y una continuación que sobrevive a su `fn` (el estado ya terminado, que `estadoActual()` trata como ausente) sigue limitada a A:
+ * `empresaDeEfectosActual()` la ve y `ejecutar` no deja abrir B desde ahí.
  */
 export interface EstadoOperacion {
   /** Empresa del contexto activo (UUID en minúsculas). */
@@ -84,6 +90,13 @@ export function ejecutarConEstado<T>(estado: EstadoOperacion, fn: () => Promise<
     );
   }
   iniciados.add(estado);
+  // F8 anidado (ronda 5): un estado que nace dentro de un estado de efectos de la empresa A hereda la marca de A. Así una
+  // continuación que sobrevive a la `fn` de una operación anidada en un efecto (`setTimeout`, `setImmediate`, una promesa sin
+  // `await`), que corre en el estado ya terminado de esa operación, sigue limitada a A. La marca se lee del estado vigente en el
+  // momento de entrar, que es el único padre real: no depende de lo que el llamador diga.
+  const previo = almacen.getStore();
+  const marca = previo === undefined ? undefined : empresaDeEfectos.get(previo);
+  if (marca !== undefined && !empresaDeEfectos.has(estado)) empresaDeEfectos.set(estado, marca);
   return almacen.run(estado, fn);
 }
 
@@ -111,7 +124,10 @@ export function ejecutarComoEfectos<T>(empresaId: string, fn: () => Promise<T>):
   return ejecutarConEstado(estado, fn);
 }
 
-/** Empresa de los efectos en curso (el código vigente corre dentro de un efecto de esa empresa), o `undefined` si no es el caso. */
+/**
+ * Empresa de los efectos en curso (el código vigente corre dentro de un efecto de esa empresa, o dentro de una operación abierta
+ * por uno, aunque ya haya terminado), o `undefined` si no es el caso.
+ */
 export function empresaDeEfectosActual(): string | undefined {
   const estado = almacen.getStore();
   return estado === undefined ? undefined : empresaDeEfectos.get(estado);
