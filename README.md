@@ -925,8 +925,8 @@ Con la vía Docker (`pnpm local:preparar`, PostgreSQL en el puerto 5433) el admi
 
 Cada ejecución recrea la base `restaurante_test` y le aplica las migraciones (no toca `restaurante`).
 Las pruebas protegidas de aislamiento viven en `apps/api/test/aislamiento/`, y las del núcleo de
-transacciones (criterios 22f a 22k de 001) en `apps/api/test/guarda-*.spec.ts`, `apps/api/test/nucleo-*.spec.ts` y
-`apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`; los detalles de las
+transacciones (criterios 22f a 22k de 001) en `apps/api/test/guarda-*.spec.ts` (salvo `guarda-nombres-ronda3.spec.ts`),
+`apps/api/test/nucleo-*.spec.ts` y `apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`; los detalles de las
 utilidades están en `apps/api/test/README.md`. Las pruebas de `packages/*` no usan base de datos.
 
 ## Variables de entorno

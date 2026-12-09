@@ -410,5 +410,6 @@ No quedan preguntas abiertas. Respuestas del usuario a las preguntas de la versi
 10. **Resolutor por cabecera:** cuando exista el login (002), quedará solo para las pruebas automáticas (`NODE_ENV=test`).
 11. **Fijación única del contexto (criterio 22e) y errores 4xx (criterio 40d):** el usuario pidió resolver ambos puntos dentro de esta historia y delegó el diseño en el orquestador. La historia sigue aprobada.
 12. **PostgreSQL en producción:** administrado, sin superusuario (DigitalOcean Managed u otro similar). `db:preparar` gana el modo explícito `DB_PROTECCION_CATALOGO=omitir`, y la guarda de la API y la de plataforma rechazan por nombre los objetos que cubrían las protecciones del catálogo, en todos los entornos (criterio 38e).
+13. **Endurecimiento del núcleo (criterios 22f a 22k, 2026-12-09):** tras el hallazgo de parámetros con `replace` y cinco rondas de ataque, el usuario eligió el modelo de amenaza del criterio 22k (la guarda frente a errores y opciones ordinarias, la regla de lint frente al acceso crudo y la revisión de código para el riesgo residual) y aprobó los criterios 22f a 22k. La historia sigue aprobada.
 
 Además: el alta de empresa todavía no crea la suscripción; llega con RF-03 (ver "Fuera de alcance").

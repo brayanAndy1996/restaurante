@@ -3,7 +3,8 @@
 Pruebas de integración contra **PostgreSQL real** (sin mocks de la base). Vitest + SWC.
 Los archivos van en `apps/api/test/**/*.spec.ts`; las pruebas protegidas de la historia 001 van en
 `apps/api/test/aislamiento/`, y las del núcleo de transacciones (criterios 22f a 22k) en
-`apps/api/test/guarda-*.spec.ts`, `apps/api/test/nucleo-*.spec.ts` y `apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`.
+`apps/api/test/guarda-*.spec.ts` (salvo `guarda-nombres-ronda3.spec.ts`, prueba unitaria del analizador, no
+protegida), `apps/api/test/nucleo-*.spec.ts` y `apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`.
 Las de la historia 002 van en `apps/api/test/acceso/` (las reglas puras, en `packages/dominio/test/`). Lo que hay en
 `test/utilidades/`, `test/global-setup.ts`, `test/fixtures/`, los `*.spec.ts` de la raíz de `test/` que no están
 arriba, y las carpetas `test/nucleo/` (salvo `regla-acceso-crudo*.spec.ts`), `test/seguridad/` y
