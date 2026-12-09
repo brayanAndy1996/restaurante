@@ -82,8 +82,6 @@ function marcaDeTipo(tipo) {
     case 'TSUnionType':
     case 'TSIntersectionType':
       return tipo.types.map(marcaDeTipo).reduce(fusionar, undefined);
-    case 'TSParenthesizedType':
-      return marcaDeTipo(tipo.typeAnnotation);
     default:
       return undefined;
   }

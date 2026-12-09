@@ -35,6 +35,17 @@ const PALABRAS_DE_CONTROL = new Set([
   'DO',
 ]);
 
+/**
+ * Mensaje de la guarda de la API y de la de plataforma cuando una sentencia nombra una función u objeto prohibido (criterio 38e):
+ * las dos comparten la lista (`NOMBRES_PROHIBIDOS`, `PREFIJOS_PROHIBIDOS`), así que comparten el texto.
+ */
+export const PROHIBIDO_NOMBRE =
+  'Dentro de una operación (ContextoEmpresa.ejecutar u OperacionPlataforma.ejecutar) no se pueden nombrar funciones ni objetos ' +
+  'que cambien el contexto o la sesión, ejecuten SQL armado como texto o muestren sesiones, consultas u objetos grandes ajenos, ' +
+  'o el estado de las transacciones y la base entera (set_config, pg_settings, ts_rewrite, *_to_xml*, pg_stat_activity, ' +
+  'pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, pg_notify, pg_locks, txid_*, pg_current_xact_id*, pg_xact_status, ' +
+  'pg_stat_database, los cerrojos de sesión pg_advisory_lock*, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
+
 /** Carácter que puede formar parte de un identificador de PostgreSQL (`ident_cont` y `$`). */
 const CARACTER_DE_IDENTIFICADOR = /[A-Za-z0-9_\u0080-￿$]/;
 

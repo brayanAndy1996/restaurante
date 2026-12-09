@@ -115,12 +115,15 @@ export function instalarRegistroDeTransacciones(sequelize: Sequelize): void {
     if ((copia as { transaction?: unknown }).transaction) {
       throw new ConsultaProhibidaError(
         'No se puede abrir una transacción dentro de otra (transaction: padre, savepoint): cada operación usa una sola transacción, ' +
-          'que abre y cierra ContextoEmpresa.ejecutar u OperacionPlataforma',
+          'que abre y cierra ContextoEmpresa.ejecutar u OperacionPlataforma. Causa típica: findOrCreate (y otros métodos que abren su ' +
+          'propia transacción hija); use un INSERT … ON CONFLICT o un SELECT seguido de INSERT',
       );
     }
     const transaccion = new Transaction(sequelize, copia) as TransaccionAbrible;
     if ((transaccion as unknown as { parent?: unknown }).parent) {
-      throw new ConsultaProhibidaError('Una transacción con padre (savepoint) no está permitida');
+      throw new ConsultaProhibidaError(
+        'Una transacción con padre (savepoint) no está permitida; causa típica: findOrCreate, que abre una transacción hija',
+      );
     }
     const registro: RegistroDeTransaccion = { sequelize, conexion: undefined, terminada: false };
     registros.set(transaccion, registro);

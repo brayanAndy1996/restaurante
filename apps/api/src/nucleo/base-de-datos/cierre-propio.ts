@@ -16,10 +16,13 @@
  * mandar su propio `COMMIT`. Por eso aquí la sentencia (`COMMIT;` o `ROLLBACK;`, el mismo texto que genera Sequelize) se manda
  * directamente por la guarda con las opciones que arma este archivo, y el resto lo hace como Sequelize: libera la conexión al
  * pool (o la destruye si la sentencia falló, porque queda en un estado indeterminado) con la conexión que la transacción tenía al
- * abrirse (`transacciones-abiertas.ts`), no con la que el objeto diga ahora. Dentro de la ventana solo corre código del núcleo:
- * no se lee ninguna propiedad reescribible de la transacción que no sea una propiedad de datos de Sequelize (`connection`, `id`,
- * `finished`). Se eligió esta vía y no restaurar las `options` ni acotar la ventana porque no depende de qué más lea Sequelize 6 de
- * la transacción en `commit()`/`rollback()` (ni de lo que lea una versión futura): la lista de lo que se lee es la de este archivo.
+ * abrirse (`transacciones-abiertas.ts`), no con la que el objeto diga ahora. Lo que se lee de la transacción dentro de la ventana:
+ * este archivo no lee ninguna de sus propiedades (usa el registro del núcleo y solo escribe `finished` al terminar), y la guarda
+ * (`guarda-api.ts`, `conexion-plataforma.ts`) lee `transaccion.sequelize` y `transaccion.parent`, dos propiedades de datos que
+ * Sequelize pone al crearla y que el núcleo no reescribe. Son propiedades reescribibles como las demás: que un módulo las
+ * redefina con un getter queda dentro del riesgo residual del alcance de arriba. Se eligió esta
+ * vía y no restaurar las `options` ni acotar la ventana porque no depende de qué más lea Sequelize 6 de la transacción en
+ * `commit()`/`rollback()` (ni de lo que lea una versión futura): la lista de lo que se lee es la de este párrafo.
  *
  * `COMMIT` que termina en `ROLLBACK` (ronda 4, falla F7): si un módulo atrapa un error de la base y sigue, la transacción queda
  * abortada y PostgreSQL contesta `ROLLBACK` al `COMMIT`, sin ningún error. Sequelize no lo ve, y `ejecutar` daría la operación por
@@ -28,7 +31,11 @@
  * `TransaccionAbortadaError` una vez liberada la conexión: nada se confirmó y los efectos de `alConfirmar` no corren. No hace falta
  * llevar la cuenta de las sentencias que fallaron: una transacción abortada no admite más que cerrarse, así que el `COMMIT` es
  * siempre el que lo revela. La comprobación es de falla cerrada: un resultado cuyo comando no se puede leer tampoco cuenta como
- * confirmado.
+ * confirmado. Se eligió esta falla cerrada y no comparar con `ROLLBACK`: un `COMMIT` real que se dé por fallido cuesta un reintento
+ * (con su clave de idempotencia) y la prueba canario (`nucleo-pool-y-confirmacion.spec.ts`) vigila la forma del resultado, mientras
+ * que un `ROLLBACK` con una forma nueva que se diera por confirmado correría los efectos y respondería éxito sin haber guardado nada.
+ * El error de un comando ilegible lo dice con su mensaje (no se pudo confirmar el resultado del `COMMIT`) y no afirma que no se
+ * confirmó nada. Si liberar la conexión falla después de un `COMMIT` confirmado, se registra y no se lanza: el cambio ya es de la base.
  * Las `options` que un módulo ponga en el objeto no se usan nunca, y `tx.afterCommit` no corre (los efectos del núcleo viven en el
  * estado de la operación, `ContextoEmpresa.alConfirmar`).
  *
@@ -39,6 +46,7 @@
  * mira. Ningún otro código puede correr entre la marca y la guarda, de modo que un módulo no puede aprovechar la marca para usar
  * la transacción de otra petición.
  */
+import { Logger } from '@nestjs/common';
 import type { Transaction } from 'sequelize';
 import { TransaccionAbortadaError } from './errores';
 import type { TransaccionInterna } from './transaccion-interna';
@@ -49,6 +57,7 @@ import {
   origenDeTransaccion,
 } from './transacciones-abiertas';
 
+const logger = new Logger('CierrePropio');
 const cerrando = new WeakSet<Transaction>();
 let enEnvio: Transaction | undefined;
 
@@ -129,12 +138,27 @@ export async function cerrarTransaccionPropia(
     throw error;
   } finally {
     // Igual que Sequelize deja `finished` (el cierre de los demás lo lee); la guarda no confía en él.
-    (transaccion as { finished?: 'commit' | 'rollback' }).finished = como;
+    (transaccion as TransaccionInterna).finished = como;
   }
-  // La conexión está sana (PostgreSQL contestó el cierre): vuelve al pool antes de decidir si el `COMMIT` valió.
-  await soltarConexion(sequelize, conexion, 'liberar');
-  if (como === 'commit' && comandoDe(resultado) !== 'COMMIT') {
-    throw new TransaccionAbortadaError();
+  // La conexión está sana (PostgreSQL contestó el cierre): vuelve al pool antes de decidir si el `COMMIT` valió. Si liberarla falla,
+  // el cierre ya ocurrió (un `COMMIT` confirmado no se da por fallido): se registra y se sigue.
+  try {
+    await soltarConexion(sequelize, conexion, 'liberar');
+  } catch (error) {
+    logger.error(
+      `No se pudo devolver la conexión al pool tras el ${como === 'commit' ? 'COMMIT' : 'ROLLBACK'}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+  if (como === 'commit') {
+    const comando = comandoDe(resultado);
+    if (comando === undefined) {
+      throw new TransaccionAbortadaError(
+        'No se pudo confirmar el resultado del COMMIT (la respuesta de la base no trae el comando con que cerró): no se da por confirmado',
+      );
+    }
+    if (comando !== 'COMMIT') throw new TransaccionAbortadaError();
   }
 }
 

@@ -26,6 +26,7 @@ import {
   contieneSentenciaNoPermitida,
   esTextoAnalizable,
   mencionaContextoDeEmpresa,
+  PROHIBIDO_NOMBRE,
 } from './control-transaccion';
 import { ColaPorTransaccion } from './cola-por-transaccion';
 import { ConsultaProhibidaError } from './errores';
@@ -44,14 +45,6 @@ const PROHIBIDO_CONTROLAR =
   'Dentro de ContextoEmpresa.ejecutar no se puede confirmar, revertir ni subdividir la transacción ' +
   '(COMMIT, ROLLBACK, END, ABORT, SAVEPOINT, RELEASE, BEGIN, START TRANSACTION, PREPARE…): ' +
   'lo hace ejecutar al terminar fn';
-
-const PROHIBIDO_NOMBRE =
-  'Dentro de ContextoEmpresa.ejecutar no se pueden nombrar funciones ni objetos que cambien el ' +
-  'contexto o la sesión, ejecuten SQL armado como texto o muestren sesiones, consultas u objetos ' +
-  'grandes ajenos, o el estado de las transacciones y la base entera (set_config, pg_settings, ' +
-  'ts_rewrite, *_to_xml*, pg_stat_activity, pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, ' +
-  'pg_notify, pg_locks, txid_*, pg_current_xact_id*, pg_xact_status, pg_stat_database, ' +
-  'los cerrojos de sesión pg_advisory_lock*, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
 
 const PROHIBIDO_SENTENCIA =
   'Dentro de ContextoEmpresa.ejecutar solo se admiten sentencias que empiecen por SELECT, INSERT, ' +
@@ -230,7 +223,7 @@ export function instalarGuardaApi(
     // ni se acepta aquí: por ella pasarían `COMMIT`/`ROLLBACK` sobre la transacción del padre, que puede ser la de otra petición.
     if (transaccion.parent) {
       throw new ContextoEmpresaAusenteError(
-        'Una transacción dentro de otra (savepoint) no está permitida: toda sentencia usa la transacción de su propia operación',
+        'Una transacción dentro de otra (savepoint) no está permitida: toda sentencia usa la transacción de su propia operación (causa típica: findOrCreate, que abre una transacción hija)',
       );
     }
     // F4: una transacción terminada (el núcleo ya mandó su `COMMIT`/`ROLLBACK`) no admite nada más, diga lo que diga `tx.finished`.

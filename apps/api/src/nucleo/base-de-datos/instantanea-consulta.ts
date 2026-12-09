@@ -66,9 +66,9 @@ import { ConsultaProhibidaError } from './errores';
 import type { OpcionesSinEmpresa } from './consultas-sin-empresa';
 import type { OpcionesConsultaInterna } from './transaccion-interna';
 
-export type OpcionesInstantanea = OpcionesSinEmpresa & OpcionesConsultaInterna;
+type OpcionesInstantanea = OpcionesSinEmpresa & OpcionesConsultaInterna;
 
-export interface InstantaneaConsulta {
+interface InstantaneaConsulta {
   /** Lo que se entrega a Sequelize: un `string` o un objeto nuevo y congelado, nunca el objeto del llamador. */
   readonly sql: unknown;
   /**

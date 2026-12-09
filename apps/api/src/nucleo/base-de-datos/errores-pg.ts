@@ -10,6 +10,8 @@ export const SQLSTATE = {
   ABRAZO_MORTAL: '40P01',
   /** `57014`: la base canceló la sentencia (por ejemplo, por pasar el `statement_timeout`); la transacción queda abortada. */
   SENTENCIA_CANCELADA: '57014',
+  /** `25P02`: la transacción ya está abortada por un error anterior y la base solo admite cerrarla (`current transaction is aborted…`). */
+  TRANSACCION_ABORTADA: '25P02',
 } as const;
 
 interface ErrorPg {

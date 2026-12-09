@@ -68,11 +68,12 @@ import {
   contieneControlDeTransaccion,
   contieneSentenciaNoPermitida,
   mencionaContextoDeEmpresa,
+  PROHIBIDO_NOMBRE,
 } from './control-transaccion';
 import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/actor';
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
-import { ConsultaProhibidaError } from './errores';
+import { ConsultaProhibidaError, comoTransaccionAbortada } from './errores';
 import { cerrarTransaccionPropia } from './cierre-propio';
 import {
   crearEstado,
@@ -106,13 +107,6 @@ const SQL_SOLO_LECTURA = 'SET TRANSACTION READ ONLY';
 const PROHIBIDO_CERRAR =
   'Una operación de plataforma no puede confirmar, revertir ni reabrir su transacción, ni cambiar ' +
   'la sesión: lo hace OperacionPlataforma (COMMIT, ROLLBACK, END, ABORT, SAVEPOINT, RELEASE, BEGIN, SET…)';
-
-const PROHIBIDO_NOMBRE =
-  'Una operación de plataforma no puede nombrar funciones ni objetos que cambien el contexto o la ' +
-  'sesión, ejecuten SQL armado como texto o muestren sesiones, consultas u objetos grandes ajenos, ' +
-  'o el estado de las transacciones y la base entera (set_config, pg_settings, ts_rewrite, *_to_xml*, ' +
-  'pg_stat_activity, pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, txid_*, ' +
-  'pg_current_xact_id*, pg_xact_status, pg_stat_database, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
 
 const PROHIBIDO_SENTENCIA =
   'Una operación de plataforma solo admite sentencias que empiecen por SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE: ' +
@@ -167,37 +161,44 @@ export class ConexionPlataforma {
   ): Promise<T> {
     const estado = crearEstado({ plataforma: true });
     return ejecutarConEstado(estado, async () => {
-      const transaccion = await this.abrirTransaccion(estado, !opciones.confirmar);
       try {
-        let resultado: T;
+        const transaccion = await this.abrirTransaccion(estado, !opciones.confirmar);
         try {
           // El actor se fija antes que nada: toda escritura de la operación (y su auditoría) lo lleva.
           if (opciones.actor !== undefined)
             await this.fijarActor(estado, transaccion, opciones.actor);
-          resultado = await fn(transaccion);
-        } finally {
-          // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no está dentro de
-          // una operación de plataforma ni de ningún contexto (criterio 27b).
-          terminarEstado(estado);
-        }
-        // La operación ya lo comprueba con su propio error; aquí se asegura que nada cerró la transacción antes de tiempo.
-        if (estaTerminada(transaccion)) {
-          throw new OperacionPlataformaAusenteError(
-            'La transacción de plataforma terminó antes de que la operación la cerrara',
-          );
-        }
-        if (opciones.confirmar) await this.cierre(transaccion, 'commit');
-        else await this.cierre(transaccion, 'rollback');
-        return resultado;
-      } catch (error) {
-        if (!estaTerminada(transaccion)) {
+          let resultado: T;
           try {
-            await this.cierre(transaccion, 'rollback');
-          } catch {
-            // Sequelize destruye la conexión si el rollback falla; importa el error original.
+            resultado = await fn(transaccion);
+          } finally {
+            // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no está dentro de una operación de
+            // plataforma ni de ningún contexto (criterio 27b).
+            terminarEstado(estado);
           }
+          // La operación ya lo comprueba con su propio error; aquí se asegura que nada cerró la transacción antes de tiempo.
+          if (estaTerminada(transaccion)) {
+            throw new OperacionPlataformaAusenteError(
+              'La transacción de plataforma terminó antes de que la operación la cerrara',
+            );
+          }
+          if (opciones.confirmar) await this.cierre(transaccion, 'commit');
+          else await this.cierre(transaccion, 'rollback');
+          return resultado;
+        } catch (error) {
+          if (!estaTerminada(transaccion)) {
+            try {
+              await this.cierre(transaccion, 'rollback');
+            } catch {
+              // Sequelize destruye la conexión si el rollback falla; importa el error original.
+            }
+          }
+          // F7: si `fn` atrapó un error de la base y siguió, toda sentencia posterior (la auditoría de la operación, por ejemplo)
+          // topa con `25P02`; sale igual que el `COMMIT` que termina en `ROLLBACK`: `TransaccionAbortadaError`, sin nada guardado.
+          throw comoTransaccionAbortada(error);
         }
-        throw error;
+      } finally {
+        // También si abrir la transacción o fijar el actor lanzan: el estado de una operación que no llegó a `fn` no queda vivo.
+        terminarEstado(estado);
       }
     });
   }
@@ -313,7 +314,7 @@ export class ConexionPlataforma {
       // si aun así llegara una, no pasa ninguna sentencia: por ella saldrían `COMMIT`/`ROLLBACK` sobre la transacción del padre.
       if (transaccion.parent) {
         throw new OperacionPlataformaAusenteError(
-          'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma',
+          'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma (causa típica: findOrCreate, que abre una transacción hija)',
         );
       }
       // F4: una transacción cuyo `COMMIT`/`ROLLBACK` ya pasó (registro del núcleo, no `tx.finished`) no admite nada más.

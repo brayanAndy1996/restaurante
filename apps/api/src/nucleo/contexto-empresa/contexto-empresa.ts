@@ -19,7 +19,7 @@ import {
 } from '../base-de-datos/estado-operacion';
 import { duenoDe, estaTerminada, registrarDueno } from '../base-de-datos/transacciones-abiertas';
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
-import { TransaccionAbortadaError } from '../base-de-datos/errores';
+import { TransaccionAbortadaError, comoTransaccionAbortada } from '../base-de-datos/errores';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
 import { ejecutarSinPrincipal } from '../principal/almacen';
 import {
@@ -180,7 +180,9 @@ export class ContextoEmpresa {
           }
         }
       }
-      throw error;
+      // F7: si `fn` atrapó un error de la base y siguió, toda sentencia posterior que mande el núcleo (la respuesta de idempotencia,
+      // por ejemplo) topa con `25P02`; sale igual que el `COMMIT` que termina en `ROLLBACK`: `TransaccionAbortadaError`.
+      throw comoTransaccionAbortada(error);
     }
   }
 
@@ -282,8 +284,9 @@ export class ContextoEmpresa {
    *
    * Cada efecto corre aislado: si lanza (o rechaza), el error se registra en el log y no se propaga ni
    * impide los demás, porque la transacción ya está confirmada. Los efectos deben ser breves (encolar un
-   * trabajo, avisar), pues `ejecutar` espera a que terminen antes de devolver. Corren fuera de cualquier
-   * contexto: no pueden consultar la base con la empresa de la operación.
+   * trabajo, avisar), pues `ejecutar` espera a que terminen antes de devolver. Corren sin el contexto de la
+   * operación (ni su transacción): no pueden consultar la base con ella, y solo pueden abrir su propio contexto de la misma empresa
+   * con `ejecutar` (no el de otra).
    */
   alConfirmar(efecto: () => void | Promise<void>): void {
     this.empresaActual(); // exige un contexto activo, como el resto de la API

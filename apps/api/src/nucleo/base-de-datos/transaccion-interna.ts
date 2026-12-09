@@ -7,7 +7,7 @@ import type { QueryOptions, Sequelize, Transaction } from 'sequelize';
  */
 export type TransaccionInterna = Transaction & {
   readonly sequelize: Sequelize;
-  readonly finished?: 'commit' | 'rollback';
+  finished?: 'commit' | 'rollback';
   readonly parent?: Transaction | null;
 };
 
