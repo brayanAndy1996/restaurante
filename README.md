@@ -924,7 +924,9 @@ Con la vía Docker (`pnpm local:preparar`, PostgreSQL en el puerto 5433) el admi
 `.env.example`; el puerto 5432 del ejemplo de arriba es el de un PostgreSQL instalado aparte.
 
 Cada ejecución recrea la base `restaurante_test` y le aplica las migraciones (no toca `restaurante`).
-Las pruebas protegidas de aislamiento viven en `apps/api/test/aislamiento/`; los detalles de las
+Las pruebas protegidas de aislamiento viven en `apps/api/test/aislamiento/`, y las del núcleo de
+transacciones (criterios 22f a 22k de 001) en `apps/api/test/guarda-*.spec.ts`, `apps/api/test/nucleo-*.spec.ts` y
+`apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`; los detalles de las
 utilidades están en `apps/api/test/README.md`. Las pruebas de `packages/*` no usan base de datos.
 
 ## Variables de entorno
@@ -1001,8 +1003,10 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   `PREPARE TRANSACTION` y similares (también entre varias sentencias o tras comentarios) lanzan
   `ConsultaProhibidaError` antes de llegar a la base; un literal con ese texto (o con `set_config`,
   `SET`, `;`…) en un valor sí se guarda, porque el rechazo se decide sobre el texto sin literales ni
-  comentarios. Tampoco sirven las transacciones anidadas de Sequelize (usan `SAVEPOINT`): `ejecutar`
-  confirma o revierte todo al terminar `fn`. Solo la transacción que abre `ejecutar` cuando no hay
+  comentarios. Tampoco sirven las transacciones hijas de Sequelize (`sequelize.transaction({ transaction })`,
+  que usan `SAVEPOINT`): se rechazan al crearlas, y `findOrCreate` no funciona dentro de `ejecutar` (criterio 22g). Si `fn`
+  atrapa un error de la base y sigue, `ejecutar` lanza `TransaccionAbortadaError` y no confirma nada
+  (criterio 22h). `ejecutar` confirma o revierte todo al terminar `fn`. Solo la transacción que abre `ejecutar` cuando no hay
   contexto vigente queda autorizada: otra transacción de la API abierta desde `fn`
   (`sequelize.transaction()`), aunque fije una empresa a mano, lanza error en cada consulta
   (criterio 22c). El texto SQL que fija la empresa (`SQL_FIJAR_CONTEXTO`, de `nucleo/fijar-contexto.ts`) y el registro de
@@ -1021,8 +1025,9 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   `OperacionPlataforma.ejecutar` o `consultar` terminada (criterio 27b).
 - **Fuera de HTTP** (colas pg-boss, WebSockets, tareas programadas): envuelve siempre el trabajo en
   `ContextoEmpresa.ejecutar(empresaId, async () => { … })`. Sin eso, los servicios y modelos de
-  empresa fallan. No lances efectos secundarios (imprimir, PSE, avisos) dentro de esa transacción: se
-  registran dentro y se ejecutan después de confirmar.
+  empresa fallan. No lances efectos secundarios (imprimir, PSE, avisos) dentro de esa transacción: regístralos
+  con `ContextoEmpresa.alConfirmar` (o `alConfirmarUnaVez` o `acumularAlConfirmar`), que los ejecuta
+  después de confirmar (ver la guía al final de esta sección).
 - **Operaciones de plataforma** (alta de empresas, solo el superadministrador): únicamente por
   `OperacionPlataforma.ejecutar({ actor, motivo, operacion }, fn)` o `PlataformaEmpresasService`.
   Corren con `restaurante_plataforma`, dejan una fila inmutable en `auditoria` (con `origen = 'plataforma'`; la
@@ -1032,7 +1037,7 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   importar la conexión de plataforma (regla de ESLint, que también ve `import()`, `require`,
   `import x = require()` y los reexportes, en archivos `.ts`, `.tsx`, `.mts` y `.cts`). `fn` no puede
   confirmar ni revertir la transacción (`commit()`, `rollback()` o SQL `COMMIT`/`ROLLBACK`/`END`/
-  `ABORT`/`SAVEPOINT`…): la operación falla y no queda nada; `consultar` es de solo lectura.
+  `ABORT`/`SAVEPOINT`…): la operación falla y no queda nada; `consultar` es de solo lectura. Como en la API, la conexión de plataforma solo admite sentencias que empiezan por `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `VALUES` o `TABLE` (criterio 22j).
 - **Entradas.** Los textos de `packages/contratos` (`textoSchema`, y `actor`/`motivo` de plataforma)
   rechazan el carácter NUL (U+0000) y los sustitutos UTF-16 sin pareja (un par válido, como un emoji, se
   acepta); cualquier cuerpo de petición de más de 100 KB responde 413 `CUERPO_DEMASIADO_GRANDE`, y un
@@ -1051,6 +1056,14 @@ Una empresa nunca ve datos de otra. La garantía la da PostgreSQL (RLS) y la ref
   (una ruta nueva sin decorador queda cerrada). La cabecera `x-empresa-id` ya no cuenta: solo con
   `NODE_ENV=test` y `EMPRESA_POR_HEADER=habilitado` y sin `Authorization`, para las pruebas. Una ruta que
   no pertenece a ninguna empresa se marca `@SinEmpresa()` (por ejemplo `@Publica()` la implica).
+
+### Guía para quien escribe módulos: transacciones, efectos y lint
+
+- **Sin `SAVEPOINT` dentro de `ejecutar`.** Dentro de `ContextoEmpresa.ejecutar` (y de `OperacionPlataforma.ejecutar`) no hay transacciones hijas: no abras `sequelize.transaction({ transaction })` y no uses `findOrCreate`, que abre una transacción que la guarda no autoriza. Un error de la base dentro de `fn` no admite seguir: la transacción queda abortada y `ejecutar` lanza `TransaccionAbortadaError` (criterio 22h). Evítalo antes de que ocurra (por ejemplo, con `INSERT … ON CONFLICT`) y deja que suba si ocurre.
+- **Efectos: `alConfirmar`, `alConfirmarUnaVez` y `acumularAlConfirmar`.** Imprimir, enviar al PSE o avisar en tiempo real se registra con `ContextoEmpresa.alConfirmar(efecto)`: corre cuando el `COMMIT` vuelve sin error, uno a uno y aislado. `alConfirmarUnaVez(clave, efecto)` lo registra una sola vez por operación y clave, y `acumularAlConfirmar(clave, crear, efecto)` junta lo tocado durante la operación para publicarlo una sola vez. Un efecto no tiene transacción: solo puede abrir `ejecutar` de su propia empresa (criterio 22i).
+- **Qué prohíbe la regla de lint, y por qué.** En `apps/api/src/`, salvo `src/nucleo/`, la regla de `apps/api/herramientas/regla-acceso-crudo.js` prohíbe el acceso crudo a Sequelize y a PostgreSQL: `connectionManager`, `.connection`, ganchos (`addHook`, `afterCommit`, `beforeCreate`…), `AsyncLocalStorage`, `defineProperty`, `__proto__`, `.prototype`, `getPrototypeOf`, escribir en `.options`, en los objetos compartidos (`conexion`, `contexto`, `operacion`, `sequelize`…) o en prototipos globales, `new Sequelize`, `.config`, `.close()` de una conexión, `getQueryInterface`, importar `pg` o `sequelize/lib`, importar rutas internas de `base-de-datos` (solo vale `index.ts`), las opciones `logging`, `searchPath`, `minifyAliases`, `includeAliases` y `completesTransaction`, y `U&"…"` en SQL. Se prohíbe porque la guarda en ejecución cubre los errores y las opciones ordinarias, pero no a un módulo que toma la conexión cruda o el almacén de la operación: eso solo lo frena el lint. La excepción expresa es la carga del padrón de RUC, que importa `pg` para su conexión propia del rol `restaurante_referencia` (lista `PADRON_CON_PG` en `apps/api/eslint.config.js`).
+- **Riesgo residual.** Un módulo que manipula a propósito objetos compartidos de una forma que el lint no nombra (un nombre armado con datos de ejecución, `eval`, `new Function`, `child_process`, `vm`, `worker_threads`, `Object.values` sobre un objeto compartido, getters en `transaccion.sequelize` o `transaccion.parent`) no lo detienen ni la guarda ni el lint: lo cubre la revisión de código (criterio 22k).
+- **Sequelize está fijado en `6.37.8`** (exacto, sin `^`, en `apps/api/package.json`) porque la guarda depende de sus internos. Antes de subir la versión, corre la prueba canario `apps/api/test/nucleo-pool-y-confirmacion.spec.ts`; si falla, revisa `instantanea-consulta.ts`, `cierre-propio.ts` y `transacciones-abiertas.ts`, y solo después actualiza la versión esperada en la prueba.
 
 ## Sesión, superadministrador y datos de demostración
 
