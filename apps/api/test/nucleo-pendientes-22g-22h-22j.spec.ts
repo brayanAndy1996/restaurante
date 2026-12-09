@@ -15,7 +15,7 @@
 //   `Query.prototype.run` del dialecto postgres de la instancia (el método que construye lo que devuelve `sequelize.query`), de modo que la
 //   respuesta del `COMMIT;` propio llegue sin `command` legible (`[filas]`, `[filas, {}]`, `[filas, { command: 123 }]`, `undefined`). El
 //   `COMMIT` sí llega a la base; lo que se mide es la falla cerrada: `ejecutar` lanza `TransaccionAbortadaError` con el mensaje "No se
-//   pudo confirmar el resultado del COMMIT", no corren los efectos de `alConfirmar` y la conexión vuelve sana al pool (pool de 1 en la API,
+//   pudo confirmar el resultado del COMMIT", no corren los efectos de `alConfirmar` y la conexión vuelve sana al pool (pool de 2 en la API, `poolMax: 2`,
 //   dos operaciones a la vez en plataforma). No se afirma nada sobre si la fila quedó o no en la base: el `COMMIT` real ocurrió.
 // - 22j, nombres prohibidos. `nextval`, `setval`, `currval`, `lastval`, `pg_create_logical_replication_slot`, `pg_drop_replication_slot`,
 //   `pg_replication_slot_advance`, `pg_logical_slot_*` y `pg_replication_origin_*` se rechazan con `ConsultaProhibidaError` dentro de
@@ -467,7 +467,7 @@ describe('22h · si el resultado del COMMIT no se puede leer, la operación fall
       expect(r.error).toBeInstanceOf(TransaccionAbortadaError);
       expect(mensajeDe(r.error)).toMatch(MENSAJE);
       expect(corrio, 'corrió un efecto aunque el COMMIT no se pudo confirmar').toBe(false);
-      // La conexión volvió al pool (pool de 1) y está sana: dos operaciones seguidas funcionan.
+      // La conexión volvió al pool (pool de 2) y está sana: dos operaciones seguidas funcionan.
       await siguienteApiFunciona();
       await siguienteApiFunciona();
     });
