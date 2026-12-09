@@ -1,3 +1,6 @@
+// spec: 001-base-multitenancy (pruebas protegidas)
+// Queda protegida desde el 2026-12-09 (criterio 22k): ninguna implementación la modifica.
+//
 // Regla estática de acceso crudo (historia 001, aislamiento entre empresas): la guarda de consultas del núcleo
 // protege frente a errores de los módulos y a las opciones ordinarias de Sequelize; frente a un módulo hostil,
 // lo que ella no puede ver queda prohibido en `src/` (salvo `src/nucleo/`) con ESLint. Esta prueba lo comprueba
