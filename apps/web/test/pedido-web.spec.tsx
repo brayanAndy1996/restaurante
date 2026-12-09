@@ -188,6 +188,11 @@ describe('PedidoEnCarta: cuando el local no recibe pedidos (criterio 95)', () =>
 
 describe('PedidoEnCarta: cuando el local recibe pedidos (criterios 95 y 96)', () => {
   beforeEach(() => {
+    // Lima (UTC−5) 15:00, dentro del horario de 12:00 a 23:00: la cabecera de la carta calcula "Cerrado ahora" con el reloj, así que sin
+    // fijarlo estos casos fallarían entre las 23:00 y las 12:00. Solo se congela `Date`: los temporizadores reales siguen sirviendo a
+    // `findBy*`, `waitFor` y `userEvent` (`afterEach` de arriba restaura el reloj).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T20:00:00Z'));
     condiciones = {
       recibePedidos: true,
       motivo: null,
@@ -333,11 +338,15 @@ describe('PedidoEnCarta: cuando el local recibe pedidos (criterios 95 y 96)', ()
 
 describe('PedidoEnCarta: el carrito sobrevive a una recarga (criterio 96)', () => {
   it('un carrito guardado antes de montar aparece de una vez en la barra', async () => {
-    condiciones = { recibePedidos: true, motivo: null, recojo: true, envio: true, pedidoMinimo: null };
+    condiciones = {
+      recibePedidos: true,
+      motivo: null,
+      recojo: true,
+      envio: true,
+      pedidoMinimo: null,
+    };
     guardarCarrito('sabor-norteno', 'miraflores', {
-      lineas: [
-        { clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 2, observacion: '' },
-      ],
+      lineas: [{ clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 2, observacion: '' }],
     });
     montar();
     const barra = await screen.findByRole('button', { name: /Tu pedido/ });
@@ -346,12 +355,22 @@ describe('PedidoEnCarta: el carrito sobrevive a una recarga (criterio 96)', () =
   });
 
   it('montar sin tocar nada no renueva las 24 horas de vigencia (decisión 19 de 008)', async () => {
-    condiciones = { recibePedidos: true, motivo: null, recojo: true, envio: true, pedidoMinimo: null };
+    condiciones = {
+      recibePedidos: true,
+      motivo: null,
+      recojo: true,
+      envio: true,
+      pedidoMinimo: null,
+    };
     const hace12Horas = Date.now() - 12 * 60 * 60 * 1000;
     guardarCarrito(
       'sabor-norteno',
       'miraflores',
-      { lineas: [{ clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 1, observacion: '' }] },
+      {
+        lineas: [
+          { clave: 'a', productoId: LOMO, modificadorIds: [], cantidad: 1, observacion: '' },
+        ],
+      },
       hace12Horas,
     );
     montar();

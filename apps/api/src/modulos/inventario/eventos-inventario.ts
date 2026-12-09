@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MAXIMO_PRODUCTOS_EN_EVENTO_STOCK } from '@restaurante/contratos';
-import { estadoActual, type EstadoOperacion } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { PUBLICADOR_EVENTOS, type PublicadorEventos } from '../../nucleo/eventos';
 
@@ -10,13 +9,11 @@ import { PUBLICADOR_EVENTOS, type PublicadorEventos } from '../../nucleo/eventos
  * sucursal, solo con ids. El evento lleva la empresa del contexto: el publicador corre sin contexto.
  *
  * Una operación publica un solo `inventario.stock` por sucursal aunque varios pasos toquen productos: acumulan los
- * ids y el evento se arma al confirmar.
+ * ids y el evento se arma al confirmar. Lo acumulado vive en la operación (`ContextoEmpresa.acumularAlConfirmar`): este servicio no
+ * ve el estado de la operación ni su transacción.
  */
 @Injectable()
 export class EventosInventario {
-  /** Productos tocados por sucursal en la operación en curso (se descarta sola cuando la operación termina). */
-  private readonly acumulados = new WeakMap<EstadoOperacion, Map<string, Set<string>>>();
-
   constructor(
     @Inject(ContextoEmpresa) private readonly contexto: ContextoEmpresa,
     @Inject(PUBLICADOR_EVENTOS) private readonly publicador: PublicadorEventos,
@@ -28,30 +25,25 @@ export class EventosInventario {
    */
   stock(sucursalId: string, productoIds: Iterable<string>): void {
     const empresaId = this.contexto.empresaActual();
-    const estado = estadoActual();
     const ids = [...productoIds];
     if (ids.length === 0) return;
-    if (estado === undefined) return;
-    const porSucursal = this.acumulados.get(estado) ?? new Map<string, Set<string>>();
-    this.acumulados.set(estado, porSucursal);
-    const existente = porSucursal.get(sucursalId);
-    if (existente !== undefined) {
-      for (const id of ids) existente.add(id);
-      return;
-    }
-    const tocados = new Set(ids);
-    porSucursal.set(sucursalId, tocados);
-    this.contexto.alConfirmar(() =>
-      this.publicador.publicar({
-        empresaId,
-        sala: { tipo: 'sucursal', sucursalId },
-        nombre: 'inventario.stock',
-        datos: {
-          sucursalId,
-          productoIds: tocados.size > MAXIMO_PRODUCTOS_EN_EVENTO_STOCK ? null : [...tocados].sort(),
-        },
-      }),
+    // El primer aviso de la sucursal en la operación registra el evento; los siguientes solo suman ids al mismo conjunto.
+    const tocados = this.contexto.acumularAlConfirmar(
+      `inventario.stock:${sucursalId}`,
+      () => new Set<string>(),
+      (acumulado) =>
+        this.publicador.publicar({
+          empresaId,
+          sala: { tipo: 'sucursal', sucursalId },
+          nombre: 'inventario.stock',
+          datos: {
+            sucursalId,
+            productoIds:
+              acumulado.size > MAXIMO_PRODUCTOS_EN_EVENTO_STOCK ? null : [...acumulado].sort(),
+          },
+        }),
     );
+    for (const id of ids) tocados.add(id);
   }
 
   /**

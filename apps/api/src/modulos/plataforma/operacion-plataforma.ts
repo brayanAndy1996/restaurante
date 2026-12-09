@@ -4,13 +4,6 @@ import type { ActorTransaccion } from '../../nucleo/contexto-empresa';
 import { CLAVE_HUELLA } from '../../nucleo/idempotencia/huella';
 import { RELOJ, type Reloj } from '../../nucleo/reloj';
 import { insertarAuditoriaPlataforma } from '../auditoria';
-import type { TransaccionInterna } from '../../nucleo/base-de-datos/transaccion-interna';
-import {
-  ejecutarConEstado,
-  estadoActual,
-  terminarEstado,
-  type EstadoOperacion,
-} from '../../nucleo/base-de-datos';
 import {
   CONEXION_PLATAFORMA,
   ConexionPlataforma,
@@ -127,49 +120,27 @@ export class OperacionPlataforma {
     return this.claveHuella;
   }
 
-  /** `fn` no puede haber cerrado la transacción (la guarda ya lo impide; esto cubre un error tragado). */
+  /** `fn` no puede haber cerrado la transacción (la guarda ya lo impide; esto cubre un error tragado). Lo dice el registro del núcleo. */
   private exigirAbierta(transaccion: Transaction): void {
-    if ((transaccion as TransaccionInterna).finished) throw new OperacionPlataformaCerradaError();
+    if (this.conexion.estaTerminada(transaccion)) throw new OperacionPlataformaCerradaError();
   }
 
   private exigirSinContexto(): void {
-    if (estadoActual() !== undefined) throw new OperacionPlataformaAnidadaError();
+    if (this.conexion.hayOperacionEnCurso()) throw new OperacionPlataformaAnidadaError();
   }
 
+  /**
+   * La operación entera (estado, apertura, actor, `fn`, confirmación o reversión) la lleva el núcleo: este módulo no maneja el estado
+   * de la operación ni abre ni cierra la transacción, solo recibe la que `fn` usa.
+   */
   private enTransaccion<T>(
     fn: (transaccion: TransaccionPlataforma) => Promise<T>,
     { confirmar, actor }: { confirmar: boolean; actor?: ActorTransaccion } = { confirmar: true },
   ): Promise<T> {
-    const estado: EstadoOperacion = { plataforma: true };
-    return ejecutarConEstado(estado, async () => {
-      const transaccion = (await this.conexion.abrirTransaccion({
-        soloLectura: !confirmar,
-      })) as TransaccionInterna;
-      try {
-        let resultado: T;
-        try {
-          // El actor se fija antes que nada: toda escritura de la operación (y su auditoría) lo lleva.
-          if (actor !== undefined) await this.conexion.fijarActor(transaccion, actor);
-          resultado = await fn(transaccion);
-          this.exigirAbierta(transaccion);
-        } finally {
-          // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no está dentro de
-          // una operación de plataforma ni de ningún contexto (criterio 27b).
-          terminarEstado(estado);
-        }
-        if (confirmar) await this.conexion.confirmar(transaccion);
-        else await this.conexion.revertir(transaccion);
-        return resultado;
-      } catch (error) {
-        if (!transaccion.finished) {
-          try {
-            await this.conexion.revertir(transaccion);
-          } catch {
-            // Sequelize destruye la conexión si el rollback falla; importa el error original.
-          }
-        }
-        throw error;
-      }
+    return this.conexion.ejecutarOperacion({ confirmar, actor }, async (transaccion) => {
+      const resultado = await fn(transaccion);
+      this.exigirAbierta(transaccion);
+      return resultado;
     });
   }
 }

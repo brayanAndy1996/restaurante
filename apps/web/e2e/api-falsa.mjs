@@ -649,7 +649,12 @@ const servidor = createServer((req, res) => {
       pedidosWeb.clear();
       pedidoWeb.rechazo = null;
       pedidoWeb.condiciones = null;
-      Object.assign(pedidoWeb, { estado: 'PENDIENTE', tiempo: null, consultas: 0, sinWhatsapp: false });
+      Object.assign(pedidoWeb, {
+        estado: 'PENDIENTE',
+        tiempo: null,
+        consultas: 0,
+        sinWhatsapp: false,
+      });
       llamados.clear();
       Object.assign(simulacion, {
         cerrado: false,
@@ -731,7 +736,8 @@ const servidor = createServer((req, res) => {
     }
     // El estado de un pedido (criterio 32): 404 si no existe o es de otra sucursal, como la API real.
     if (partes.length === 6 && partes[4] === 'pedidos' && req.method === 'GET') {
-      const pedido = sucursal.slug === 'miraflores' ? pedidosWeb.get(partes[5].toLowerCase()) : undefined;
+      const pedido =
+        sucursal.slug === 'miraflores' ? pedidosWeb.get(partes[5].toLowerCase()) : undefined;
       if (!pedido) return noEncontrado(res);
       pedidoWeb.consultas += 1;
       const cuerpo = estadoPedidoPublicoSchema.parse({
@@ -930,12 +936,26 @@ function crearPedidoWeb(req, res, empresa) {
       return error(estado, codigo, mensajes[codigo] ?? codigo, extra);
     }
     if (simulacion.cerrado) {
-      return error(409, 'FUERA_DE_HORARIO', 'El local está cerrado. Vuelve a pedir en nuestro horario');
+      return error(
+        409,
+        'FUERA_DE_HORARIO',
+        'El local está cerrado. Vuelve a pedir en nuestro horario',
+      );
     }
     if (entrada.consentimiento !== true) {
-      return error(422, 'CONSENTIMIENTO_REQUERIDO', 'Acepta el tratamiento de tus datos personales', {
-        campos: [{ campo: 'consentimiento', mensaje: 'Debes aceptar el tratamiento de tus datos personales' }],
-      });
+      return error(
+        422,
+        'CONSENTIMIENTO_REQUERIDO',
+        'Acepta el tratamiento de tus datos personales',
+        {
+          campos: [
+            {
+              campo: 'consentimiento',
+              mensaje: 'Debes aceptar el tratamiento de tus datos personales',
+            },
+          ],
+        },
+      );
     }
     const condiciones = condicionesDelPedido();
     const { lineas, rechazos } = lineasDelLlamado(entrada, empresa.familias);
@@ -943,9 +963,15 @@ function crearPedidoWeb(req, res, empresa) {
       return error(422, 'PRODUCTO_NO_VENDIBLE', 'El producto está agotado', { campos: rechazos });
     }
     const subtotal = totalOrden(
-      lineas.map((l) => ({ precioUnitario: l.precioUnitario, cantidad: l.cantidad, cantidadAnulada: 0 })),
+      lineas.map((l) => ({
+        precioUnitario: l.precioUnitario,
+        cantidad: l.cantidad,
+        cantidadAnulada: 0,
+      })),
     );
-    const tarifa = condiciones.costoEnvio.distritos.find((d) => d.nombre === entrada.entrega?.distrito);
+    const tarifa = condiciones.costoEnvio.distritos.find(
+      (d) => d.nombre === entrada.entrega?.distrito,
+    );
     if (entrada.tipo === 'ENVIO' && !tarifa) {
       return error(422, 'DISTRITO_SIN_COBERTURA', 'No llegamos a ese distrito', {
         campos: [{ campo: 'entrega.distrito', mensaje: 'No llegamos a ese distrito' }],

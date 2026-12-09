@@ -39,7 +39,9 @@ export async function consultarCondicionesPedido(
   return {
     recibePedidos: dato.recibePedidos,
     motivo:
-      dato.motivo === 'NO_RECIBE_PEDIDOS' || dato.motivo === 'FUERA_DE_HORARIO' ? dato.motivo : null,
+      dato.motivo === 'NO_RECIBE_PEDIDOS' || dato.motivo === 'FUERA_DE_HORARIO'
+        ? dato.motivo
+        : null,
     recojo: dato.recojo,
     envio: dato.envio,
     pedidoMinimo: typeof dato.pedidoMinimo === 'string' ? dato.pedidoMinimo : null,

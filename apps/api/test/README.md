@@ -2,10 +2,13 @@
 
 Pruebas de integración contra **PostgreSQL real** (sin mocks de la base). Vitest + SWC.
 Los archivos van en `apps/api/test/**/*.spec.ts`; las pruebas protegidas de la historia 001 van en
-`apps/api/test/aislamiento/` y las de la historia 002 en `apps/api/test/acceso/` (las reglas puras, en
-`packages/dominio/test/`). Lo que hay en `test/utilidades/`, `test/global-setup.ts`, `test/fixtures/`, los
-`*.spec.ts` de la raíz de `test/` y las carpetas `test/nucleo/`, `test/seguridad/` y `test/suscripciones/`
-lo mantiene el desarrollador backend (no están protegidos).
+`apps/api/test/aislamiento/`, y las del núcleo de transacciones (criterios 22f a 22k) en
+`apps/api/test/guarda-*.spec.ts` (salvo `guarda-nombres-ronda3.spec.ts`, prueba unitaria del analizador, no
+protegida), `apps/api/test/nucleo-*.spec.ts` y `apps/api/test/nucleo/regla-acceso-crudo*.spec.ts`.
+Las de la historia 002 van en `apps/api/test/acceso/` (las reglas puras, en `packages/dominio/test/`). Lo que hay en
+`test/utilidades/`, `test/global-setup.ts`, `test/fixtures/`, los `*.spec.ts` de la raíz de `test/` que no están
+arriba, y las carpetas `test/nucleo/` (salvo `regla-acceso-crudo*.spec.ts`), `test/seguridad/` y
+`test/suscripciones/`, lo mantiene el desarrollador backend (no están protegidos).
 
 ## Cómo correr
 
@@ -231,6 +234,23 @@ En `test/aislamiento/`, con la cabecera `// spec: 001-base-multitenancy (pruebas
   (rol y bases temporales de nombre aleatorio; los roles `restaurante_*` no se borran) y con superusuario más `omitir`.
   La opción `avisar` de `prepararBaseDeDatos` recibe el aviso de protecciones omitidas.
 
+## Pruebas protegidas del núcleo de transacciones (criterios 22f a 22k de 001)
+
+Protegidas por la cabecera `// spec: 001-base-multitenancy (pruebas protegidas)` y por la lista de `README.md`
+de la raíz (`guarda-*`, `nucleo-*` y `nucleo/regla-acceso-crudo*`):
+
+- `guarda-parametros-con-replace.spec.ts`, `guarda-texto-final.spec.ts` y `guarda-texto-enviado.spec.ts` (22f): datos
+  puros, texto final y lo que se envía.
+- `guarda-transaccion-ajena.spec.ts`, `guarda-opciones-ordinarias.spec.ts` y `guarda-estado-del-nucleo.spec.ts` (22g):
+  transacción propia, transacciones hijas, `logging`, opciones globales y estado de la operación.
+- `nucleo-confirmacion-y-plataforma.spec.ts`, `nucleo-efectos-y-lista-blanca.spec.ts` y `nucleo-pool-y-confirmacion.spec.ts`
+  (22h, 22i y 22j): transacción abortada, efectos de una sola empresa, lista blanca de plataforma y pool tras los errores.
+- `nucleo-pendientes-22g-22h-22j.spec.ts` (22g, 22h y 22j): `findOrCreate` por nombre sin transacción dentro de `ejecutar` y de `operacion.ejecutar`, respuesta ilegible del `COMMIT` y nombres prohibidos de secuencias y de replicación.
+- `nucleo-find-or-create-pool-1.spec.ts` (22g): con un pool de una conexión, `findOrCreate` y `sequelize.transaction()` dentro de `ejecutar` no bloquean la operación.
+- `nucleo-pool-y-confirmacion.spec.ts` también contiene el canario de Sequelize 6.37.8 (22k).
+- `nucleo/regla-acceso-crudo.spec.ts`, `nucleo/regla-acceso-crudo-ronda3.spec.ts`, `nucleo/regla-acceso-crudo-ronda4.spec.ts`
+  y `nucleo/regla-acceso-crudo-ronda5.spec.ts` (22k): lint por fragmentos con la API de ESLint; no necesitan base de datos.
+
 ## Formato de los errores HTTP
 
 `{ codigo, mensaje, campos? }`; `campos` es una lista de `{ campo, mensaje }` (`campo` con puntos para
@@ -261,8 +281,12 @@ consultas (modelos, `queryInterface`, consultas crudas y las sentencias de trans
   `START TRANSACTION`, `PREPARE TRANSACTION`, `COMMIT/ROLLBACK PREPARED`), solas, entre varias sentencias o
   tras comentarios (criterio 22b). Usa el analizador `control-transaccion.ts` (ignora literales y
   comentarios, así que `'COMMIT'` como valor funciona). Solo el `COMMIT`/`ROLLBACK` propio de
-  `ejecutar` pasa (`cierre-propio.ts`). Efecto: `sequelize.transaction({ transaction })` anidado
-  (usa `SAVEPOINT`) no está permitido dentro de un contexto.
+  `ejecutar` pasa: `cierre-propio.ts` lo manda por la guarda, sin `tx.commit()` ni `tx.rollback()`, y si el `COMMIT`
+  termina en `ROLLBACK` (`fn` atrapó un error de la base) lanza `TransaccionAbortadaError` (criterio 22h). Una
+  transacción hija (`sequelize.transaction({ transaction })`) se rechaza al crearla. Una transacción nueva sin
+  `transaction` (`sequelize.transaction()`, y el `findOrCreate` sin `transaction`) también se rechaza, con
+  `ConsultaProhibidaError` y antes de pedir conexión al pool, porque la operación ya tiene la suya (criterio 22g; la
+  marca del núcleo es `abrirTransaccionDelNucleo`, en `transacciones-abiertas.ts`).
 - Lista blanca (criterio 22d): dentro del contexto, la primera palabra de cada sentencia (sin
   comentarios, aceptando paréntesis de apertura) debe ser `SELECT`, `INSERT`, `UPDATE`, `DELETE`,
   `WITH`, `VALUES` o `TABLE`; todo lo demás (`LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`, `SHOW`, `CREATE`…)
@@ -277,6 +301,9 @@ consultas (modelos, `queryInterface`, consultas crudas y las sentencias de trans
   criterio). La guarda de plataforma aplica la misma lista. Ya no son la única barrera: la RLS lee la
   empresa de `contexto.sesion_empresa` (criterio 22e) y las revocaciones de `db:preparar`
   (`protegerEjecucionDeSql` y las de 38b, 38c y 38d) son una defensa adicional donde hay superusuario.
+- Parámetros (criterio 22f): `replacements`, `values` y `bind` solo admiten datos puros (primitivos, `Date`, `Buffer`,
+  arreglos y objetos planos); cualquier otro valor, también uno con `replace` o `toPostgres`, se rechaza antes de pedir
+  conexión (`instantanea-consulta.ts`).
 
 **Instantánea de la consulta (9c, ronda 2 de ataque; falla de 001).** La guarda de la API y la de plataforma no leen la consulta dos veces: toman una instantánea al entrar (`nucleo/base-de-datos/instantanea-consulta.ts`), deciden sobre ella y entregan a Sequelize esa misma copia, nunca el objeto del llamador. Antes, un getter o un objeto mutado mientras esperaba en la cola de la transacción podía hacer llegar a PostgreSQL un texto distinto del revisado. La prueba es `apps/api/test/guarda-texto-enviado.spec.ts` (protegida de 001: el tope, la empresa y la sesión con getter y con mutación en la cola; `values` y `bind` cambiados; la guarda de plataforma y los controles).
 

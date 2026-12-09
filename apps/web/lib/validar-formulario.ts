@@ -66,4 +66,3 @@ export function validarFormulario(
   if (!datos.consentimiento) errores.consentimiento = MENSAJES.consentimiento;
   return errores;
 }
-

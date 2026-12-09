@@ -51,14 +51,17 @@ interface Entrada {
   condiciones: Pick<CondicionesPedido, 'costoEnvio' | 'pedidoMinimo'>;
 }
 
-function envioDe(
-  entrada: Pick<Entrada, 'modalidad' | 'distrito' | 'condiciones'>,
-): { monto: string | null; pendiente: EnvioPendiente } {
+function envioDe(entrada: Pick<Entrada, 'modalidad' | 'distrito' | 'condiciones'>): {
+  monto: string | null;
+  pendiente: EnvioPendiente;
+} {
   if (entrada.modalidad !== 'ENVIO') return { monto: '0.00', pendiente: null };
   try {
     const costo = costoDeEnvio(entrada.condiciones.costoEnvio, 'ENVIO', entrada.distrito || null);
     if ('error' in costo) return { monto: null, pendiente: 'DISTRITO' };
-    return costo.aCoordinar ? { monto: null, pendiente: 'A_COORDINAR' } : { monto: costo.monto, pendiente: null };
+    return costo.aCoordinar
+      ? { monto: null, pendiente: 'A_COORDINAR' }
+      : { monto: costo.monto, pendiente: null };
   } catch {
     // Una configuración que no se puede leer (un `FIJO` sin monto): se coordina con el local.
     return { monto: null, pendiente: 'A_COORDINAR' };

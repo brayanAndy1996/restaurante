@@ -35,6 +35,17 @@ const PALABRAS_DE_CONTROL = new Set([
   'DO',
 ]);
 
+/**
+ * Mensaje de la guarda de la API y de la de plataforma cuando una sentencia nombra una función u objeto prohibido (criterio 38e):
+ * las dos comparten la lista (`NOMBRES_PROHIBIDOS`, `PREFIJOS_PROHIBIDOS`), así que comparten el texto.
+ */
+export const PROHIBIDO_NOMBRE =
+  'Dentro de una operación (ContextoEmpresa.ejecutar u OperacionPlataforma.ejecutar) no se pueden nombrar funciones ni objetos ' +
+  'que cambien el contexto o la sesión, ejecuten SQL armado como texto o muestren sesiones, consultas u objetos grandes ajenos, ' +
+  'o el estado de las transacciones y la base entera (set_config, pg_settings, ts_rewrite, *_to_xml*, pg_stat_activity, ' +
+  'pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, pg_notify, pg_locks, txid_*, pg_current_xact_id*, pg_xact_status, ' +
+  'pg_stat_database, los cerrojos de sesión pg_advisory_lock*, setseed, nextval/setval/currval/lastval, pg_logical_emit_message…)';
+
 /** Carácter que puede formar parte de un identificador de PostgreSQL (`ident_cont` y `$`). */
 const CARACTER_DE_IDENTIFICADOR = /[A-Za-z0-9_\u0080-￿$]/;
 
@@ -240,6 +251,10 @@ export function contieneControlDeTransaccion(texto: string): boolean {
  *   `pg_advisory_lock_shared`, `pg_try_advisory_lock`, `pg_try_advisory_lock_shared`, `pg_advisory_unlock`,
  *   `pg_advisory_unlock_shared` y `pg_advisory_unlock_all`), que sobreviven a la transacción y se ven entre
  *   empresas. Los de transacción (`pg_advisory_xact_lock`, `pg_try_advisory_xact_lock`) siguen permitidos.
+ * - Estado de sesión y efectos fuera de la transacción (ronda 5): `setseed`, las funciones de secuencias `nextval`, `setval`,
+ *   `currval` y `lastval`, `pg_logical_emit_message` (escribe en el WAL aunque se revierta) y las de ranuras y orígenes de
+ *   replicación (`pg_*_replication_slot`, `pg_logical_slot_*`, `pg_replication_origin_*`). Siguen permitidas `pg_sleep` (la acota
+ *   `statement_timeout`), `random`, `gen_random_uuid` y `pg_export_snapshot` (vale solo mientras vive la transacción).
  *
  * Donde no hay superusuario (producción, criterio 38e) las revocaciones de `pg_catalog` no existen y
  * esta lista, aplicada en la guarda de la API y en la de plataforma, es la barrera de esos objetos.
@@ -313,6 +328,26 @@ export const NOMBRES_PROHIBIDOS: readonly string[] = [
   // Contadores de la base entera (transacciones confirmadas, deadlocks, tuplas) que suman a todas las empresas.
   'pg_stat_database',
   'pg_stat_database_conflicts',
+  // Ronda 5, estado de la sesión que sobrevive a la transacción: `setseed` fija la semilla de `random()` en la conexión (que vuelve al
+  // pool sin ella cambiada y la usa la empresa siguiente: su `random()` quedaría predecible), y las funciones de secuencias son
+  // no transaccionales (`nextval` y `setval` no se deshacen con el `ROLLBACK`; `currval` y `lastval` leen el último valor que dio la
+  // sesión, aunque lo haya pedido otra empresa con la misma conexión). Las columnas `bigserial` y las de identidad las usan por dentro,
+  // sin nombrarlas en la sentencia, así que los `INSERT` ordinarios no cambian. Ningún módulo las usa.
+  'setseed',
+  'nextval',
+  'setval',
+  'currval',
+  'lastval',
+  // Efectos fuera de la transacción: `pg_logical_emit_message` con `transactional = false` escribe en el WAL aunque se revierta (y lo
+  // lee quien decodifique el WAL). Las funciones de ranuras de replicación crean, mueven o consumen estado del clúster que ningún
+  // `ROLLBACK` deshace; PostgreSQL las limita a roles con `REPLICATION`, pero en un servicio administrado ese rol es ajeno a esta lista.
+  'pg_logical_emit_message',
+  'pg_create_logical_replication_slot',
+  'pg_create_physical_replication_slot',
+  'pg_drop_replication_slot',
+  'pg_replication_slot_advance',
+  'pg_copy_logical_replication_slot',
+  'pg_copy_physical_replication_slot',
 ];
 
 /**
@@ -340,6 +375,11 @@ export const PREFIJOS_PROHIBIDOS: readonly string[] = [
   'pg_stat_progress_',
   'txid_snapshot_',
   'pg_stat_get_db_',
+  // Ronda 5: lectura y consumo de los cambios de una ranura lógica (`pg_logical_slot_get_changes`, `…peek…`, `…binary…`) y las
+  // funciones de orígenes de replicación (`pg_replication_origin_session_setup`, `…advance`, `…create`…): estado del clúster y de la
+  // sesión que no se deshace con la transacción.
+  'pg_logical_slot_',
+  'pg_replication_origin_',
 ];
 
 const NO_IDENTIFICADOR_ANTES = '(?<![A-Za-z0-9_\\u0080-\\uffff$])';

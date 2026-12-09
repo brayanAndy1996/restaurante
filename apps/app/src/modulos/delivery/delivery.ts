@@ -44,19 +44,14 @@ export const claveBandeja = (sucursalId: string) =>
   [...CLAVES_TIEMPO_REAL.pedidos, 'bandeja', sucursalId] as const;
 export const claveDetallePedido = (pedidoId: string) =>
   [...CLAVES_TIEMPO_REAL.pedidos, 'detalle', pedidoId] as const;
-export const claveCondicionesPedido = () =>
-  [...CLAVES_TIEMPO_REAL.pedidos, 'condiciones'] as const;
+export const claveCondicionesPedido = () => [...CLAVES_TIEMPO_REAL.pedidos, 'condiciones'] as const;
 export const claveMensajesPedido = (pedidoId: string) =>
   [...CLAVES_TIEMPO_REAL.pedidos, 'mensajes', pedidoId] as const;
 export const claveClientePorTelefono = (telefono: string) =>
   [...CLAVES_TIEMPO_REAL.pedidos, 'cliente', telefono] as const;
 
 /** `GET /pedidos` con `If-None-Match` (criterio 88): si nada cambió, 304 y no se baja el cuerpo. */
-export const consultarBandeja = (
-  etag: string | null,
-  segundoPlano: boolean,
-  senal?: AbortSignal,
-) =>
+export const consultarBandeja = (etag: string | null, segundoPlano: boolean, senal?: AbortSignal) =>
   consultarSiCambio('/pedidos', {
     esquema: bandejaRespuestaSchema,
     etag,
@@ -174,4 +169,3 @@ export function textoDeAvisoDePedido(
   const tipo = ETIQUETA_DE_TIPO_PEDIDO[pedido.tipo] ?? pedido.tipo;
   return `Pedido web ${pedido.numero} · ${tipo} · S/\u00a0${pedido.total}`;
 }
-

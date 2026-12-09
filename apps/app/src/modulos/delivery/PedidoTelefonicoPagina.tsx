@@ -1,6 +1,14 @@
-import type { ClienteRespuesta, PedidoTelefonicoEntrada, ProductoDeVenta } from '@restaurante/contratos';
+import type {
+  ClienteRespuesta,
+  PedidoTelefonicoEntrada,
+  ProductoDeVenta,
+} from '@restaurante/contratos';
 import { TEXTO_CONSENTIMIENTO, type CostoEnvioConfigurado } from '@restaurante/dominio/delivery';
-import { costoDeEnvio, totalesDePedido, vueltoEstimado } from '@restaurante/dominio/delivery/montos';
+import {
+  costoDeEnvio,
+  totalesDePedido,
+  vueltoEstimado,
+} from '@restaurante/dominio/delivery/montos';
 import {
   Aviso,
   Boton,
@@ -129,9 +137,10 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
   const claveEnCurso = claveDePedidoTelefonicoEnCurso(empresaId, usuarioId);
   const [pedidoId] = useState(() => idDePedidoTelefonicoEnCurso(claveEnCurso));
   const borrador = useBorrador(claveDeBorrador(empresaId, usuarioId, pedidoId));
-  const [abierto, setAbierto] = useState<{ producto: ProductoDeVenta; linea: LineaBorrador | null } | null>(
-    null,
-  );
+  const [abierto, setAbierto] = useState<{
+    producto: ProductoDeVenta;
+    linea: LineaBorrador | null;
+  } | null>(null);
 
   const [telefono, setTelefono] = useState('');
   const [nombre, setNombre] = useState('');
@@ -176,7 +185,8 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
     tipo === 'ENVIO' ? costoDeEnvio(condiciones.costoEnvio, 'ENVIO', distrito || null) : null;
   const costoEnvioMonto =
     resultadoCosto && 'monto' in resultadoCosto ? resultadoCosto.monto : '0.00';
-  const aCoordinar = resultadoCosto !== null && 'aCoordinar' in resultadoCosto && resultadoCosto.aCoordinar;
+  const aCoordinar =
+    resultadoCosto !== null && 'aCoordinar' in resultadoCosto && resultadoCosto.aCoordinar;
   const [costoEnvioEscrito, setCostoEnvioEscrito] = useState('0.00');
 
   const subtotal = totalDelBorrador(borrador.lineas);
@@ -194,7 +204,9 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
     setAbierto({ producto, linea: null });
   }
   function editar(linea: LineaBorrador) {
-    const producto = (carta?.familias ?? []).flatMap((f) => f.productos).find((p) => p.id === linea.productoId);
+    const producto = (carta?.familias ?? [])
+      .flatMap((f) => f.productos)
+      .find((p) => p.id === linea.productoId);
     if (producto) setAbierto({ producto, linea });
   }
   function guardarLinea(linea: LineaBorrador) {
@@ -207,14 +219,21 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
     if (enviando) return;
     const nuevosErrores: Record<string, string> = {};
     if (borrador.lineas.length === 0) nuevosErrores.lineas = 'Agrega al menos un producto';
-    if (soloDigitos(telefono).length < 7) nuevosErrores.telefono = 'Escribe el teléfono del cliente';
+    if (soloDigitos(telefono).length < 7)
+      nuevosErrores.telefono = 'Escribe el teléfono del cliente';
     if (nombre.trim() === '') nuevosErrores.nombre = 'Escribe el nombre del cliente';
     if (tipo === 'ENVIO') {
       if (direccion.trim() === '') nuevosErrores.direccion = 'Escribe la dirección';
       if (referencia.trim() === '') nuevosErrores.referencia = 'Escribe una referencia';
-      if (modoCosto === 'POR_DISTRITO' && distrito.trim() === '') nuevosErrores.distrito = 'Elige el distrito';
+      if (modoCosto === 'POR_DISTRITO' && distrito.trim() === '')
+        nuevosErrores.distrito = 'Elige el distrito';
     }
-    if (formaPago === 'EFECTIVO' && vuelto !== null && typeof vuelto === 'object' && 'error' in vuelto) {
+    if (
+      formaPago === 'EFECTIVO' &&
+      vuelto !== null &&
+      typeof vuelto === 'object' &&
+      'error' in vuelto
+    ) {
       nuevosErrores.pagaCon = 'Lo que paga no alcanza para el total';
     }
     setErrores(nuevosErrores);
@@ -357,7 +376,11 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
         </>
       ) : null}
 
-      <CampoSeleccion etiqueta="Forma de pago" value={formaPago} onChange={(e) => setFormaPago(e.target.value)}>
+      <CampoSeleccion
+        etiqueta="Forma de pago"
+        value={formaPago}
+        onChange={(e) => setFormaPago(e.target.value)}
+      >
         {condiciones.formasPago.map((f) => (
           <option key={f} value={f}>
             {NOMBRE_FORMA_PAGO[f] ?? f}
@@ -373,8 +396,19 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
           error={errores.pagaCon}
         />
       ) : null}
-      <CampoTexto etiqueta="RUC" opcional value={ruc} onChange={(e) => setRuc(e.target.value.replace(/\D/g, ''))} />
-      <CampoAreaTexto etiqueta="Nota" opcional value={nota} onChange={(e) => setNota(e.target.value)} rows={2} />
+      <CampoTexto
+        etiqueta="RUC"
+        opcional
+        value={ruc}
+        onChange={(e) => setRuc(e.target.value.replace(/\D/g, ''))}
+      />
+      <CampoAreaTexto
+        etiqueta="Nota"
+        opcional
+        value={nota}
+        onChange={(e) => setNota(e.target.value)}
+        rows={2}
+      />
 
       <section aria-label="Productos">
         <h2 className="ui-titulo">Productos</h2>
@@ -402,7 +436,9 @@ function Formulario({ empresaId, usuarioId, sucursalId, condiciones }: PropsForm
       {tipo === 'ENVIO' ? (
         <div className="pedidos__total">
           <span>Envío</span>
-          <span>{aCoordinar ? montoEnSoles(costoEnvioEscrito) : montoEnSoles(costoEnvioMonto)}</span>
+          <span>
+            {aCoordinar ? montoEnSoles(costoEnvioEscrito) : montoEnSoles(costoEnvioMonto)}
+          </span>
         </div>
       ) : null}
       <div className="pedidos__total">

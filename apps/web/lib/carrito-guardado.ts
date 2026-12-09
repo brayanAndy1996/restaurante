@@ -23,7 +23,8 @@ export const CARRITO_VACIO: CarritoGuardado = { lineas: [] };
 export const HORAS_VIGENCIA_CARRITO = 24;
 const VIGENCIA_MS = HORAS_VIGENCIA_CARRITO * 60 * 60 * 1000;
 
-const claveDeCarrito = (empresa: string, sucursal: string): string => `pedido:${empresa}/${sucursal}`;
+const claveDeCarrito = (empresa: string, sucursal: string): string =>
+  `pedido:${empresa}/${sucursal}`;
 
 const esObjeto = (dato: unknown): dato is Record<string, unknown> =>
   typeof dato === 'object' && dato !== null;

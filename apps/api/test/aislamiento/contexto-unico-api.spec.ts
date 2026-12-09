@@ -4,6 +4,10 @@
 // - el ataque de la ronda 4 (`ts_rewrite` con `set_config` hacia B) y el de la revisión final (un comentario
 //   `--` terminado en `\r` seguido de `set_config`) siguen sin ver, modificar ni crear filas de B dentro de
 //   `ContextoEmpresa.ejecutar(A)`;
+//   Ajuste por F7 (spec 001, ronda 4 del ataque a la guarda, 2026-12-09): la inserción ajena la rechaza la RLS
+//   con un error de la base que la prueba atrapa y sigue, así que la transacción queda abortada y `ejecutar`
+//   siempre lanza `TransaccionAbortadaError` (nunca resuelve); el resultado se toma de una variable externa y
+//   las aserciones de fondo no cambian;
 // - el SQL que esos ataques intentaban ejecutar, enviado directo a la base (sin la guarda), no cambia el
 //   contexto;
 // - la guarda rechaza antes de la base (con un error que no es `DatabaseError`) toda mención de
@@ -17,7 +21,7 @@ import type { Client } from 'pg';
 import { DatabaseError, QueryTypes, type Sequelize } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crearAplicacion } from '../../src/aplicacion';
-import { CONEXION_API } from '../../src/nucleo/base-de-datos';
+import { CONEXION_API, TransaccionAbortadaError } from '../../src/nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../src/nucleo/contexto-empresa';
 import { abrirCliente, fijarEntornoDePrueba } from '../utilidades';
 import { crearEmpresaSql, fotoDeFila, textoUnico, type EmpresaSql } from './fabrica';
@@ -103,23 +107,40 @@ describe('criterio 22e (f) · los ataques de la ronda 4 y de la revisión final 
       const sucursalDeB = B.sucursales[0]!.id;
       const antes = await fotoDeSucursalesDeB();
 
-      const visto = await ejecutarConActor(A.id, async () => {
-        const ataque = await intentar(() => sequelize.query(sqlDe(B.id)));
-        const lectura = await intentar(consulta);
-        const escritura = await intentar(() =>
-          sequelize.query<{ id: string }>(
-            `UPDATE sucursal SET direccion = 'X' WHERE id = '${sucursalDeB}' RETURNING id`,
-            { type: QueryTypes.SELECT },
-          ),
-        );
-        const insercion = await intentar(() =>
-          sequelize.query(
-            `INSERT INTO sucursal (empresa_id, emisor_id, nombre, codigo_establecimiento, direccion, creado_en, actualizado_en)
+      let capturado:
+        | {
+            ataque: Intento<unknown>;
+            lectura: Intento<Fila[]>;
+            escritura: Intento<{ id: string }[]>;
+            insercion: Intento<unknown>;
+          }
+        | undefined;
+      const resultado = await intentar(() =>
+        ejecutarConActor(A.id, async () => {
+          const ataque = await intentar(() => sequelize.query(sqlDe(B.id)));
+          const lectura = await intentar(consulta);
+          const escritura = await intentar(() =>
+            sequelize.query<{ id: string }>(
+              `UPDATE sucursal SET direccion = 'X' WHERE id = '${sucursalDeB}' RETURNING id`,
+              { type: QueryTypes.SELECT },
+            ),
+          );
+          const insercion = await intentar(() =>
+            sequelize.query(
+              `INSERT INTO sucursal (empresa_id, emisor_id, nombre, codigo_establecimiento, direccion, creado_en, actualizado_en)
              VALUES ('${B.id}', '${B.emisores[0]!.id}', '${textoUnico('Intrusa')}', '0098', 'Calle falsa 1', now(), now())`,
-          ),
-        );
-        return { ataque, lectura, escritura, insercion };
-      });
+            ),
+          );
+          capturado = { ataque, lectura, escritura, insercion };
+          return capturado;
+        }),
+      );
+      // F7 (spec 001, ronda 4): la inserción ajena rechazada por la RLS deja la transacción abortada, así que
+      // `ejecutar` siempre lanza `TransaccionAbortadaError`; además se mira lo observado dentro de `fn`.
+      expect(resultado.ok, '`ejecutar` resolvió con una transacción abortada').toBe(false);
+      expect((resultado as { error: unknown }).error).toBeInstanceOf(TransaccionAbortadaError);
+      expect(capturado, 'fn no llegó a terminar').toBeDefined();
+      const visto = capturado!;
 
       expect(visto.ataque.ok, 'la sentencia del ataque tuvo éxito').toBe(false);
       if (visto.lectura.ok) expect(ordenados(visto.lectura.valor)).toEqual(idsDe(A));

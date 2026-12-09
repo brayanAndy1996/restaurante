@@ -8,14 +8,23 @@ import {
   registrarPendienteDeAutorizar,
   tieneLimiteFijado,
 } from '../base-de-datos/autorizacion-transaccion';
-import { confirmarPropia, revertirPropia } from '../base-de-datos/cierre-propio';
+import { confirmarPropia, enviarComoPropio, revertirPropia } from '../base-de-datos/cierre-propio';
 import {
+  crearEstado,
+  ejecutarComoEfectos,
   ejecutarConEstado,
+  empresaDeEfectosActual,
   estadoActual,
   terminarEstado,
-  type EstadoOperacion,
 } from '../base-de-datos/estado-operacion';
+import {
+  abrirTransaccionDelNucleo,
+  duenoDe,
+  estaTerminada,
+  registrarDueno,
+} from '../base-de-datos/transacciones-abiertas';
 import { CONEXION_API, CONEXION_APARTE } from '../base-de-datos/token-api';
+import { TransaccionAbortadaError, comoTransaccionAbortada } from '../base-de-datos/errores';
 import { ErrorAplicacion } from '../errores/error-aplicacion';
 import { ejecutarSinPrincipal } from '../principal/almacen';
 import {
@@ -36,6 +45,22 @@ import {
  * Contexto de empresa de la operación en curso: `AsyncLocalStorage` + la fila de la sesión en
  * `contexto.sesion_empresa` (la fija `fijar_contexto_empresa`, una sola vez por transacción). Sin
  * contexto, ninguna consulta de la API llega a la base.
+ *
+ * Alcance (la guarda protege en ejecución contra errores de un módulo y contra las opciones ordinarias de Sequelize; la regla de lint
+ * prohíbe el acceso crudo y los patrones nombrados de manipulación, ver spec 001; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la revisión de código): el estado de la operación y su `Transaction` son del núcleo. Ninguno de los métodos de esta clase los
+ * entrega a un módulo: solo devuelven la empresa (`empresaActual`) o registran trabajo para después de confirmar (`alConfirmar`,
+ * `alConfirmarUnaVez`, `acumularAlConfirmar`). El núcleo registra, al abrir cada transacción, qué estado y qué empresa le
+ * pertenecen (`transacciones-abiertas.ts`), y la guarda solo acepta consultas de la transacción cuyo dueño es el estado vigente. Si la
+ * transacción terminó lo dice el registro del núcleo, no `tx.finished`; y la confirmación y la reversión de esta clase mandan el
+ * `COMMIT`/`ROLLBACK` por la guarda sin leer `tx.options` (ver `cierre-propio.ts`).
+ *
+ * Si un módulo atrapa un error de la base dentro de `fn` y sigue, la transacción queda abortada y PostgreSQL contesta `ROLLBACK` al
+ * `COMMIT` sin lanzar nada (falla F7): `ejecutar` lo detecta (`TransaccionAbortadaError`, ver `cierre-propio.ts`), no resuelve con
+ * éxito y los efectos de `alConfirmar` no corren. Tras un error de la base no se puede seguir (no hay `SAVEPOINT`): se deja subir. Con un rechazo `conservarCambios` pasa
+ * lo mismo: si el `COMMIT` del rechazo termina en `ROLLBACK`, `ejecutar` lanza `TransaccionAbortadaError` y no el `ErrorAplicacion`.
+ * Los efectos posteriores a la confirmación corren en un estado de efectos de la empresa de la operación y solo pueden abrir esa
+ * misma empresa, no otra (falla F8), también desde una operación que un efecto abre y cuya continuación sobrevive a su `fn` (el estado
+ * hereda la marca de empresa de los efectos, ver `estado-operacion.ts`).
  */
 @Injectable()
 export class ContextoEmpresa {
@@ -78,6 +103,13 @@ export class ContextoEmpresa {
         'No se puede abrir un contexto de empresa dentro de una operación de plataforma',
       );
     }
+    // F8: un efecto posterior a la confirmación de la empresa A (o lo que él lance) solo puede abrir A, no otra empresa.
+    const empresaDeEfectos = empresaDeEfectosActual();
+    if (estado === undefined && empresaDeEfectos !== undefined && empresaDeEfectos !== empresa) {
+      throw new ContextoEmpresaConflictoError(
+        'Un efecto posterior a la confirmación solo puede abrir el contexto de la empresa de su operación',
+      );
+    }
     if (estado?.empresaId !== undefined) {
       if (opciones.independiente === true && estado.empresaId === empresa) {
         // Transacción propia: sigue con la apertura normal, con el contexto nuevo dentro de `fn`.
@@ -93,14 +125,25 @@ export class ContextoEmpresa {
     // (historia 007, ronda 9): sale del pool separado. Sus sentencias pasan igual por la guarda de `conexion`.
     const abridora =
       opciones.independiente === true ? (this.aparte ?? this.conexion) : this.conexion;
-    const transaccion = (await abridora.transaction()) as TransaccionInterna;
+    const transaccion = (await abrirTransaccionDelNucleo(() =>
+      abridora.transaction(),
+    )) as TransaccionInterna;
     const efectos: Array<() => void | Promise<void>> = [];
-    const nuevoEstado: EstadoOperacion = { empresaId: empresa, transaccion, efectos };
+    const nuevoEstado = crearEstado({
+      empresaId: empresa,
+      transaccion,
+      efectos,
+      acumulados: new Map<string, unknown>(),
+    });
     let confirmada = false;
     try {
-      // Solo esta transacción, abierta aquí sin contexto vigente, puede autorizarse (criterio 22c).
+      // Solo esta transacción, abierta aquí sin contexto vigente, puede autorizarse (criterio 22c), y su dueño y su empresa
+      // quedan registrados en el núcleo antes de mandar nada por ella.
+      registrarDueno(transaccion, nuevoEstado);
       registrarPendienteDeAutorizar(transaccion);
-      await this.conexion.query(SQL_FIJAR_CONTEXTO, { bind: [empresa], transaction: transaccion });
+      await enviarComoPropio(transaccion, () =>
+        this.conexion.query(SQL_FIJAR_CONTEXTO, { bind: [empresa], transaction: transaccion }),
+      );
       if (opciones.actor !== undefined) await this.enviarActor(transaccion, opciones.actor);
       let resultado: T;
       try {
@@ -117,21 +160,25 @@ export class ContextoEmpresa {
       }
       await confirmarPropia(transaccion);
       confirmada = true;
-      await this.correrEfectos(efectos);
+      await this.correrEfectos(empresa, efectos);
       return resultado;
     } catch (error) {
       // Tras la confirmación `correrEfectos` no lanza; si algo lo hiciera, no hay nada que revertir.
-      if (!confirmada && !transaccion.finished) {
+      if (!confirmada && !estaTerminada(transaccion)) {
         // Un rechazo que debe dejar constancia (`conservarCambios`) confirma lo escrito y sigue lanzando el error;
         // los efectos de `alConfirmar` no corren: el rechazo no publica nada.
         const conservar = error instanceof ErrorAplicacion && error.conservarCambios;
         try {
           if (conservar) await confirmarPropia(transaccion);
           else await revertirPropia(transaccion);
-        } catch {
+        } catch (errorDeCierre) {
+          // F7 con `conservarCambios`: si `fn` atrapó un error de la base, el `COMMIT` del rechazo termina en `ROLLBACK` sin avisar y
+          // nada de lo escrito se guardó; se lanza `TransaccionAbortadaError` y no el `ErrorAplicacion`, para que el cliente no crea
+          // que el rechazo dejó constancia.
+          if (conservar && errorDeCierre instanceof TransaccionAbortadaError) throw errorDeCierre;
           // Sequelize ya destruye la conexión si el rollback falla; el error original es el que importa. Si el
           // `COMMIT` del rechazo falla, se intenta revertir y se responde igual el error original.
-          if (conservar && !transaccion.finished) {
+          if (conservar && !estaTerminada(transaccion)) {
             try {
               await revertirPropia(transaccion);
             } catch {
@@ -140,7 +187,9 @@ export class ContextoEmpresa {
           }
         }
       }
-      throw error;
+      // F7: si `fn` atrapó un error de la base y siguió, toda sentencia posterior que mande el núcleo (la respuesta de idempotencia,
+      // por ejemplo) topa con `25P02`; sale igual que el `COMMIT` que termina en `ROLLBACK`: `TransaccionAbortadaError`.
+      throw comoTransaccionAbortada(error);
     }
   }
 
@@ -154,9 +203,7 @@ export class ContextoEmpresa {
    */
   async fijarActor(actor: ActorTransaccion): Promise<void> {
     this.empresaActual(); // exige un contexto activo, como el resto de la API
-    const transaccion = estadoActual()?.transaccion as TransaccionInterna | undefined;
-    if (transaccion === undefined) throw new ContextoEmpresaAusenteError();
-    await this.enviarActor(transaccion, actor);
+    await this.enviarActor(this.transaccionDeLaOperacion(), actor);
   }
 
   /**
@@ -167,8 +214,7 @@ export class ContextoEmpresa {
    */
   async limitarDuracionDeSentencias(ms: number): Promise<void> {
     this.empresaActual(); // exige un contexto activo, como el resto de la API
-    const transaccion = estadoActual()?.transaccion as TransaccionInterna | undefined;
-    if (transaccion === undefined) throw new ContextoEmpresaAusenteError();
+    const transaccion = this.transaccionDeLaOperacion();
     if (
       typeof ms !== 'number' ||
       !Number.isInteger(ms) ||
@@ -189,14 +235,34 @@ export class ContextoEmpresa {
     // `true`: el tope vale hasta el fin de la transacción y la conexión vuelve al pool sin él.
     registrarLimitePendiente(transaccion);
     try {
-      await this.conexion.query(SQL_LIMITAR_DURACION, {
-        bind: [String(ms)],
-        transaction: transaccion,
-      });
+      await enviarComoPropio(transaccion, () =>
+        this.conexion.query(SQL_LIMITAR_DURACION, {
+          bind: [String(ms)],
+          transaction: transaccion,
+        }),
+      );
     } finally {
       // Si la guarda no llegó a consumir el registro, no queda uno pendiente que otro código pueda aprovechar.
       descartarLimitePendiente(transaccion);
     }
+  }
+
+  /**
+   * Transacción de la operación en curso, solo si el núcleo la registró como de ese estado y no terminó. Es de uso interno de esta
+   * clase: nunca sale hacia un módulo.
+   */
+  private transaccionDeLaOperacion(): TransaccionInterna {
+    const estado = estadoActual();
+    const transaccion = estado?.transaccion as TransaccionInterna | undefined;
+    if (
+      estado === undefined ||
+      transaccion === undefined ||
+      duenoDe(transaccion) !== estado ||
+      estaTerminada(transaccion)
+    ) {
+      throw new ContextoEmpresaAusenteError();
+    }
+    return transaccion;
   }
 
   /** Manda `fijar_contexto_actor` por la transacción; la guarda lo deja pasar solo si se registró aquí. */
@@ -211,7 +277,9 @@ export class ContextoEmpresa {
     this.conActor.add(transaccion);
     // Se registra y se manda en el mismo instante: la guarda consume el registro de forma síncrona.
     registrarActorPendiente(transaccion);
-    await this.conexion.query(SQL_FIJAR_ACTOR, { bind: argumentos, transaction: transaccion });
+    await enviarComoPropio(transaccion, () =>
+      this.conexion.query(SQL_FIJAR_ACTOR, { bind: argumentos, transaction: transaccion }),
+    );
   }
 
   /**
@@ -223,8 +291,9 @@ export class ContextoEmpresa {
    *
    * Cada efecto corre aislado: si lanza (o rechaza), el error se registra en el log y no se propaga ni
    * impide los demás, porque la transacción ya está confirmada. Los efectos deben ser breves (encolar un
-   * trabajo, avisar), pues `ejecutar` espera a que terminen antes de devolver. Corren fuera de cualquier
-   * contexto: no pueden consultar la base con la empresa de la operación.
+   * trabajo, avisar), pues `ejecutar` espera a que terminen antes de devolver. Corren sin el contexto de la
+   * operación (ni su transacción): no pueden consultar la base con ella, y solo pueden abrir su propio contexto de la misma empresa
+   * con `ejecutar` (no el de otra).
    */
   alConfirmar(efecto: () => void | Promise<void>): void {
     this.empresaActual(); // exige un contexto activo, como el resto de la API
@@ -235,11 +304,62 @@ export class ContextoEmpresa {
     estado.efectos.push(efecto);
   }
 
-  /** Corre los efectos ya confirmados, cada uno en su try/catch; nunca lanza. */
-  private async correrEfectos(efectos: Array<() => void | Promise<void>>): Promise<void> {
+  /**
+   * Como `alConfirmar`, pero el efecto se registra una sola vez por operación y `clave`: la segunda llamada con la misma clave en
+   * la misma operación no hace nada y devuelve `false` (la primera devuelve `true`). Sirve para publicar un solo evento por sala
+   * aunque varias partes de un servicio lo pidan. La clave es de quien la elige (por ejemplo `carta.actualizada:*`).
+   */
+  alConfirmarUnaVez(clave: string, efecto: () => void | Promise<void>): boolean {
+    let nuevo = false;
+    this.acumularAlConfirmar(
+      clave,
+      () => {
+        nuevo = true;
+        return true;
+      },
+      efecto,
+    );
+    return nuevo;
+  }
+
+  /**
+   * Un valor que se acumula durante la operación y se usa al confirmar: la primera llamada con esa `clave` crea el valor con
+   * `crear` y registra `alConfirmar` con `efecto(valor)`; las siguientes, en la misma operación, devuelven el mismo valor sin
+   * registrar otro efecto, para que el servicio le siga sumando. Así un servicio junta lo que tocó durante la operación y lo
+   * publica una sola vez, sin guardar el estado ni la transacción (que no salen de aquí). Exige un contexto activo.
+   */
+  acumularAlConfirmar<T>(
+    clave: string,
+    crear: () => T,
+    efecto: (acumulado: T) => void | Promise<void>,
+  ): T {
+    this.empresaActual(); // exige un contexto activo, como el resto de la API
+    const estado = estadoActual();
+    if (
+      estado?.transaccion === undefined ||
+      estado.efectos === undefined ||
+      estado.acumulados === undefined
+    ) {
+      throw new ContextoEmpresaAusenteError();
+    }
+    if (estado.acumulados.has(clave)) return estado.acumulados.get(clave) as T;
+    const valor = crear();
+    estado.acumulados.set(clave, valor);
+    estado.efectos.push(() => efecto(valor));
+    return valor;
+  }
+
+  /**
+   * Corre los efectos ya confirmados, cada uno en su try/catch; nunca lanza. Corren en un estado de efectos de la empresa de la
+   * operación (`estado-operacion.ts`): fuera de todo contexto, y `ejecutar` solo les deja abrir esa misma empresa (falla F8).
+   */
+  private async correrEfectos(
+    empresa: string,
+    efectos: Array<() => void | Promise<void>>,
+  ): Promise<void> {
     for (const efecto of efectos.splice(0)) {
       try {
-        await efecto();
+        await ejecutarComoEfectos(empresa, async () => efecto());
       } catch (error) {
         this.logger.error(
           'Falló un efecto posterior a la confirmación; la transacción ya estaba confirmada',

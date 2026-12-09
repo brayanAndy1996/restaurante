@@ -71,10 +71,18 @@ export const configurarSucursal = (
 
 /** Las palabras de cada `faltante` (criterio 1, pregunta 16), con el enlace para resolverlo. */
 export const TEXTO_DE_FALTANTE: Record<string, { texto: string; enlace?: string }> = {
-  CARTA_NO_PUBLICADA: { texto: 'Publica la carta de esta sucursal.', enlace: '/administracion/carta-web' },
+  CARTA_NO_PUBLICADA: {
+    texto: 'Publica la carta de esta sucursal.',
+    enlace: '/administracion/carta-web',
+  },
   MODULO_NO_INCLUIDO: { texto: 'El plan de esta sucursal no incluye Pedidos web.' },
   WHATSAPP: { texto: 'Escribe el WhatsApp de la sucursal.', enlace: '#whatsapp-de-la-sucursal' },
   HORARIO: { texto: 'Carga el horario de atención.', enlace: '#horario-de-la-sucursal' },
-  MODALIDAD: { texto: 'Activa recojo o delivery y elige un producto de envío si cobras el delivery.' },
-  PRODUCTO_ENVIO: { texto: 'Elige el producto con el que se cobra el envío.', enlace: '#producto-de-envio' },
+  MODALIDAD: {
+    texto: 'Activa recojo o delivery y elige un producto de envío si cobras el delivery.',
+  },
+  PRODUCTO_ENVIO: {
+    texto: 'Elige el producto con el que se cobra el envío.',
+    enlace: '#producto-de-envio',
+  },
 };
