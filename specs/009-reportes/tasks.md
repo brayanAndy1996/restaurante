@@ -136,7 +136,7 @@ Mismas reglas que la fase B de 9a; archivos en `apps/api/test/reportes-critica/`
 
 ---
 
-## Entrega 9c · Cierre de pendientes (2026-12-08)
+## Entrega 9c · Cierre de pendientes · 9c cerrada (2026-12-08)
 
 Decisiones del usuario del 2026-12-08 sobre los pendientes (a), (b) y (d). Diseño en `plan.md`, «Entrega 9c». El pendiente (b) (notas en negativo en el Excel) no lleva tareas: se cerró en `spec.md` sin código. Ruta crítica (`spec.md`, «Clasificación de ruta crítica»): P3 (78 a 82), P4 (83 y los rechazos sin auditoría de 86 y 90) y P1 (86 a 91).
 
@@ -193,17 +193,21 @@ Las tareas de backend y frontend no modifican, borran ni debilitan las pruebas d
 
 - [x] T42 · backend · Núcleo: `SQL_LIMITAR_DURACION`, el registro pendiente, la rama de la guarda y `ContextoEmpresa.limitarDuracionDeSentencias`; `SQLSTATE.SENTENCIA_CANCELADA`. Las protegidas de la guarda de 001 y 002 en verde sin tocarlas. (criterio 91)
 - [x] T43 · backend · `CupoDeExportaciones` y `ExportacionService` con el flujo de `plan.md` (cupo, tope, 503, `finally`); los errores `exportacionOcupada` y `exportacionDemorada`; nada de `conexion`, `SELECT` ni `sequelize` en `reportes/` (criterio 45). Documentar las dos variables en el `.env` de ejemplo si existe. (criterios 86 a 90)
-- [ ] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
+- [x] T44 · tester · Suite en grupos, lint y tipos; P1c, P3c, P4c y T40 en verde.
 
 #### C10 · PWA (no crítica)
 
 - [x] T45 · frontend · Mensajes del 429 y del 503 en `BotonExportar` (vía `mensajeDeExportacion`), `EXPORTACION_DEMORADA` sin reintento en `api.ts`, la línea de ayuda del resumen; pruebas de la lógica de los mensajes; presupuesto. Usa la skill `impeccable` (tipo «Operate»). (criterios 85 y 92)
-- [ ] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
+- [x] T46 · tester · Suite completa (API en grupos, dominio, contratos, PWA), lint, tipos, presupuesto y E2E (antes del E2E, `pnpm db:preparar` si la suite de la API cambió las contraseñas de los roles; ver `CLAUDE.md`).
 
 ### Fase D · Ataque, revisión y cierre
 
 - [x] T47 · adversarial · Recibe `spec.md`, `plan.md` y el código de 9c (no las notas de quien implementó). Buscar al menos: una nota que devolvió dinero y quedó fuera de `notasCredito`, o una nota del cambio que se cuela (reemisiones, rechazos, cambio sobre una reemisión, devoluciones sobre la factura del cambio, cambios de otro día o de otra sucursal, el consolidado); el X, la Z o la lista de turnos que cambian; `totales` de Control distintos de la suma de sus eventos; un cupo que no se libera (errores, 422, 503, cortes del cliente, `HEAD`, peticiones inválidas, réplicas rápidas) o que deja pasar más de dos; un 429 que cuenta filas, audita o revela datos de otra empresa; un 503 que deja auditoría o que da 500; un `statement_timeout` que se queda en la conexión del pool y corta otra ruta u otra empresa; cualquier forma de usar la rama nueva de la guarda desde el código de un módulo o de cambiar con ella otro parámetro de la sesión. No correr a la vez que una corrida del tester. Cada falla se convierte en una prueba nueva (test-writer) y se vuelve a la fase C.
-- [ ] T48 · orquestador · `git diff` desde el commit de la fase B de 9c: ningún commit de implementación tocó P1c, P3c, P4c, los cuatro archivos de T40 ni las protegidas anteriores (001 a 008 y 9a, 9b).
+- [x] T48 · orquestador · `git diff` desde el commit de la fase B de 9c: ningún commit de implementación tocó P1c, P3c, P4c, los cuatro archivos de T40 ni las protegidas anteriores (001 a 008 y 9a, 9b).
 - [x] T49 · revisor · Comparar con `spec.md` (criterios 78 a 92 y las notas «Actualización (9c)») y con `CLAUDE.md`: reportes sin SQL, montos sin coma flotante, nada de Redis, el límite local a la transacción, la guarda igual de estricta para los módulos.
-- [ ] T50 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
-- [ ] T51 · documentador · Commit de cierre de 9c y documentación (README del módulo `reportes`, las dos variables de entorno, el estado en `spec.md` y `plan.md`); el orquestador lleva «Cambios propuestos a los documentos compartidos», subtítulo «9c», a los documentos (paso 8).
+- [x] T50 · tester · Suite completa en grupos, lint, tipos, presupuesto y E2E.
+**Notas del orquestador (2026-12-08).** T44 y T46 se hicieron junto con T50 (la corrida final sobre `c7a426c`). R3 la confirmó test-writer al escribir las pruebas de la fase B (la tarea figura a nombre de tester). T47 tuvo dos rondas de ataque. La ronda 1 dio F1 (el tope de tiempo se podía fijar otra vez desde otra instancia de `ContextoEmpresa`): prueba en `902fcf6`, corrección en `5a910c9`. La ronda 2 dio una falla crítica y preexistente del núcleo de 001: las guardas de la API y de plataforma revisaban un texto, y Sequelize volvía a leer el objeto al enviarlo, así que a PostgreSQL podía llegar otro texto. No es explotable desde fuera (exige código de un módulo que llame a `sequelize.query` con un objeto manipulado). Prueba en `3f2526b` (`apps/api/test/guarda-texto-enviado.spec.ts`) y corrección en `c7a426c` (`instantanea-consulta.ts`). Queda una tarea aparte, sin probar: un parámetro con método `replace` podría inyectar SQL tras la revisión de la guarda. T49: el revisor no encontró bloqueantes; los menores se corrigieron en `c7a426c`, y queda sin prueba de PWA la fila de Control «Sin monto» (hueco de cobertura aceptado). T50: la corrida final dio 7807 de 7809 pruebas de la API en 414 archivos. Una de las dos que fallaron, `reportes-critica/exportacion-auditoria.spec.ts`, se interfería con `reportes/medicion-ventas.spec.ts`, que copiaba boletas sin filtrar por empresa: se corrigió en `935455c` y se verificó con `inventario-critica`, `reportes-critica` y `reportes` juntos (89 archivos, 872 de 872). La otra, `inventario-critica/ronda9-pool-cierre-aparte.spec.ts`, es intermitente por carga (depende de que el pool aparte consiga conexión en 2 s y el candado en 1 s): pasa sola 5 de 5 y con toda su carpeta, y no se modificó.
+
+- [x] T51 · documentador · Commit de cierre de 9c y documentación (README del módulo `reportes`, las dos variables de entorno, el estado en `spec.md` y `plan.md`); el orquestador lleva «Cambios propuestos a los documentos compartidos», subtítulo «9c», a los documentos (paso 8).
+
+**Cierre de 9c (T50, 2026-12-08).** Corrida final sobre `c7a426c`, con la corrección de `935455c`. API: 7807 de 7809 pruebas en 414 archivos en la corrida completa; las dos restantes pasan solas (ver arriba). Vitest: dominio 1646, contratos 552, UI 113, web 295 y PWA 1859. E2E de `apps/app`: 117 de 117. Presupuesto de la PWA: 164.3 kB gzip de 170 kB. Lint y tipos limpios en los seis paquetes; `format:check` solo falla en los 32 archivos preexistentes, ajenos a 009.

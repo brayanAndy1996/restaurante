@@ -274,7 +274,7 @@ consultas (modelos, `queryInterface`, consultas crudas y las sentencias de trans
 - **Dentro de `ContextoEmpresa.ejecutar`** una consulta cruda funciona: la guarda le inyecta la
   transacción de la petición (no hace falta pasar `transaction`) y la RLS limita las filas a la empresa.
 - Dentro del contexto se rechazan (`ConsultaProhibidaError`) las sentencias que cambian la sesión o el
-  contexto: `set_config`, cualquier mención del parámetro de contexto, `SET`, `RESET`, `DISCARD` y `DO`.
+  contexto: `set_config`, cualquier mención del parámetro de contexto, `SET`, `RESET`, `DISCARD` y `DO`. Única excepción (9c, criterio 91): el texto exacto `SQL_LIMITAR_DURACION` (`SELECT set_config('statement_timeout', $1, true)`), que solo manda `ContextoEmpresa.limitarDuracionDeSentencias` con su registro pendiente; a mano lanza `ConsultaProhibidaError`.
   Fijar el contexto otra vez en la misma transacción lanza `ContextoEmpresaConflictoError`.
 - Dentro del contexto también se rechazan (`ConsultaProhibidaError`) las sentencias de control de
   transacción (`COMMIT`, `ROLLBACK`, `END`, `ABORT`, `SAVEPOINT`, `RELEASE`, `ROLLBACK TO`, `BEGIN`,
@@ -304,6 +304,8 @@ consultas (modelos, `queryInterface`, consultas crudas y las sentencias de trans
 - Parámetros (criterio 22f): `replacements`, `values` y `bind` solo admiten datos puros (primitivos, `Date`, `Buffer`,
   arreglos y objetos planos); cualquier otro valor, también uno con `replace` o `toPostgres`, se rechaza antes de pedir
   conexión (`instantanea-consulta.ts`).
+
+**Instantánea de la consulta (9c, ronda 2 de ataque; falla de 001).** La guarda de la API y la de plataforma no leen la consulta dos veces: toman una instantánea al entrar (`nucleo/base-de-datos/instantanea-consulta.ts`), deciden sobre ella y entregan a Sequelize esa misma copia, nunca el objeto del llamador. Antes, un getter o un objeto mutado mientras esperaba en la cola de la transacción podía hacer llegar a PostgreSQL un texto distinto del revisado. La prueba es `apps/api/test/guarda-texto-enviado.spec.ts` (protegida de 001: el tope, la empresa y la sesión con getter y con mutación en la cola; `values` y `bind` cambiados; la guarda de plataforma y los controles).
 
 ### La excepción `sinEmpresa: 'salud' | 'verificacion-roles'`
 
@@ -909,3 +911,17 @@ Lo que `test-writer` puede usar para escribir P5 y P6 sin mirar la implementaci�
 - **Protegidas en `packages/contratos/test/`:** `compras-ronda1-cursor-ingresos.spec.ts`, `compras-ronda2-numero-documento-ascii.spec.ts` y `compras-ronda3-numero-documento-guion.spec.ts` (la forma del número del documento y del cursor de la lista de ingresos).
 - **No protegidas** en `apps/api/test/inventario/`: `ingresos.spec.ts`, `proveedores.spec.ts`, `alertas.spec.ts`, `migracion-compras.spec.ts` y `ronda1-decisiones-compras.spec.ts`, que fija las decisiones que las pruebas protegidas dejan abiertas (promedio al volver a unidades, anulación de un ingreso con producto sin control, y aviso de un producto sin control que se ajusta a cero). Las de costos y alertas puras están en `packages/dominio/test/inventario/costos.spec.ts` y `alertas.spec.ts`.
 - **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/inventario` (necesita `DATABASE_ADMIN_URL`; incluye las de 7a), `pnpm --filter @restaurante/dominio test` y `pnpm --filter @restaurante/contratos test` (estas dos no usan base de datos). Después de cambiar `packages/dominio` o `packages/contratos`, corre `pnpm build:compartidos`: la API toma esos paquetes de su `dist`.
+
+## Historia 009 · 9c (reportes, cierre de pendientes): pruebas protegidas y no protegidas
+
+- **Protegidas**, con la cabecera `// spec: 009-reportes (pruebas protegidas)`, en `reportes-critica/`:
+  - **P3c, el cambio a factura en las ventas:** `9c-cambio-a-factura-ventas.spec.ts` (qué nota es la del cambio, el ejemplo del criterio 79, las demás ventas, los rechazos y reemisiones, el X y la lista de turnos, y la propiedad).
+  - **P4c, el cambio en Control:** `9c-cambio-a-factura-control.spec.ts` (el evento sin monto, la descripción, `totales` y el filtro por tipo).
+  - **P1c, cupo, aislamiento y tope de tiempo de la exportación:** `9c-exportacion-cupo.spec.ts`, `9c-exportacion-pool.spec.ts` (con `DB_POOL_MAX=3`) y `9c-exportacion-tiempo.spec.ts` (con `EXPORTACION_TIEMPO_MAXIMO_SENTENCIA_MS=300`). El ayudante `9c-fabrica-bloqueo.ts` bloquea `comprobante` con `LOCK TABLE` desde la conexión de administración y lo suelta en un `finally`.
+  - **Criterio 91, la vía única del tope:** `9c-guarda-duracion.spec.ts`, y la prueba de la ronda 1 de ataque, `9c-ronda1-f1-tope-una-vez-por-transaccion.spec.ts`.
+- **Dominio** (sin base de datos): `packages/dominio/test/reportes/9c-cambio-a-factura.spec.ts`.
+- **Guarda** (protegida de 001, en `apps/api/test/`): `guarda-texto-enviado.spec.ts`, de la ronda 2 de ataque de 9c (ver «`CONEXION_API` y el bloqueo de consultas sin contexto» más arriba).
+- **Cambiadas en la fase B (T40):** cuatro pruebas protegidas de 9a y 9b que fijaban el comportamiento anterior: `ventas-resumen.spec.ts` (caso del criterio 12) y `aislamiento-exportacion.spec.ts`, `exportacion-auditoria.spec.ts` y `alcance-reportes-9b.spec.ts`, que ahora admiten el 429 o piden las exportaciones en serie. Las escribió test-writer, y el orquestador comprobó que ningún commit de implementación tocó las protegidas anteriores (T48).
+- **No protegida:** el cuarto caso de `apps/api/test/reportes/medicion-ventas.spec.ts`, la medición del resumen con notas de cambio (T41). Su siembra quedó filtrada por empresa en `935455c`.
+- **Cómo correrlas:** `pnpm --filter @restaurante/api exec vitest run test/reportes-critica` (necesita `DATABASE_ADMIN_URL`). Las pruebas de tope y de aislamiento fijan sus variables en `process.env` antes de crear la aplicación y las devuelven al terminar. No lances dos corridas de la API a la vez: cada una recrea `restaurante_test` (ver `CLAUDE.md`).
+- **Al cerrar 9c** (2026-12-08, T50): la API corre 7809 pruebas en 414 archivos; 7807 en la corrida completa, y las dos restantes pasan solas: `reportes-critica/exportacion-auditoria.spec.ts` (corregida en `935455c`) e `inventario-critica/ronda9-pool-cierre-aparte.spec.ts` (intermitente por carga). `packages/dominio` 1646, `packages/contratos` 552, `packages/ui` 113, `apps/web` 295 y `apps/app` 1859 (vitest). E2E de `apps/app`: 117 de 117.
