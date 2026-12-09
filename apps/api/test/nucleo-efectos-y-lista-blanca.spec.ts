@@ -1,6 +1,6 @@
 // spec: 001-base-multitenancy (pruebas protegidas)
 //
-// Hallazgos pendientes (quinta ronda de ataque) sobre el núcleo de 001 (criterios 22, 22b, 22d, 32b, 38e y 70: la guarda de consultas, el
+// Hallazgos pendientes (quinta ronda de ataque) sobre el núcleo de 001 (criterios 22, 22b, 22d, 32b y 38e: la guarda de consultas, el
 // aislamiento entre empresas, la imposibilidad de cambiar el contexto o la sesión desde un módulo y la lista blanca de sentencias).
 // Complementa a `nucleo-confirmacion-y-plataforma.spec.ts`, `guarda-estado-del-nucleo.spec.ts`, `guarda-opciones-ordinarias.spec.ts` y a
 // `nucleo/regla-acceso-crudo*.spec.ts`.

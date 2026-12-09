@@ -1,6 +1,6 @@
 // spec: 001-base-multitenancy (pruebas protegidas)
 //
-// Regla estática de acceso crudo, quinta ronda de ataque (historia 001, criterios 22, 22b, 22d, 32b, 38e y 70): la guarda de consultas
+// Regla estática de acceso crudo, quinta ronda de ataque (historia 001, criterios 22, 22b, 22d, 32b y 38e): la guarda de consultas
 // del núcleo protege en ejecución frente a errores de los módulos y a las opciones ordinarias de Sequelize; los patrones nombrados de
 // manipulación de objetos compartidos los prohíbe ESLint en todo `src/` salvo `src/nucleo/` (`herramientas/regla-acceso-crudo.js`). Lo que
 // un módulo hace a propósito con objetos compartidos de una forma que el lint no puede ver queda como riesgo residual, cubierto por

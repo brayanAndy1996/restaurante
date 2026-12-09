@@ -6,8 +6,8 @@
 //   `ContextoEmpresa.ejecutar(A)`;
 //   Ajuste por F7 (spec 001, ronda 4 del ataque a la guarda, 2026-12-09): la inserción ajena la rechaza la RLS
 //   con un error de la base que la prueba atrapa y sigue, así que la transacción queda abortada y `ejecutar`
-//   lanza `TransaccionAbortadaError` (o resuelve) en vez de resolver siempre; el resultado se toma de una
-//   variable externa y las aserciones de fondo no cambian;
+//   siempre lanza `TransaccionAbortadaError` (nunca resuelve); el resultado se toma de una variable externa y
+//   las aserciones de fondo no cambian;
 // - el SQL que esos ataques intentaban ejecutar, enviado directo a la base (sin la guarda), no cambia el
 //   contexto;
 // - la guarda rechaza antes de la base (con un error que no es `DatabaseError`) toda mención de
@@ -135,9 +135,10 @@ describe('criterio 22e (f) · los ataques de la ronda 4 y de la revisión final 
           return capturado;
         }),
       );
-      // F7 (spec 001, ronda 4): la inserción ajena rechazada por la RLS deja la transacción abortada y
-      // `ejecutar` lanza `TransaccionAbortadaError`; lo que importa es lo observado dentro de `fn`.
-      if (!resultado.ok) expect(resultado.error).toBeInstanceOf(TransaccionAbortadaError);
+      // F7 (spec 001, ronda 4): la inserción ajena rechazada por la RLS deja la transacción abortada, así que
+      // `ejecutar` siempre lanza `TransaccionAbortadaError`; además se mira lo observado dentro de `fn`.
+      expect(resultado.ok, '`ejecutar` resolvió con una transacción abortada').toBe(false);
+      expect((resultado as { error: unknown }).error).toBeInstanceOf(TransaccionAbortadaError);
       expect(capturado, 'fn no llegó a terminar').toBeDefined();
       const visto = capturado!;
 

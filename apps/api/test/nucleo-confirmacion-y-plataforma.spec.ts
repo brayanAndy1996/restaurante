@@ -16,10 +16,10 @@
 //
 // - F7 (API): dentro de `contexto.ejecutar(A, fn)`, `fn` hace un `UPDATE`, registra un efecto (`alConfirmar`, `alConfirmarUnaVez` o
 //   `acumularAlConfirmar`), ejecuta una consulta que falla en la base (`SELECT 1 / 0`), atrapa el error y termina bien. La transacción
-//   quedó abortada: PostgreSQL contesta `ROLLBACK` al `COMMIT` sin lanzar nada. `ejecutar` NO debe resolver con éxito (debe lanzar), el
+//   quedó abortada: PostgreSQL contesta `ROLLBACK` al `COMMIT` sin lanzar nada. `ejecutar` NO debe resolver con éxito (debe lanzar `TransaccionAbortadaError`), el
 //   efecto NO debe correr y el `UPDATE` no queda.
-// - F7 (plataforma): `operacion.ejecutar` cuya `fn` atrapa un error de la base y termina bien. No debe resolver con éxito ni dejar fila
-//   de `auditoria` (ni el cambio) como si se hubiera confirmado.
+// - F7 (plataforma): `operacion.ejecutar` cuya `fn` atrapa un error de la base y termina bien. Debe lanzar `TransaccionAbortadaError` (no el
+//   error de la base de la auditoría) y no dejar fila de `auditoria` (ni el cambio) como si se hubiera confirmado.
 // - F5 (plataforma): con la `tx` que `operacion.ejecutar` entrega a `fn`, ninguna sentencia que cambie el clúster o la base fuera de la
 //   operación (`ALTER ROLE … SET`, `ALTER ROLE … PASSWORD`, `CREATE`, `GRANT`, `COPY`, `LISTEN`, `DO`) debe tener efecto.
 // - F6: `NOTIFY` (el canal del adaptador de tiempo real, `socket.io#/`, y uno cualquiera) desde plataforma y desde la API no llega a un
@@ -38,7 +38,7 @@ import type { Client } from 'pg';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crearAplicacion } from '../src/aplicacion';
-import { CONEXION_API } from '../src/nucleo/base-de-datos';
+import { CONEXION_API, TransaccionAbortadaError } from '../src/nucleo/base-de-datos';
 import {
   CONEXION_PLATAFORMA,
   type ConexionPlataforma,
@@ -178,6 +178,10 @@ describe('F7 · un fallo de la base atrapado por el módulo no deja confirmar (A
         resultado.resolvio,
         'ejecutar resolvió con éxito aunque la transacción abortada terminó en ROLLBACK',
       ).toBe(false);
+      expect(
+        resultado.error,
+        'ejecutar debe lanzar TransaccionAbortadaError, no otro error',
+      ).toBeInstanceOf(TransaccionAbortadaError);
       expect(corrio, 'el efecto posterior a la confirmación corrió sin confirmación').toBe(false);
       expect(await nombreDeSucursal(sucursal.id)).toBe(original);
     },
@@ -237,6 +241,10 @@ describe('F7 · un fallo de la base atrapado por el módulo no deja confirmar (p
       resultado.resolvio,
       'operacion.ejecutar resolvió con éxito aunque la transacción abortada terminó en ROLLBACK',
     ).toBe(false);
+    expect(
+      resultado.error,
+      'operacion.ejecutar debe lanzar TransaccionAbortadaError (no el error de la base de la auditoría ni otro)',
+    ).toBeInstanceOf(TransaccionAbortadaError);
     expect(await nombreDeEmpresa(empresaId)).toBe(datos.nombre);
     expect(
       await filasDeAuditoria(nombreDeOperacion),
