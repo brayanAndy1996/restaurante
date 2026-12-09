@@ -245,6 +245,8 @@ de la raíz (`guarda-*`, `nucleo-*` y `nucleo/regla-acceso-crudo*`):
   transacción propia, transacciones hijas, `logging`, opciones globales y estado de la operación.
 - `nucleo-confirmacion-y-plataforma.spec.ts`, `nucleo-efectos-y-lista-blanca.spec.ts` y `nucleo-pool-y-confirmacion.spec.ts`
   (22h, 22i y 22j): transacción abortada, efectos de una sola empresa, lista blanca de plataforma y pool tras los errores.
+- `nucleo-pendientes-22g-22h-22j.spec.ts` (22g, 22h y 22j): `findOrCreate` por nombre sin transacción dentro de `ejecutar` y de `operacion.ejecutar`, respuesta ilegible del `COMMIT` y nombres prohibidos de secuencias y de replicación.
+- `nucleo-find-or-create-pool-1.spec.ts` (22g): con un pool de una conexión, `findOrCreate` y `sequelize.transaction()` dentro de `ejecutar` no bloquean la operación.
 - `nucleo-pool-y-confirmacion.spec.ts` también contiene el canario de Sequelize 6.37.8 (22k).
 - `nucleo/regla-acceso-crudo.spec.ts`, `nucleo/regla-acceso-crudo-ronda3.spec.ts`, `nucleo/regla-acceso-crudo-ronda4.spec.ts`
   y `nucleo/regla-acceso-crudo-ronda5.spec.ts` (22k): lint por fragmentos con la API de ESLint; no necesitan base de datos.
@@ -281,8 +283,10 @@ consultas (modelos, `queryInterface`, consultas crudas y las sentencias de trans
   comentarios, así que `'COMMIT'` como valor funciona). Solo el `COMMIT`/`ROLLBACK` propio de
   `ejecutar` pasa: `cierre-propio.ts` lo manda por la guarda, sin `tx.commit()` ni `tx.rollback()`, y si el `COMMIT`
   termina en `ROLLBACK` (`fn` atrapó un error de la base) lanza `TransaccionAbortadaError` (criterio 22h). Una
-  transacción hija (`sequelize.transaction({ transaction })`) se rechaza al crearla, y `findOrCreate` no funciona
-  dentro de `ejecutar` (criterio 22g).
+  transacción hija (`sequelize.transaction({ transaction })`) se rechaza al crearla. Una transacción nueva sin
+  `transaction` (`sequelize.transaction()`, y el `findOrCreate` sin `transaction`) también se rechaza, con
+  `ConsultaProhibidaError` y antes de pedir conexión al pool, porque la operación ya tiene la suya (criterio 22g; la
+  marca del núcleo es `abrirTransaccionDelNucleo`, en `transacciones-abiertas.ts`).
 - Lista blanca (criterio 22d): dentro del contexto, la primera palabra de cada sentencia (sin
   comentarios, aceptando paréntesis de apertura) debe ser `SELECT`, `INSERT`, `UPDATE`, `DELETE`,
   `WITH`, `VALUES` o `TABLE`; todo lo demás (`LISTEN`, `COPY`, `DECLARE`, `EXPLAIN`, `SHOW`, `CREATE`…)
