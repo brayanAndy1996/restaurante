@@ -10,8 +10,7 @@ import {
 } from '@restaurante/contratos';
 import { permisosDeRol, type Rol } from '@restaurante/dominio';
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { CONEXION_API } from '../../nucleo/base-de-datos';
-import { buscarEmpresaDeUsuario } from '../../nucleo/base-de-datos/consultas-sin-empresa';
+import { CONEXION_API, buscarEmpresaDeUsuario } from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 import type { Principal } from '../../nucleo/principal';

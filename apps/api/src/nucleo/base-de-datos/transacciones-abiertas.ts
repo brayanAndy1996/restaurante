@@ -22,16 +22,75 @@
  * incluso). Por eso se rechaza ANTES de crearla (nada queda en `padre.savepoints`) y no se anota ninguna que tenga `parent`. Los
  * `SAVEPOINT` ya los rechazaban las guardas: ninguna operación del núcleo anida transacciones.
  *
+ * Estado propio del núcleo (ronda 3, fallas F1 a F4; alcance: la guarda protege contra errores y opciones ordinarias, el acceso crudo
+ * lo prohíbe la regla de lint, ver spec 001). Cada transacción anotada lleva aquí un registro que un módulo no puede reescribir,
+ * porque ni lo ve ni cuelga del objeto `Transaction`: `WeakMap` del núcleo.
+ *   · `terminada`: la marca la pone la guarda al dejar pasar el `COMMIT`/`ROLLBACK` (el propio o el que mande Sequelize por
+ *     `commit()`/`rollback()` sobre una transacción abierta que nadie autorizó). Desde ese instante toda sentencia se rechaza. La guarda
+ *     NO mira `tx.finished`, que es una propiedad escribible: con `finished = undefined` sobre una transacción terminada cuya
+ *     conexión ya volvió al pool, una consulta caería dentro de la transacción de otra petición (falla F4).
+ *   · `dueno`: el estado de la operación (`estado-operacion.ts`) que abrió la transacción y `empresaId`, la empresa que fijó. La guarda
+ *     solo acepta una `opciones.transaction` explícita si su dueño es el estado vigente; no compara con un objeto que se pueda armar.
+ *   · `conexion` y `sequelize`: lo que la transacción tenía al abrirse. El cierre propio los usa para liberar la conexión (ver
+ *     `cierre-propio.ts`) sin leer lo que un módulo haya reescrito en el objeto.
+ *
  * Este archivo no sale por el `index.ts` de la carpeta.
  */
 import { Transaction, type Sequelize, type TransactionOptions } from 'sequelize';
 import { ConsultaProhibidaError } from './errores';
+import type { EstadoOperacion } from './estado-operacion';
 
-const abiertas = new WeakSet<object>();
+interface RegistroDeTransaccion {
+  readonly sequelize: Sequelize;
+  conexion: unknown;
+  terminada: boolean;
+  dueno?: EstadoOperacion;
+}
+
+const registros = new WeakMap<object, RegistroDeTransaccion>();
 
 /** `true` si el valor es una transacción que abrió una instancia con guarda, por la vía de `sequelize.transaction`. */
 export function fueAbiertaPorElNucleo(transaccion: unknown): boolean {
-  return typeof transaccion === 'object' && transaccion !== null && abiertas.has(transaccion);
+  return typeof transaccion === 'object' && transaccion !== null && registros.has(transaccion);
+}
+
+/** `true` si el núcleo ya mandó el `COMMIT`/`ROLLBACK` de la transacción (o esta no es una del núcleo): no admite más sentencias. */
+export function estaTerminada(transaccion: object): boolean {
+  return registros.get(transaccion)?.terminada !== false;
+}
+
+/** La guarda marca la transacción como terminada, de forma síncrona, al dejar pasar su `COMMIT`/`ROLLBACK`. */
+export function marcarTerminada(transaccion: object): void {
+  const registro = registros.get(transaccion);
+  if (registro !== undefined) registro.terminada = true;
+}
+
+/** Registra la operación dueña de la transacción (y su empresa). Una sola vez: quien la abrió la declara antes de usarla. */
+export function registrarDueno(transaccion: object, dueno: EstadoOperacion): void {
+  const registro = registros.get(transaccion);
+  if (registro === undefined || registro.dueno !== undefined) {
+    throw new Error('La transacción no es del núcleo o ya tiene dueño');
+  }
+  registro.dueno = dueno;
+}
+
+/** Operación dueña de la transacción, o `undefined` si no es del núcleo o nadie la declaró. */
+export function duenoDe(transaccion: object): EstadoOperacion | undefined {
+  return registros.get(transaccion)?.dueno;
+}
+
+/** Empresa que declaró la operación dueña, o `undefined`. */
+export function empresaDeTransaccion(transaccion: object): string | undefined {
+  return registros.get(transaccion)?.dueno?.empresaId;
+}
+
+/** Instancia y conexión con que se abrió la transacción (para el cierre propio), o `undefined` si no es del núcleo o no abrió. */
+export function origenDeTransaccion(
+  transaccion: object,
+): { sequelize: Sequelize; conexion: unknown } | undefined {
+  const registro = registros.get(transaccion);
+  if (registro === undefined || registro.conexion === undefined) return undefined;
+  return { sequelize: registro.sequelize, conexion: registro.conexion };
 }
 
 /** Lo que de `Transaction` existe en Sequelize 6 en tiempo de ejecución pero no en sus tipos. */
@@ -63,8 +122,10 @@ export function instalarRegistroDeTransacciones(sequelize: Sequelize): void {
     if ((transaccion as unknown as { parent?: unknown }).parent) {
       throw new ConsultaProhibidaError('Una transacción con padre (savepoint) no está permitida');
     }
-    abiertas.add(transaccion);
+    const registro: RegistroDeTransaccion = { sequelize, conexion: undefined, terminada: false };
+    registros.set(transaccion, registro);
     await transaccion.prepareEnvironment(false);
+    registro.conexion = (transaccion as unknown as { connection?: unknown }).connection;
     if (funcion === undefined) return transaccion;
     let resultado: unknown;
     try {

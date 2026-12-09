@@ -32,6 +32,12 @@
 //    `herramientas/regla-acceso-crudo.js`. Única excepción: la carga del padrón de RUC
 //    (`modulos/facturacion/padron/`) importa `pg` para su conexión propia con el rol `restaurante_referencia`.
 //
+// 6. (Historia 001, estado del núcleo) Fuera de `src/nucleo/` solo se importa el índice de `nucleo/base-de-datos`
+//    (`import … from '…/nucleo/base-de-datos'`), no sus archivos internos (`estado-operacion`, `cierre-propio`,
+//    `transacciones-abiertas`, `guarda-api`…): ahí viven el estado de la operación y la `Transaction` de la API, que un módulo no
+//    debe recibir. La única excepción es `conexion-plataforma` dentro de `src/modulos/plataforma/` (regla 1). Con las mismas formas
+//    de importación de la regla 1 (`import()`, `require()`, reexportes…).
+//
 // Todas aplican a todo archivo `.ts`, `.tsx`, `.mts` y `.cts` de `src/`. Las migraciones quedan fuera
 // de la regla 2 porque su SQL tiene que nombrar el parámetro y la función; las pruebas
 // y los scripts quedan fuera de todas porque no son código de la API.
@@ -64,6 +70,11 @@ const RUTA_CONEXION = '(^|\\x2f)conexion-plataforma(\\.[cm]?[jt]sx?)?$';
 const RUTA_SQL_CONTEXTO =
   '(^|\\x2f)(contexto-empresa\\x2fcontexto-empresa|fijar-contexto)(\\.[cm]?[jt]sx?)?$';
 const RUTA_AUTORIZACION = '(^|\\x2f)autorizacion-transaccion(\\.[cm]?[jt]sx?)?$';
+// Archivos internos de `nucleo/base-de-datos` (todo salvo el índice; en plataforma, también salvo `conexion-plataforma`).
+const RUTA_INTERNOS_BD =
+  '(^|\\x2f)nucleo\\x2fbase-de-datos\\x2f(?!index(\\.[cm]?[jt]sx?)?$)[^\\x2f]+(\\x2f.*)?$';
+const RUTA_INTERNOS_BD_PLATAFORMA =
+  '(^|\\x2f)nucleo\\x2fbase-de-datos\\x2f(?!(index|conexion-plataforma)(\\.[cm]?[jt]sx?)?$)[^\\x2f]+(\\x2f.*)?$';
 
 const MENSAJE_CONEXION =
   'La conexión de plataforma solo puede importarse dentro de src/modulos/plataforma/. ' +
@@ -74,6 +85,10 @@ const MENSAJE_SQL_CONTEXTO =
 const MENSAJE_AUTORIZACION =
   'El registro de transacciones por autorizar solo se usa dentro de src/nucleo/: ' +
   'solo ContextoEmpresa.ejecutar autoriza una transacción de la API.';
+const MENSAJE_INTERNOS_BD =
+  'Fuera de src/nucleo/ solo se importa el índice de nucleo/base-de-datos: sus archivos internos guardan el estado de la ' +
+  'operación y la transacción de la API, que un módulo no debe recibir. Usa ContextoEmpresa (alConfirmar, ' +
+  'alConfirmarUnaVez, acumularAlConfirmar); ver spec 001.';
 const MENSAJE_DINAMICO =
   'Fuera de src/modulos/plataforma/ no se permite import() ni require() con una ruta que no sea un ' +
   'texto fijo: no se puede comprobar que no cargue la conexión de plataforma.';
@@ -120,6 +135,12 @@ const SELECTORES_DINAMICOS = [
     message: MENSAJE_DINAMICO,
   },
 ];
+
+const SELECTORES_INTERNOS_BD = selectoresDeRuta(RUTA_INTERNOS_BD, MENSAJE_INTERNOS_BD);
+const SELECTORES_INTERNOS_BD_PLATAFORMA = selectoresDeRuta(
+  RUTA_INTERNOS_BD_PLATAFORMA,
+  MENSAJE_INTERNOS_BD,
+);
 
 const SELECTORES_CONEXION = [
   ...selectoresDeRuta(RUTA_CONEXION, MENSAJE_CONEXION),
@@ -196,6 +217,16 @@ const PATRON_AUTORIZACION = {
 };
 
 /** `no-restricted-imports` con los patrones dados más las importaciones de la regla de acceso crudo. */
+const PATRON_INTERNOS_BD = {
+  regex: '(^|/)nucleo/base-de-datos/(?!index(\\.[cm]?[jt]sx?)?$)[^/]+(/.*)?$',
+  message: MENSAJE_INTERNOS_BD,
+};
+// El módulo de plataforma sí importa `conexion-plataforma`.
+const PATRON_INTERNOS_BD_PLATAFORMA = {
+  regex: '(^|/)nucleo/base-de-datos/(?!(index|conexion-plataforma)(\\.[cm]?[jt]sx?)?$)[^/]+(/.*)?$',
+  message: MENSAJE_INTERNOS_BD,
+};
+
 const importaciones = (...patterns) => {
   const crudo = importacionesProhibidas();
   return ['error', { paths: crudo.paths, patterns: [...patterns, ...crudo.patterns] }];
@@ -224,6 +255,7 @@ module.exports = [
         PATRON_SQL_CONTEXTO,
         PATRON_TEXTO_DE_FIJACION,
         PATRON_AUTORIZACION,
+        PATRON_INTERNOS_BD,
       ),
     },
   },
@@ -235,6 +267,7 @@ module.exports = [
         PATRON_SQL_CONTEXTO,
         PATRON_TEXTO_DE_FIJACION,
         PATRON_AUTORIZACION,
+        PATRON_INTERNOS_BD_PLATAFORMA,
       ),
     },
   },
@@ -257,6 +290,7 @@ module.exports = [
         ...SELECTORES_PARAMETRO,
         ...SELECTORES_FUNCIONES_DE_ACCESO,
         ...SELECTORES_ACCESO_CRUDO,
+        ...SELECTORES_INTERNOS_BD,
       ],
     },
   },
@@ -269,6 +303,7 @@ module.exports = [
         ...SELECTORES_CONEXION,
         ...SELECTORES_SQL_CONTEXTO,
         ...SELECTORES_ACCESO_CRUDO,
+        ...SELECTORES_INTERNOS_BD,
       ],
     },
   },
@@ -282,6 +317,7 @@ module.exports = [
         ...SELECTORES_PARAMETRO,
         ...SELECTORES_FUNCIONES_DE_ACCESO,
         ...SELECTORES_ACCESO_CRUDO,
+        ...SELECTORES_INTERNOS_BD_PLATAFORMA,
       ],
     },
   },
@@ -332,6 +368,7 @@ module.exports = [
         PATRON_SQL_CONTEXTO,
         PATRON_TEXTO_DE_FIJACION,
         PATRON_AUTORIZACION,
+        PATRON_INTERNOS_BD,
       ),
     },
   },

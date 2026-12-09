@@ -2,11 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CODIGO_MESA_REGEX } from '@restaurante/contratos';
 import { esSlugValido } from '@restaurante/dominio';
 import type { Sequelize } from 'sequelize';
-import { CONEXION_API } from '../../nucleo/base-de-datos';
 import {
+  CONEXION_API,
   buscarEmpresaDeCarta,
   buscarEmpresaDeCodigoMesa,
-} from '../../nucleo/base-de-datos/consultas-sin-empresa';
+} from '../../nucleo/base-de-datos';
 import { ContextoEmpresa } from '../../nucleo/contexto-empresa';
 import { cartaNoDisponible } from './errores-carta-web';
 

@@ -34,6 +34,8 @@ const GANCHOS = [
   'validationFailed',
   'beforeCreate',
   'afterCreate',
+  // Gancho de la transacción (`tx.afterCommit(fn)`): corre aunque el `COMMIT` falle y sin que la guarda lo vea.
+  'afterCommit',
   'beforeDestroy',
   'afterDestroy',
   'beforeRestore',
@@ -83,6 +85,13 @@ const OPCIONES_DE_LLAMADA = [
   'includeAliases',
   'completesTransaction',
 ];
+
+/**
+ * Propiedades de una `Transaction` de Sequelize que un módulo no debe escribir con una función ni por una clave de objeto
+ * (`Object.assign(tx, { options })`, `Reflect.set(tx, 'finished', x)`): la guarda no confía en ellas, pero reescribirlas confunde a
+ * Sequelize y a quien las lea. `connection` y `connectionManager` ya están prohibidas por su nombre en cualquier acceso.
+ */
+const PROPIEDADES_DE_TRANSACCION = ['options', 'finished', 'connection'];
 
 /** Formas de cambiar prototipos y propiedades de objetos ajenos. */
 const PROTOTIPOS = [
@@ -223,6 +232,31 @@ const MENSAJE_CLAVE_DE_GANCHOS = mensaje(
 const MENSAJE_CLAVE_DE_OPCIONES = MENSAJE_OPCIONES;
 const MENSAJE_CLAVE_DE_PROTOTIPO = MENSAJE_PROTOTIPOS;
 const MENSAJE_ALMACEN = MENSAJE_ASYNC_HOOKS;
+const MENSAJE_NOMBRE_EN_TEXTO = mensaje(
+  'Leer, escribir o describir por nombre (en un texto) una propiedad de acceso crudo es lo mismo que nombrarla: connection, connectionManager, ganchos (afterCommit…), options, finished, prototipos y las opciones de llamada están prohibidos.',
+);
+const MENSAJE_ASSIGN_DE_TRANSACCION = mensaje(
+  'Object.assign con options, finished o connection reescribe el estado de una transacción de Sequelize (un getter en options corre dentro del cierre de la transacción; finished = undefined la reabre).',
+);
+
+/**
+ * Nombres de propiedad que no pueden ir como texto en una función que lee o escribe por nombre (`Reflect.get(x, 'connection')`,
+ * `Object.getOwnPropertyDescriptor(s, 'connectionManager')`, `Reflect.set(tx, 'options', o)`). El texto armado por concatenación o
+ * plantilla con partes ya llega calculado (parser de `herramientas/`); una plantilla sin partes se mira aparte. Un nombre que viene
+ * de una variable no se puede calcular y queda fuera del alcance de una regla estática.
+ */
+const NOMBRES_EN_TEXTO = alternativa([
+  ...new Set([
+    ...PROPIEDADES_ACCESO_CRUDO.map(({ property }) => property),
+    ...PROPIEDADES_DE_TRANSACCION,
+  ]),
+]);
+const FUNCIONES_POR_NOMBRE =
+  '/^(get|set|has|hasOwn|deleteProperty|getOwnPropertyDescriptor|getOwnPropertyDescriptors)$/';
+const LLAMADA_POR_NOMBRE = `CallExpression[callee.object.name=/^(Reflect|Object)$/]:matches([callee.property.name=${FUNCIONES_POR_NOMBRE}], [callee.property.value=${FUNCIONES_POR_NOMBRE}])`;
+const LLAMADA_A_ASSIGN =
+  "CallExpression[callee.object.name='Object']:matches([callee.property.name='assign'], [callee.property.value='assign'])";
+const CLAVES_DE_TRANSACCION = alternativa(PROPIEDADES_DE_TRANSACCION);
 
 const SELECTORES_ACCESO_CRUDO = [
   // `AsyncLocalStorage`: el nombre (importado de donde sea) y la carga dinámica de `async_hooks`.
@@ -267,6 +301,29 @@ const SELECTORES_ACCESO_CRUDO = [
     (selector) => ({ selector, message: MENSAJE_OPTIONS }),
   ),
   ...escrituraPorFuncion(TRAMO_OPTIONS).map((selector) => ({ selector, message: MENSAJE_OPTIONS })),
+  // Propiedades de acceso crudo nombradas con un texto: `Reflect.get(x, 'connection')`, `Reflect.set(tx, 'options', o)`,
+  // `Object.getOwnPropertyDescriptor(s, 'connectionManager')`, con comillas, concatenación o plantilla (el parser ya la calculó).
+  {
+    selector: `${LLAMADA_POR_NOMBRE} > Literal.arguments[value=/^${NOMBRES_EN_TEXTO}$/]`,
+    message: MENSAJE_NOMBRE_EN_TEXTO,
+  },
+  {
+    selector: `${LLAMADA_POR_NOMBRE} > TSAsExpression.arguments > Literal[value=/^${NOMBRES_EN_TEXTO}$/]`,
+    message: MENSAJE_NOMBRE_EN_TEXTO,
+  },
+  {
+    selector: `${LLAMADA_POR_NOMBRE} > TemplateLiteral.arguments > TemplateElement[value.cooked=/^${NOMBRES_EN_TEXTO}$/]`,
+    message: MENSAJE_NOMBRE_EN_TEXTO,
+  },
+  // `Object.assign(tx, { options: … })`, también con `finished` y `connection`, con comillas o con la clave calculada.
+  {
+    selector: `${LLAMADA_A_ASSIGN} > ObjectExpression.arguments > Property[computed=false][key.name=/^${CLAVES_DE_TRANSACCION}$/]`,
+    message: MENSAJE_ASSIGN_DE_TRANSACCION,
+  },
+  {
+    selector: `${LLAMADA_A_ASSIGN} > ObjectExpression.arguments > Property[key.value=/^${CLAVES_DE_TRANSACCION}$/]`,
+    message: MENSAJE_ASSIGN_DE_TRANSACCION,
+  },
   // Escritura en `Object.prototype…` y `Array.prototype…`.
   ...escrituraEn(TRAMO_PROTOTIPO_BUILTIN).map((selector) => ({
     selector,

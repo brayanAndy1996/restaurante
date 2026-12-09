@@ -1,20 +1,43 @@
 /**
  * Envíos propios de `ContextoEmpresa` sobre su transacción (criterios 22b y 22c).
  *
+ * Alcance (la guarda protege contra errores de un módulo y contra opciones ordinarias de Sequelize; el acceso crudo lo prohíbe la
+ * regla de lint, ver spec 001).
+ *
  * Cierre (22b): una vez autorizada la transacción (fijada la empresa), el código de `fn` no puede confirmarla ni
  * revertirla por SQL: solo `ContextoEmpresa.ejecutar` lo hace, por `confirmarPropia` y `revertirPropia`. La marca solo
- * vale mientras se llama a `commit()`/`rollback()`: ambas mandan la sentencia de forma síncrona, antes
- * del primer `await`, y la guarda de la API (`guarda-api.ts`) la mira en ese mismo instante. Al volver
- * la llamada la marca se retira, así que un `COMMIT` que `fn` mande después no pasa.
+ * vale mientras se manda la sentencia: `query` la recibe de forma síncrona, antes del primer `await`, y la guarda de la API
+ * (`guarda-api.ts`) la mira en ese mismo instante. Al volver la llamada la marca se retira, así que un `COMMIT` que `fn` mande
+ * después no pasa.
  *
- * Envío propio (ronda 3, falla F4): la guarda de la API solo acepta una `opciones.transaction` explícita si es la del contexto
- * actual (`estadoActual().transaccion`). Las sentencias que `ContextoEmpresa` manda al abrir y al cerrar su transacción (fijar la
+ * Cierre sin `tx.commit()` ni `tx.rollback()` (ronda 3, fallas F2 y F3): esas dos funciones de Sequelize leen `tx.options`
+ * (`commitTransaction(this, this.options)` hace un spread de él) y `tx.finished` dentro de la ventana de cierre, y `Object.assign(tx,
+ * { options: … })` deja a un módulo poner ahí un objeto con un getter que corre su código justo cuando la marca está puesta, para
+ * mandar su propio `COMMIT`. Por eso aquí la sentencia (`COMMIT;` o `ROLLBACK;`, el mismo texto que genera Sequelize) se manda
+ * directamente por la guarda con las opciones que arma este archivo, y el resto lo hace como Sequelize: libera la conexión al
+ * pool (o la destruye si la sentencia falló, porque queda en un estado indeterminado) con la conexión que la transacción tenía al
+ * abrirse (`transacciones-abiertas.ts`), no con la que el objeto diga ahora. Dentro de la ventana solo corre código del núcleo:
+ * no se lee ninguna propiedad reescribible de la transacción que no sea una propiedad de datos de Sequelize (`connection`, `id`,
+ * `finished`). Se eligió esta vía y no restaurar las `options` ni acotar la ventana porque no depende de qué más lea Sequelize 6 de
+ * la transacción en `commit()`/`rollback()` (ni de lo que lea una versión futura): la lista de lo que se lee es la de este archivo.
+ * Las `options` que un módulo ponga en el objeto no se usan nunca, y `tx.afterCommit` no corre (los efectos del núcleo viven en el
+ * estado de la operación, `ContextoEmpresa.alConfirmar`).
+ *
+ * Envío propio (ronda 3, falla F4): la guarda de la API solo acepta una `opciones.transaction` explícita si su dueño registrado es
+ * el estado vigente (`transacciones-abiertas.ts`). Las sentencias que `ContextoEmpresa` manda al abrir y al cerrar su transacción (fijar la
  * empresa y el actor, `COMMIT`, `ROLLBACK`) salen antes de que exista ese estado o después de que terminó, así que se mandan con
  * `enviarComoPropio`: la transacción queda marcada solo mientras dura la llamada síncrona a `query`, que es cuando la guarda la
  * mira. Ningún otro código puede correr entre la marca y la guarda, de modo que un módulo no puede aprovechar la marca para usar
  * la transacción de otra petición.
  */
 import type { Transaction } from 'sequelize';
+import type { TransaccionInterna } from './transaccion-interna';
+import {
+  estaTerminada,
+  fueAbiertaPorElNucleo,
+  marcarTerminada,
+  origenDeTransaccion,
+} from './transacciones-abiertas';
 
 const cerrando = new WeakSet<Transaction>();
 let enEnvio: Transaction | undefined;
@@ -43,23 +66,98 @@ export function enviarComoPropio<T>(transaccion: Transaction, enviar: () => T): 
   }
 }
 
-function cerrar(transaccion: Transaction, como: 'commit' | 'rollback'): Promise<void> {
-  cerrando.add(transaccion);
-  try {
-    return enviarComoPropio(transaccion, () =>
-      como === 'commit' ? transaccion.commit() : transaccion.rollback(),
-    );
-  } finally {
-    cerrando.delete(transaccion);
+/** Texto de cada cierre: el mismo que genera Sequelize para PostgreSQL (`commitTransactionQuery`, `rollbackTransactionQuery`). */
+const SQL_CIERRE = { commit: 'COMMIT;', rollback: 'ROLLBACK;' } as const;
+
+/** Lo mínimo de la conexión de `pg` que usa el cierre (Sequelize la deja con `uuid` mientras la transacción la retiene). */
+interface ConexionDeTransaccion {
+  uuid?: string;
+}
+
+/**
+ * Cierra una transacción de la guarda sin llamar a `commit()`/`rollback()` de Sequelize. `marcarCierre` pone y retira la marca de
+ * cierre propio de la guarda que corresponda alrededor de la llamada síncrona que se le pasa (la de la API y la de plataforma
+ * llevan cada una la suya).
+ */
+export async function cerrarTransaccionPropia(
+  transaccion: Transaction,
+  como: 'commit' | 'rollback',
+  marcarCierre: (enviar: () => Promise<unknown>) => Promise<unknown>,
+): Promise<void> {
+  const origen = origenDeTransaccion(transaccion);
+  if (!fueAbiertaPorElNucleo(transaccion) || origen === undefined) {
+    throw new Error('La transacción no es una que haya abierto el núcleo');
   }
+  if (estaTerminada(transaccion)) {
+    throw new Error(
+      `La transacción ya terminó: no se puede ${como === 'commit' ? 'confirmar' : 'revertir'}`,
+    );
+  }
+  const { sequelize, conexion } = origen;
+  const consultar = sequelize.query.bind(sequelize) as (
+    sql: string,
+    opciones: object,
+  ) => Promise<unknown>;
+  try {
+    // La guarda marca la transacción como terminada al dejar pasar la sentencia (de forma síncrona, en esta misma llamada).
+    await marcarCierre(() =>
+      consultar(SQL_CIERRE[como], {
+        transaction: transaccion,
+        raw: true,
+        supportsSearchPath: false,
+      }),
+    );
+  } catch (error) {
+    // Como Sequelize: tras un fallo la conexión está en un estado indeterminado y se destruye (PostgreSQL revierte lo pendiente).
+    marcarTerminada(transaccion);
+    try {
+      await soltarConexion(sequelize, conexion, 'destruir');
+    } catch {
+      // El error de la sentencia es el que importa.
+    }
+    throw error;
+  } finally {
+    // Igual que Sequelize deja `finished` (el cierre de los demás lo lee); la guarda no confía en él.
+    (transaccion as { finished?: 'commit' | 'rollback' }).finished = como;
+  }
+  await soltarConexion(sequelize, conexion, 'liberar');
+}
+
+/** Devuelve la conexión al pool (`liberar`) o la destruye (`destruir`), una sola vez, como `Transaction#cleanup`/`forceCleanup`. */
+async function soltarConexion(
+  sequelize: TransaccionInterna['sequelize'],
+  conexion: unknown,
+  accion: 'liberar' | 'destruir',
+): Promise<void> {
+  const cliente = conexion as ConexionDeTransaccion;
+  if (cliente.uuid === undefined) return;
+  const gestor = sequelize.connectionManager as unknown as {
+    releaseConnection(c: unknown): void;
+    destroyConnection(c: unknown): Promise<void>;
+  };
+  if (accion === 'liberar') gestor.releaseConnection(cliente);
+  else await gestor.destroyConnection(cliente);
+  cliente.uuid = undefined;
+}
+
+/** Marca de cierre propio de la guarda de la API: la pone mientras dura la llamada síncrona a `query`. */
+function conMarcaDeCierre(transaccion: Transaction) {
+  return (enviar: () => Promise<unknown>): Promise<unknown> => {
+    cerrando.add(transaccion);
+    try {
+      return enviarComoPropio(transaccion, enviar);
+    } finally {
+      cerrando.delete(transaccion);
+    }
+  };
 }
 
 /** Confirma la transacción (única vía autorizada para el `COMMIT` dentro de un contexto). */
 export function confirmarPropia(transaccion: Transaction): Promise<void> {
-  return cerrar(transaccion, 'commit');
+  return cerrarTransaccionPropia(transaccion, 'commit', conMarcaDeCierre(transaccion));
 }
 
 /** Revierte la transacción (única vía autorizada para el `ROLLBACK` dentro de un contexto). */
 export function revertirPropia(transaccion: Transaction): Promise<void> {
-  return cerrar(transaccion, 'rollback');
+  return cerrarTransaccionPropia(transaccion, 'rollback', conMarcaDeCierre(transaccion));
 }

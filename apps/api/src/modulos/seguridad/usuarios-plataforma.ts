@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
-import { SQLSTATE, restriccionDe, sqlstateDe } from '../../nucleo/base-de-datos/errores-pg';
+import { SQLSTATE, restriccionDe, sqlstateDe } from '../../nucleo/base-de-datos';
 import { ErrorAplicacion } from '../../nucleo/errores/error-aplicacion';
 import { Credenciales } from './credenciales';
 

@@ -35,6 +35,16 @@
  * devuelve esta guarda al `COMMIT`/`ROLLBACK` que deja pasar (`confirmar`/`revertir`, o el rollback de una apertura fallida). Una
  * transacción hija (`sequelize.transaction({ transaction: padre })`) no se puede crear ni se acepta aquí.
  *
+ * Estado propio y cierre (ronda 3, fallas F1 a F4; mismo alcance: la guarda protege contra errores y opciones ordinarias, el acceso
+ * crudo lo prohíbe la regla de lint, ver spec 001): la operación de plataforma entera (el estado, abrir la transacción, fijar el
+ * actor, correr la función del llamador, confirmar o revertir) la lleva `ejecutarOperacion` de esta clase, dentro del núcleo. El
+ * módulo de plataforma no recibe el estado ni puede crear, correr dentro de otro ni terminar un estado (`estado-operacion.ts` no
+ * sale por el `index.ts`), solo la `Transaction` que la función de la operación recibe. Que una transacción terminó lo dice el
+ * registro del núcleo (`transacciones-abiertas.ts`, lo marca la guarda al dejar pasar el `COMMIT`/`ROLLBACK`), no `tx.finished`, y a
+ * qué operación pertenece lo dice `duenas` (esta clase), no un campo del objeto. El `COMMIT`/`ROLLBACK` propio se manda por la guarda
+ * sin `tx.commit()`/`tx.rollback()` (ver `cierre-propio.ts`): ningún código del módulo corre dentro de la ventana de cierre, aunque
+ * haya reemplazado `tx.options` por un objeto con un getter.
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".
@@ -48,9 +58,21 @@ import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/ac
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
 import { ConsultaProhibidaError } from './errores';
-import { estadoActual, type EstadoOperacion } from './estado-operacion';
+import { cerrarTransaccionPropia } from './cierre-propio';
+import {
+  crearEstado,
+  ejecutarConEstado,
+  estadoActual,
+  terminarEstado,
+  type EstadoOperacion,
+} from './estado-operacion';
 import type { TransaccionInterna } from './transaccion-interna';
-import { fueAbiertaPorElNucleo, instalarRegistroDeTransacciones } from './transacciones-abiertas';
+import {
+  estaTerminada,
+  fueAbiertaPorElNucleo,
+  instalarRegistroDeTransacciones,
+  marcarTerminada,
+} from './transacciones-abiertas';
 
 export const CONEXION_PLATAFORMA = Symbol('CONEXION_PLATAFORMA');
 
@@ -104,20 +126,79 @@ export class ConexionPlataforma {
     this.instalarGuarda();
   }
 
+  /** `true` si hay un estado de operación vigente (de plataforma o de una empresa): no se puede abrir otra operación encima. */
+  hayOperacionEnCurso(): boolean {
+    return estadoActual() !== undefined;
+  }
+
+  /** `true` si el núcleo ya mandó el `COMMIT`/`ROLLBACK` de la transacción (el registro del núcleo, no `tx.finished`). */
+  estaTerminada(transaccion: Transaction): boolean {
+    return estaTerminada(transaccion);
+  }
+
+  /**
+   * Corre una operación de plataforma completa: crea su estado, abre una transacción (de solo lectura si `confirmar` es `false`),
+   * fija el actor si lo hay, corre `fn` con la transacción y la confirma o la revierte (siempre se revierte con `confirmar: false`
+   * y si `fn` lanza). Es la única vía para abrir una transacción de plataforma: el módulo no maneja el estado ni la apertura ni el
+   * cierre. `fn` no puede confirmar ni revertir por su cuenta (la guarda lo rechaza).
+   */
+  ejecutarOperacion<T>(
+    opciones: { confirmar: boolean; actor?: ActorTransaccion },
+    fn: (transaccion: Transaction) => Promise<T>,
+  ): Promise<T> {
+    const estado = crearEstado({ plataforma: true });
+    return ejecutarConEstado(estado, async () => {
+      const transaccion = await this.abrirTransaccion(estado, !opciones.confirmar);
+      try {
+        let resultado: T;
+        try {
+          // El actor se fija antes que nada: toda escritura de la operación (y su auditoría) lo lleva.
+          if (opciones.actor !== undefined)
+            await this.fijarActor(estado, transaccion, opciones.actor);
+          resultado = await fn(transaccion);
+        } finally {
+          // `fn` terminó (bien o mal): el código que siga vivo con este almacén ya no está dentro de
+          // una operación de plataforma ni de ningún contexto (criterio 27b).
+          terminarEstado(estado);
+        }
+        // La operación ya lo comprueba con su propio error; aquí se asegura que nada cerró la transacción antes de tiempo.
+        if (estaTerminada(transaccion)) {
+          throw new OperacionPlataformaAusenteError(
+            'La transacción de plataforma terminó antes de que la operación la cerrara',
+          );
+        }
+        if (opciones.confirmar) await this.cierre(transaccion, 'commit');
+        else await this.cierre(transaccion, 'rollback');
+        return resultado;
+      } catch (error) {
+        if (!estaTerminada(transaccion)) {
+          try {
+            await this.cierre(transaccion, 'rollback');
+          } catch {
+            // Sequelize destruye la conexión si el rollback falla; importa el error original.
+          }
+        }
+        throw error;
+      }
+    });
+  }
+
   /**
    * Fija el actor de la transacción de la operación en curso (historia 002, criterio 117), una sola vez:
    * la base rechaza una segunda fijación. Es la única vía: la guarda rechaza toda mención de la función
    * que fija el actor dentro de `fn` (como las de la empresa, criterio 38e), y este método manda la
-   * sentencia fija por la instancia sin guarda. Debe llamarse al empezar la operación.
+   * sentencia fija por la instancia sin guarda. Se llama al empezar la operación.
    */
-  async fijarActor(transaccion: Transaction, actor: ActorTransaccion): Promise<void> {
-    const estado = estadoActual();
-    if (!estado?.plataforma) throw new OperacionPlataformaAusenteError();
-    const interna = transaccion as TransaccionInterna;
+  private async fijarActor(
+    estado: EstadoOperacion,
+    transaccion: Transaction,
+    actor: ActorTransaccion,
+  ): Promise<void> {
     if (
+      estadoActual() !== estado ||
       !this.autorizadas.has(transaccion) ||
       this.duenas.get(transaccion) !== estado ||
-      interna.finished
+      estaTerminada(transaccion)
     ) {
       throw new OperacionPlataformaAusenteError();
     }
@@ -135,16 +216,16 @@ export class ConexionPlataforma {
     );
   }
 
-  /**
-   * Abre una transacción explícita (no gestionada) y la autoriza. Debe llamarse dentro de
-   * `OperacionPlataforma.ejecutar`; quien la abre debe confirmarla o revertirla.
-   */
-  async abrirTransaccion(opciones: { soloLectura?: boolean } = {}): Promise<Transaction> {
-    const estado = estadoActual();
-    if (!estado?.plataforma) throw new OperacionPlataformaAusenteError();
+  /** Abre una transacción explícita (no gestionada) y la autoriza para la operación `estado`; quien la abre la cierra. */
+  private async abrirTransaccion(
+    estado: EstadoOperacion,
+    soloLectura: boolean,
+  ): Promise<Transaction> {
+    if (estadoActual() !== estado || !estado.plataforma)
+      throw new OperacionPlataformaAusenteError();
     const transaccion = await this.sequelize.transaction();
     try {
-      if (opciones.soloLectura) {
+      if (soloLectura) {
         // Antes de autorizarla: así `fn` no puede escribir ni confirmar nada en esta transacción.
         await this.sequelize.query(SQL_SOLO_LECTURA, { transaction: transaccion, raw: true });
       }
@@ -157,29 +238,19 @@ export class ConexionPlataforma {
     return transaccion;
   }
 
-  /** Confirma la transacción (única vía autorizada para el `COMMIT`). */
-  confirmar(transaccion: Transaction): Promise<void> {
-    return this.cierre(transaccion, 'commit');
-  }
-
-  /** Revierte la transacción (única vía autorizada para el `ROLLBACK`). */
-  revertir(transaccion: Transaction): Promise<void> {
-    return this.cierre(transaccion, 'rollback');
-  }
-
   /**
-   * Cierra la transacción. La marca solo vale mientras se llama a `commit()`/`rollback()`: ambas
-   * mandan la sentencia de forma síncrona, antes del primer `await`, y la guarda la mira ahí mismo.
+   * Cierra la transacción por la guarda, sin `commit()`/`rollback()` de Sequelize (ver `cierre-propio.ts`). La marca de cierre propio
+   * solo vale mientras se llama a `query`, de forma síncrona, y la guarda la mira ahí mismo.
    */
   private cierre(transaccion: Transaction, como: 'commit' | 'rollback'): Promise<void> {
-    this.cerrando.add(transaccion);
-    let promesa: Promise<void>;
-    try {
-      promesa = como === 'commit' ? transaccion.commit() : transaccion.rollback();
-    } finally {
-      this.cerrando.delete(transaccion);
-    }
-    return promesa;
+    return cerrarTransaccionPropia(transaccion, como, (enviar) => {
+      this.cerrando.add(transaccion);
+      try {
+        return enviar();
+      } finally {
+        this.cerrando.delete(transaccion);
+      }
+    });
   }
 
   cerrar(): Promise<void> {
@@ -226,6 +297,8 @@ export class ConexionPlataforma {
           'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma',
         );
       }
+      // F4: una transacción cuyo `COMMIT`/`ROLLBACK` ya pasó (registro del núcleo, no `tx.finished`) no admite nada más.
+      if (estaTerminada(transaccion)) throw new OperacionPlataformaAusenteError();
       const autorizada = this.autorizadas.has(transaccion);
       if (esControlDeTransaccion(texto) || texto === SQL_SOLO_LECTURA) {
         // `START TRANSACTION` y `SET TRANSACTION …` solo abren la transacción; `COMMIT` y
@@ -235,7 +308,11 @@ export class ConexionPlataforma {
           throw new ConsultaProhibidaError(PROHIBIDO_CERRAR);
         }
         // `completesTransaction` no la pone el llamador (la instantánea la quitó): solo se devuelve al cierre que se deja pasar.
-        if (cierra) opts.completesTransaction = true;
+        if (cierra) {
+          opts.completesTransaction = true;
+          // De forma síncrona, antes de encolar: la sentencia que llegue después ya encuentra la transacción terminada.
+          marcarTerminada(transaccion);
+        }
         return this.cola.ejecutar(transaccion, () => consultar(sql, opts));
       }
       if (texto === undefined || contieneControlDeTransaccion(texto)) {
@@ -245,7 +322,6 @@ export class ConexionPlataforma {
       const estado = estadoActual();
       if (
         !this.autorizadas.has(transaccion) ||
-        (transaccion.finished && !opts.completesTransaction) ||
         !estado?.plataforma ||
         this.duenas.get(transaccion) !== estado
       ) {
