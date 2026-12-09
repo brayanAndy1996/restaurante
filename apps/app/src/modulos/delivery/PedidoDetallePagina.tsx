@@ -63,7 +63,9 @@ function subtotalEditado(
   cantidades: Readonly<Record<number, number>>,
   quitadas: ReadonlySet<number>,
 ): string {
-  const incluidas = lineas.filter((l) => !quitadas.has(l.posicion) && l.revision?.disponible === true);
+  const incluidas = lineas.filter(
+    (l) => !quitadas.has(l.posicion) && l.revision?.disponible === true,
+  );
   return totalOrden(
     incluidas.map((l) => ({
       precioUnitario: l.revision?.disponible === true ? l.revision.precioUnitario : '0.00',
@@ -152,9 +154,15 @@ function LineaPorConfirmar({
 }) {
   // En un pedido web pendiente la revisión siempre viene (criterio 34); el valor por defecto solo evita un
   // `null` imposible en el tipo.
-  const revision = linea.revision ?? { disponible: true as const, precioUnitario: '0.00', total: '0.00' };
+  const revision = linea.revision ?? {
+    disponible: true as const,
+    precioUnitario: '0.00',
+    total: '0.00',
+  };
   const precioCambio =
-    revision.disponible && linea.precioCliente !== null && linea.precioCliente !== revision.precioUnitario;
+    revision.disponible &&
+    linea.precioCliente !== null &&
+    linea.precioCliente !== revision.precioUnitario;
   return (
     <li className="pedidos__linea">
       <div className="pedidos__linea-texto">
@@ -221,7 +229,8 @@ function PorConfirmar({
   const [mensaje, setMensaje] = useState<MensajeAlCliente | null>(null);
   const clave = useRef(nuevaClaveDeIdempotencia());
 
-  const aCoordinar = detalle.entrega.modoCostoEnvio === 'A_COORDINAR' && detalle.tipo === 'DELIVERY';
+  const aCoordinar =
+    detalle.entrega.modoCostoEnvio === 'A_COORDINAR' && detalle.tipo === 'DELIVERY';
   const vigentes = detalle.lineas.filter((l) => !quitadas.has(l.posicion));
   const subtotal = subtotalEditado(detalle.lineas, cantidades, quitadas);
   const costoMostrado = aCoordinar ? costoEnvio : (detalle.entrega.costoEnvio ?? '0.00');
@@ -229,7 +238,8 @@ function PorConfirmar({
     { precioUnitario: subtotal, cantidad: 1, cantidadAnulada: 0 },
     { precioUnitario: costoMostrado, cantidad: 1, cantidadAnulada: 0 },
   ]);
-  const tiempoPorDefecto = condiciones.data?.tiempoEstimadoMinutos ?? detalle.entrega.tiempoEstimadoMinutos;
+  const tiempoPorDefecto =
+    condiciones.data?.tiempoEstimadoMinutos ?? detalle.entrega.tiempoEstimadoMinutos;
 
   async function confirmar() {
     if (enviando) return;
@@ -250,7 +260,10 @@ function PorConfirmar({
     setFallo(null);
     setEnviando(true);
     const entrada: ConfirmacionEntrada = {
-      lineas: vigentes.map((l) => ({ posicion: l.posicion, cantidad: cantidades[l.posicion] ?? l.cantidad })),
+      lineas: vigentes.map((l) => ({
+        posicion: l.posicion,
+        cantidad: cantidades[l.posicion] ?? l.cantidad,
+      })),
       ...(aCoordinar ? { costoEnvio } : {}),
       ...(tiempoEstimado.trim() !== '' ? { tiempoEstimadoMinutos: Number(tiempoEstimado) } : {}),
     };
@@ -378,7 +391,12 @@ function PorConfirmar({
         Confirmar y enviar a cocina
       </Boton>
       <div className="ui-acciones ui-acciones__separada">
-        <a href={enlaceWhatsappSinTexto(detalle.entrega.telefono)} className="ui-boton" target="_blank" rel="noreferrer">
+        <a
+          href={enlaceWhatsappSinTexto(detalle.entrega.telefono)}
+          className="ui-boton"
+          target="_blank"
+          rel="noreferrer"
+        >
           <Icono icono={IconoWhatsapp} tamano={20} />
           Escribir por WhatsApp
         </a>
@@ -474,7 +492,9 @@ function EnCurso({ pedidoId, detalle }: { pedidoId: string; detalle: PedidoDetal
         <Link
           to={rutaDeComandero(detalle.ordenId)}
           state={{
-            pedido: { titulo: `Pedido ${detalle.numero} · ${ETIQUETA_DE_TIPO_PEDIDO[detalle.tipo] ?? ''}` },
+            pedido: {
+              titulo: `Pedido ${detalle.numero} · ${ETIQUETA_DE_TIPO_PEDIDO[detalle.tipo] ?? ''}`,
+            },
           }}
           className="ui-boton"
         >
@@ -487,7 +507,9 @@ function EnCurso({ pedidoId, detalle }: { pedidoId: string; detalle: PedidoDetal
             state={{
               desde: 'pedido',
               sugerido: {
-                ...(detalle.entrega.ruc ? { tipoComprobante: 'FACTURA', ruc: detalle.entrega.ruc } : {}),
+                ...(detalle.entrega.ruc
+                  ? { tipoComprobante: 'FACTURA', ruc: detalle.entrega.ruc }
+                  : {}),
                 ...(detalle.entrega.formaPago === 'EFECTIVO' && detalle.entrega.pagaCon
                   ? { pagaConEfectivo: detalle.entrega.pagaCon }
                   : {}),
@@ -508,9 +530,7 @@ function EnCurso({ pedidoId, detalle }: { pedidoId: string; detalle: PedidoDetal
           Imprimir ticket
         </Boton>
       </div>
-      {impresa ? (
-        <Aviso tipo="ok" titulo="Ticket enviado a la impresora" />
-      ) : null}
+      {impresa ? <Aviso tipo="ok" titulo="Ticket enviado a la impresora" /> : null}
       {fallo ? (
         <Aviso tipo="error" titulo="No pudimos imprimir el ticket">
           {fallo}

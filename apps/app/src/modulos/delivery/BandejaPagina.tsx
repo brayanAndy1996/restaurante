@@ -86,7 +86,13 @@ function FilaDePedido({ pedido, ahoraMs }: { pedido: PedidoResumen; ahoraMs: num
   );
 }
 
-function ListaDeSegmento({ pedidos, ahoraMs }: { pedidos: readonly PedidoResumen[]; ahoraMs: number }) {
+function ListaDeSegmento({
+  pedidos,
+  ahoraMs,
+}: {
+  pedidos: readonly PedidoResumen[];
+  ahoraMs: number;
+}) {
   if (pedidos.length === 0) {
     return (
       <EstadoVacio icono={IconoPedido} titulo="No hay nada aquí">

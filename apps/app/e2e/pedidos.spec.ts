@@ -46,7 +46,11 @@ import {
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 15_000 });
 
-const TABLETA: BrowserContextOptions = { ...CELULAR, viewport: { width: 768, height: 1024 }, isMobile: false };
+const TABLETA: BrowserContextOptions = {
+  ...CELULAR,
+  viewport: { width: 768, height: 1024 },
+  isMobile: false,
+};
 const enTableta = () => test.info().project.name === 'tablet';
 const equipoBase = (): BrowserContextOptions => (enTableta() ? TABLETA : CELULAR);
 
@@ -168,7 +172,11 @@ test('Cocina/Barra recibe "Delivery 1 · Rosa Quispe" y el stock de la Hamburgue
   await expect(tarjeta).toContainText('Combo hamburguesa');
 
   const token = await tokenPorApi(request, e.administrador);
-  await llamarApi(request, '/sesion/sucursal', { metodo: 'PUT', token, cuerpo: { sucursalId: e.s1.id } });
+  await llamarApi(request, '/sesion/sucursal', {
+    metodo: 'PUT',
+    token,
+    cuerpo: { sucursalId: e.s1.id },
+  });
   const saldo = await llamarApi<{ productos: { productoId: string; saldo: number }[] }>(
     request,
     '/inventario/stock',
@@ -254,7 +262,9 @@ test('el Cajero registra un pedido por teléfono con el cliente ya conocido y el
   expect(respuesta.status(), 'el registro se aceptó').toBe(201);
   const cuerpo = (await respuesta.json()) as { pedido: { ordenId: string; numero: number } };
   ordenes.t1 = cuerpo.pedido.ordenId;
-  await expect(page.getByText(new RegExp(`Pedido ${cuerpo.pedido.numero} · Delivery`))).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`Pedido ${cuerpo.pedido.numero} · Delivery`)),
+  ).toBeVisible();
 
   await expect(
     tarjetaDeCocina(cocina.page, 'Comanda', `Delivery ${cuerpo.pedido.numero}`, 'Cocina'),

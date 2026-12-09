@@ -4,7 +4,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { CondicionesPedido, PedidoWebEntrada } from '@restaurante/contratos';
 import { ErrorApi } from '@/lib/api';
-import { CARRITO_VACIO, guardarCarrito, leerCarrito, type CarritoGuardado } from '@/lib/carrito-guardado';
+import {
+  CARRITO_VACIO,
+  guardarCarrito,
+  leerCarrito,
+  type CarritoGuardado,
+} from '@/lib/carrito-guardado';
 import {
   AVISO_REINTENTO_AGOTADO,
   AVISO_SIN_CONEXION,
@@ -31,11 +36,7 @@ import {
   type Modalidad,
   type Rechazo,
 } from '@/lib/formulario-pedido';
-import {
-  ESPERAS_REINTENTO_MS,
-  REINTENTOS_DE_SERVIDOR,
-  esReintentable,
-} from '@/lib/llamados';
+import { ESPERAS_REINTENTO_MS, REINTENTOS_DE_SERVIDOR, esReintentable } from '@/lib/llamados';
 import { nuevoId, nombresDeOpciones, type LineaPedido, type ProductoMesa } from '@/lib/pedido';
 import {
   borrarEnvioPendiente,
@@ -275,7 +276,8 @@ export function FormularioPedido({
         : 'Un momento, estamos calculando tu pedido.'
       : motivoDeBloqueo(errores, { hayProblemasEnLineas, faltaElMinimo });
   const bloqueado = motivo !== null || totales === null;
-  const vuelto = calculos && totales && pagaConEscrito ? calculos.vueltoDe(totales, pagaConEscrito) : null;
+  const vuelto =
+    calculos && totales && pagaConEscrito ? calculos.vueltoDe(totales, pagaConEscrito) : null;
 
   // --- El aviso va arriba del formulario y el cliente acaba de pulsar "Enviar" abajo: se le lleva hasta él ---
   useEffect(() => {
@@ -387,7 +389,11 @@ export function FormularioPedido({
     cancelar.current?.abort();
     cancelar.current = control;
     const recordar = datos.recordar;
-    const aRecordar = { nombre: datos.nombre.trim(), celular: datos.celular, direccion: datos.direccion.trim() };
+    const aRecordar = {
+      nombre: datos.nombre.trim(),
+      celular: datos.celular,
+      direccion: datos.direccion.trim(),
+    };
     setFase('enviando');
     setAviso(null);
     setErroresDeLaApi({});
@@ -577,7 +583,9 @@ export function FormularioPedido({
                   <label htmlFor="c-distrito">Distrito</label>
                   <div
                     className={
-                      verError('distrito') ? 'campo__entrada campo__entrada--error' : 'campo__entrada'
+                      verError('distrito')
+                        ? 'campo__entrada campo__entrada--error'
+                        : 'campo__entrada'
                     }
                   >
                     <select
@@ -823,7 +831,11 @@ export function FormularioPedido({
             aria-disabled={bloqueado || enviando}
             aria-describedby={motivo && !enviando ? 'motivo-envio' : undefined}
           >
-            {fase === 'libre' ? 'Enviar pedido' : fase === 'enviando' ? 'Enviando…' : 'Pedido enviado'}
+            {fase === 'libre'
+              ? 'Enviar pedido'
+              : fase === 'enviando'
+                ? 'Enviando…'
+                : 'Pedido enviado'}
           </button>
         </div>
       </div>

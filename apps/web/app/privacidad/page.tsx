@@ -19,8 +19,9 @@ export default function Privacidad() {
     <main className="pagina">
       <h1>Política de privacidad (ejemplo)</h1>
       <p>
-        Esta es una página de ejemplo, solo para desarrollo y pruebas. No es la política de privacidad de ningún
-        restaurante real: cada empresa debe definir la suya en <code>POLITICA_PRIVACIDAD_URL</code>.
+        Esta es una página de ejemplo, solo para desarrollo y pruebas. No es la política de
+        privacidad de ningún restaurante real: cada empresa debe definir la suya en{' '}
+        <code>POLITICA_PRIVACIDAD_URL</code>.
       </p>
     </main>
   );

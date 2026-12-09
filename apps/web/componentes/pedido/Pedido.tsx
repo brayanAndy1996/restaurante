@@ -153,7 +153,8 @@ export function Pedido({ empresaSlug, sucursalSlug, productos, horario }: Props)
   // --- "N en tu pedido" en cada fila de la carta ---
   useEffect(() => {
     const cuenta = new Map<string, number>();
-    for (const l of carrito.lineas) cuenta.set(l.productoId, (cuenta.get(l.productoId) ?? 0) + l.cantidad);
+    for (const l of carrito.lineas)
+      cuenta.set(l.productoId, (cuenta.get(l.productoId) ?? 0) + l.cantidad);
     for (const fila of document.querySelectorAll<HTMLElement>('[data-producto-id]')) {
       const etiqueta = fila.querySelector<HTMLElement>('[data-en-pedido]');
       if (!etiqueta) continue;

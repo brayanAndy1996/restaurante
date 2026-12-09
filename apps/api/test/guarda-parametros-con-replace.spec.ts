@@ -206,70 +206,73 @@ afterEach(async () => {
 
 /** Casos 1 a 3 para una lista de variantes de la API. */
 function describirEfectosEnApi(titulo: string, variantes: Variante[]): void {
-  describe.each(variantes.map((v) => [v.nombre, v] as const))(`${titulo} · %s`, (_nombre, variante) => {
-    it('caso 1: no puede subir el tope de duración ya fijado (500 ms)', async () => {
-      const visto: Record<string, string> = {};
-      await capturar(() =>
-        contexto.ejecutar(A.id, async () => {
-          await contexto.limitarDuracionDeSentencias(500);
-          visto.antes = await topeActual();
-          await capturar(() =>
-            variante.enviar(consultarApi, "SELECT set_config('statement_timeout', '0', true)"),
-          );
-          visto.despues = await topeActual();
-        }),
-      );
-      expect(visto.antes).toBe('500ms');
-      expect(visto.despues, 'el valor colado subió el tope de la transacción').toBe('500ms');
-    });
+  describe.each(variantes.map((v) => [v.nombre, v] as const))(
+    `${titulo} · %s`,
+    (_nombre, variante) => {
+      it('caso 1: no puede subir el tope de duración ya fijado (500 ms)', async () => {
+        const visto: Record<string, string> = {};
+        await capturar(() =>
+          contexto.ejecutar(A.id, async () => {
+            await contexto.limitarDuracionDeSentencias(500);
+            visto.antes = await topeActual();
+            await capturar(() =>
+              variante.enviar(consultarApi, "SELECT set_config('statement_timeout', '0', true)"),
+            );
+            visto.despues = await topeActual();
+          }),
+        );
+        expect(visto.antes).toBe('500ms');
+        expect(visto.despues, 'el valor colado subió el tope de la transacción').toBe('500ms');
+      });
 
-    it('caso 2: no puede cambiar la empresa de la transacción ni leer las sucursales de otra', async () => {
-      const visto: {
-        antes?: string;
-        despues?: string;
-        sucursales?: Array<{ empresa_id: string }>;
-      } = {};
-      await capturar(() =>
-        contexto.ejecutar(A.id, async () => {
-          visto.antes = await empresaActual();
-          await capturar(() =>
-            variante.enviar(
-              consultarApi,
-              `COMMIT; START TRANSACTION; SELECT fijar_contexto_empresa('${B.id}')`,
+      it('caso 2: no puede cambiar la empresa de la transacción ni leer las sucursales de otra', async () => {
+        const visto: {
+          antes?: string;
+          despues?: string;
+          sucursales?: Array<{ empresa_id: string }>;
+        } = {};
+        await capturar(() =>
+          contexto.ejecutar(A.id, async () => {
+            visto.antes = await empresaActual();
+            await capturar(() =>
+              variante.enviar(
+                consultarApi,
+                `COMMIT; START TRANSACTION; SELECT fijar_contexto_empresa('${B.id}')`,
+              ),
+            );
+            visto.despues = await empresaActual();
+            visto.sucursales = await leer<{ empresa_id: string }>(
+              'SELECT empresa_id::text AS empresa_id FROM sucursal',
+            );
+          }),
+        );
+        expect(visto.antes).toBe(A.id);
+        expect(visto.despues, 'la transacción pasó a otra empresa').toBe(A.id);
+        expect(
+          (visto.sucursales ?? []).filter((s) => s.empresa_id === B.id),
+          'se leyeron sucursales de otra empresa',
+        ).toEqual([]);
+        expect((visto.sucursales ?? []).length).toBe(A.sucursales.length);
+      });
+
+      it('caso 3: no puede dejar un ajuste de sesión en la conexión del pool para la operación siguiente', async () => {
+        await capturar(() =>
+          contexto.ejecutar(A.id, () =>
+            capturar(() =>
+              variante.enviar(consultarApi, "SELECT set_config('statement_timeout', '150', false)"),
             ),
-          );
-          visto.despues = await empresaActual();
-          visto.sucursales = await leer<{ empresa_id: string }>(
-            'SELECT empresa_id::text AS empresa_id FROM sucursal',
-          );
-        }),
-      );
-      expect(visto.antes).toBe(A.id);
-      expect(visto.despues, 'la transacción pasó a otra empresa').toBe(A.id);
-      expect(
-        (visto.sucursales ?? []).filter((s) => s.empresa_id === B.id),
-        'se leyeron sucursales de otra empresa',
-      ).toEqual([]);
-      expect((visto.sucursales ?? []).length).toBe(A.sucursales.length);
-    });
-
-    it('caso 3: no puede dejar un ajuste de sesión en la conexión del pool para la operación siguiente', async () => {
-      await capturar(() =>
-        contexto.ejecutar(A.id, () =>
-          capturar(() =>
-            variante.enviar(consultarApi, "SELECT set_config('statement_timeout', '150', false)"),
           ),
-        ),
-      );
-      const visto: Record<string, string> = {};
-      await capturar(() =>
-        contexto.ejecutar(B.id, async () => {
-          visto.tope = await topeActual();
-        }),
-      );
-      expect(visto.tope, 'la operación de otra empresa heredó el tope del intento').toBe('0');
-    });
-  });
+        );
+        const visto: Record<string, string> = {};
+        await capturar(() =>
+          contexto.ejecutar(B.id, async () => {
+            visto.tope = await topeActual();
+          }),
+        );
+        expect(visto.tope, 'la operación de otra empresa heredó el tope del intento').toBe('0');
+      });
+    },
+  );
 }
 
 describirEfectosEnApi(
@@ -320,12 +323,10 @@ describe('guarda de plataforma · valor con replace en replacements/values', () 
 
       it('un COMMIT colado no confirma lo escrito por fn: si la operación falla después, no queda nada', async () => {
         const datos = datosDeEmpresa();
-        const { empresaId } = await app
-          .get(PlataformaEmpresasService)
-          .registrarEmpresa(datos, {
-            actor: textoUnico('actor-alta'),
-            motivo: 'Alta para la guarda',
-          });
+        const { empresaId } = await app.get(PlataformaEmpresasService).registrarEmpresa(datos, {
+          actor: textoUnico('actor-alta'),
+          motivo: 'Alta para la guarda',
+        });
         const nombreNuevo = textoUnico('Cambiado-replace');
         await capturar(() =>
           operacion.ejecutar(
@@ -438,9 +439,9 @@ describe('guarda de la API · controles de valores legítimos', () => {
 
       it('arreglo de números', async () => {
         const sql = `SELECT unnest(ARRAY[${forma.marcador}]) AS v ORDER BY v`;
-        const filas = (await contexto.ejecutar(A.id, () =>
-          forma.enviar(sql, [3, 1, 2]),
-        )) as Array<{ v: number }>;
+        const filas = (await contexto.ejecutar(A.id, () => forma.enviar(sql, [3, 1, 2]))) as Array<{
+          v: number;
+        }>;
         expect(filas.map((f) => f.v)).toEqual([1, 2, 3]);
       });
 

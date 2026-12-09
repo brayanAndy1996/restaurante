@@ -216,7 +216,9 @@ const BandejaPagina = lazy(() =>
   import('./modulos/delivery/BandejaPagina').then((m) => ({ default: m.BandejaPagina })),
 );
 const PedidoDetallePagina = lazy(() =>
-  import('./modulos/delivery/PedidoDetallePagina').then((m) => ({ default: m.PedidoDetallePagina })),
+  import('./modulos/delivery/PedidoDetallePagina').then((m) => ({
+    default: m.PedidoDetallePagina,
+  })),
 );
 const PedidoTelefonicoPagina = lazy(() =>
   import('./modulos/delivery/PedidoTelefonicoPagina').then((m) => ({
@@ -501,7 +503,10 @@ export function App() {
               </Route>
               <Route element={<RutaDeMercaderiaEnCaja />}>
                 <Route path="/caja/mercaderia" element={<IngresosPagina lugar="caja" />} />
-                <Route path="/caja/mercaderia/nueva" element={<IngresoDeMercaderiaPagina lugar="caja" />} />
+                <Route
+                  path="/caja/mercaderia/nueva"
+                  element={<IngresoDeMercaderiaPagina lugar="caja" />}
+                />
                 <Route
                   path="/caja/mercaderia/proveedores"
                   element={<ProveedoresPagina lugar="caja" />}

@@ -46,8 +46,16 @@ const NOMBRE_FORMA_PAGO: Record<string, string> = {
 
 const OPCIONES_DE_MODO: readonly OpcionConAyuda<(typeof MODOS_COSTO_ENVIO)[number]>[] = [
   { valor: 'FIJO', titulo: 'Costo fijo', ayuda: 'Un mismo monto para cualquier delivery' },
-  { valor: 'POR_DISTRITO', titulo: 'Por distrito', ayuda: 'Una tarifa distinta para cada distrito' },
-  { valor: 'A_COORDINAR', titulo: 'A coordinar', ayuda: 'Lo fija el cajero al confirmar el pedido' },
+  {
+    valor: 'POR_DISTRITO',
+    titulo: 'Por distrito',
+    ayuda: 'Una tarifa distinta para cada distrito',
+  },
+  {
+    valor: 'A_COORDINAR',
+    titulo: 'A coordinar',
+    ayuda: 'Lo fija el cajero al confirmar el pedido',
+  },
 ];
 
 /** `/administracion/delivery` (criterios 1, 2 y 92): modalidades, costo de envío y producto de envío. */
@@ -93,7 +101,11 @@ export function DeliveryAjustesPagina() {
           config={config.data}
           sucursal={sucursal.data}
           productosValidos={(productos.data ?? []).filter(
-            (p) => p.tipo === 'SIMPLE' && p.estacionId === null && p.tipoControlStock === 'SIN_CONTROL' && p.activo,
+            (p) =>
+              p.tipo === 'SIMPLE' &&
+              p.estacionId === null &&
+              p.tipoControlStock === 'SIN_CONTROL' &&
+              p.activo,
           )}
         />
       ) : null}
@@ -160,7 +172,9 @@ function Formulario({
       tiempoEstimadoMinutos: tiempoEstimado.trim() === '' ? null : Number(tiempoEstimado),
     };
     try {
-      const nueva = await envio.enviar((extra) => guardarDeliverySucursal(sucursalId, entrada, extra));
+      const nueva = await envio.enviar((extra) =>
+        guardarDeliverySucursal(sucursalId, entrada, extra),
+      );
       clientes.setQueryData(claveDeliverySucursal(sucursalId), nueva);
       setConfirmacion('Cambios guardados.');
     } catch (error) {
@@ -201,11 +215,7 @@ function Formulario({
               const dato = TEXTO_DE_FALTANTE[f];
               return (
                 <li key={f}>
-                  {dato?.enlace ? (
-                    <a href={dato.enlace}>{dato.texto}</a>
-                  ) : (
-                    (dato?.texto ?? f)
-                  )}
+                  {dato?.enlace ? <a href={dato.enlace}>{dato.texto}</a> : (dato?.texto ?? f)}
                 </li>
               );
             })}
@@ -214,13 +224,22 @@ function Formulario({
       ) : null}
 
       <AvisoPendiente pendiente={envio.pendiente} />
-      <Interruptor etiqueta="Recibir pedidos por la web" marcado={recibePedidosWeb} onCambio={setRecibePedidosWeb} />
+      <Interruptor
+        etiqueta="Recibir pedidos por la web"
+        marcado={recibePedidosWeb}
+        onCambio={setRecibePedidosWeb}
+      />
       <Interruptor etiqueta="Para recoger" marcado={recojo} onCambio={setRecojo} />
       <Interruptor etiqueta="Delivery" marcado={envioActivo} onCambio={setEnvioActivo} />
 
       {envioActivo ? (
         <>
-          <OpcionesConAyuda etiqueta="Costo de envío" opciones={OPCIONES_DE_MODO} valor={modo} onCambio={setModo} />
+          <OpcionesConAyuda
+            etiqueta="Costo de envío"
+            opciones={OPCIONES_DE_MODO}
+            valor={modo}
+            onCambio={setModo}
+          />
           {modo === 'FIJO' ? (
             <CampoMonto etiqueta="Costo fijo" value={fijo} onValor={setFijo} />
           ) : modo === 'POR_DISTRITO' ? (
@@ -231,7 +250,9 @@ function Formulario({
                     etiqueta="Distrito"
                     value={d.nombre}
                     onChange={(e) =>
-                      setDistritos((ds) => ds.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)))
+                      setDistritos((ds) =>
+                        ds.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)),
+                      )
                     }
                   />
                   <CampoMonto
@@ -328,7 +349,8 @@ function Formulario({
           Contacto y horario
         </h2>
         <p className="texto-ayuda">
-          El cliente recibe este WhatsApp al pedir y el local solo acepta pedidos dentro de este horario.
+          El cliente recibe este WhatsApp al pedir y el local solo acepta pedidos dentro de este
+          horario.
         </p>
         <CampoTexto
           id="whatsapp-de-la-sucursal"

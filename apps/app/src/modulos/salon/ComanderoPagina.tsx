@@ -215,7 +215,11 @@ function Comandero({
     return <Navigate to="/salon" replace />;
   }
 
-  const mesas = llegada.pedido ? llegada.pedido.titulo : orden ? tituloDeMesas(orden.mesas) : 'la cuenta';
+  const mesas = llegada.pedido
+    ? llegada.pedido.titulo
+    : orden
+      ? tituloDeMesas(orden.mesas)
+      : 'la cuenta';
   const hayQueEnviar = borrador.lineas.length > 0 || borrador.porReintentar;
 
   const totalPorEnviar = montoEnSoles(totalDelBorrador(borrador.lineas));

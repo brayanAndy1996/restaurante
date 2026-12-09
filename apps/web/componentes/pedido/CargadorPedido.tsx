@@ -38,7 +38,9 @@ export function CargadorPedido(props: Props) {
     // `typeof` en vez de leer la propiedad: el tipo de `Window` la declara siempre presente, pero en tiempo de
     // ejecución algunos navegadores (Safari viejo) no la traen.
     const tieneOcioso = typeof window.requestIdleCallback === 'function';
-    const idOcioso = tieneOcioso ? window.requestIdleCallback(activar) : window.setTimeout(activar, 300);
+    const idOcioso = tieneOcioso
+      ? window.requestIdleCallback(activar)
+      : window.setTimeout(activar, 300);
     const opciones = { once: true, passive: true } as const;
     document.addEventListener('pointerdown', activar, opciones);
     document.addEventListener('keydown', activar, opciones);
