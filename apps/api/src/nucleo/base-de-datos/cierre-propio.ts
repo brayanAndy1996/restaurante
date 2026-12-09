@@ -1,8 +1,8 @@
 /**
  * Envíos propios de `ContextoEmpresa` sobre su transacción (criterios 22b y 22c).
  *
- * Alcance (la guarda protege contra errores de un módulo y contra opciones ordinarias de Sequelize; el acceso crudo lo prohíbe la
- * regla de lint, ver spec 001).
+ * Alcance (la guarda protege en ejecución contra errores de un módulo y contra opciones ordinarias de Sequelize; la regla de lint
+ * prohíbe el acceso crudo y los patrones nombrados de manipulación, ver spec 001; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la revisión de código).
  *
  * Cierre (22b): una vez autorizada la transacción (fijada la empresa), el código de `fn` no puede confirmarla ni
  * revertirla por SQL: solo `ContextoEmpresa.ejecutar` lo hace, por `confirmarPropia` y `revertirPropia`. La marca solo
@@ -20,6 +20,15 @@
  * no se lee ninguna propiedad reescribible de la transacción que no sea una propiedad de datos de Sequelize (`connection`, `id`,
  * `finished`). Se eligió esta vía y no restaurar las `options` ni acotar la ventana porque no depende de qué más lea Sequelize 6 de
  * la transacción en `commit()`/`rollback()` (ni de lo que lea una versión futura): la lista de lo que se lee es la de este archivo.
+ *
+ * `COMMIT` que termina en `ROLLBACK` (ronda 4, falla F7): si un módulo atrapa un error de la base y sigue, la transacción queda
+ * abortada y PostgreSQL contesta `ROLLBACK` al `COMMIT`, sin ningún error. Sequelize no lo ve, y `ejecutar` daría la operación por
+ * confirmada (y correría sus efectos). Por eso `confirmarPropia` mira el comando con que PostgreSQL cerró la transacción
+ * (`command` del resultado de `pg`, que Sequelize deja en el segundo elemento de una consulta cruda) y, si no es `COMMIT`, lanza
+ * `TransaccionAbortadaError` una vez liberada la conexión: nada se confirmó y los efectos de `alConfirmar` no corren. No hace falta
+ * llevar la cuenta de las sentencias que fallaron: una transacción abortada no admite más que cerrarse, así que el `COMMIT` es
+ * siempre el que lo revela. La comprobación es de falla cerrada: un resultado cuyo comando no se puede leer tampoco cuenta como
+ * confirmado.
  * Las `options` que un módulo ponga en el objeto no se usan nunca, y `tx.afterCommit` no corre (los efectos del núcleo viven en el
  * estado de la operación, `ContextoEmpresa.alConfirmar`).
  *
@@ -31,6 +40,7 @@
  * la transacción de otra petición.
  */
 import type { Transaction } from 'sequelize';
+import { TransaccionAbortadaError } from './errores';
 import type { TransaccionInterna } from './transaccion-interna';
 import {
   estaTerminada,
@@ -94,13 +104,14 @@ export async function cerrarTransaccionPropia(
     );
   }
   const { sequelize, conexion } = origen;
+  let resultado: unknown;
   const consultar = sequelize.query.bind(sequelize) as (
     sql: string,
     opciones: object,
   ) => Promise<unknown>;
   try {
     // La guarda marca la transacción como terminada al dejar pasar la sentencia (de forma síncrona, en esta misma llamada).
-    await marcarCierre(() =>
+    resultado = await marcarCierre(() =>
       consultar(SQL_CIERRE[como], {
         transaction: transaccion,
         raw: true,
@@ -120,7 +131,23 @@ export async function cerrarTransaccionPropia(
     // Igual que Sequelize deja `finished` (el cierre de los demás lo lee); la guarda no confía en él.
     (transaccion as { finished?: 'commit' | 'rollback' }).finished = como;
   }
+  // La conexión está sana (PostgreSQL contestó el cierre): vuelve al pool antes de decidir si el `COMMIT` valió.
   await soltarConexion(sequelize, conexion, 'liberar');
+  if (como === 'commit' && comandoDe(resultado) !== 'COMMIT') {
+    throw new TransaccionAbortadaError();
+  }
+}
+
+/**
+ * Comando con que PostgreSQL contestó la sentencia (`COMMIT`, `ROLLBACK`…): `pg` lo deja en `command` del resultado, que una
+ * consulta cruda de Sequelize devuelve como segundo elemento de `[filas, resultado]`. `undefined` si la forma no es esa.
+ */
+function comandoDe(resultado: unknown): string | undefined {
+  const crudo = Array.isArray(resultado) ? (resultado[1] as unknown) : resultado;
+  const objeto = Array.isArray(crudo) ? (crudo[crudo.length - 1] as unknown) : crudo;
+  if (typeof objeto !== 'object' || objeto === null) return undefined;
+  const comando = (objeto as { command?: unknown }).command;
+  return typeof comando === 'string' ? comando.toUpperCase() : undefined;
 }
 
 /** Devuelve la conexión al pool (`liberar`) o la destruye (`destruir`), una sola vez, como `Transaction#cleanup`/`forceCleanup`. */

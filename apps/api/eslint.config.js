@@ -28,8 +28,13 @@
 //    núcleo no puede ver: `connectionManager`, `.connection`, `AsyncLocalStorage`/`async_hooks`, los ganchos
 //    (hooks) de Sequelize, `defineProperty`/`setPrototypeOf`/`__proto__`, escribir en `Object.prototype`,
 //    `Array.prototype` o `*.options`, importar `pg` o `sequelize/lib/**`, y las opciones `logging`, `searchPath`,
-//    `minifyAliases`, `includeAliases` y `completesTransaction`. Los datos viven en
-//    `herramientas/regla-acceso-crudo.js`. Única excepción: la carga del padrón de RUC
+//    `minifyAliases`, `includeAliases` y `completesTransaction`; (ronda 4) escribir, borrar o desestructurar como destino
+//    cualquier propiedad de `this.conexion`, `this.contexto`, `this.operacion` o `sequelize` y pasarlos a `Object.assign` o
+//    `Reflect.set`, cualquier `.prototype` que no sea el de un tipo básico de JavaScript, `getPrototypeOf`, `new Sequelize`,
+//    `.config`, `.close()` de una conexión, `getQueryInterface` y `U&"…"` dentro de un texto. La guarda protege en ejecución
+//    contra errores de un módulo y opciones ordinarias; esta regla prohíbe el acceso crudo y los patrones nombrados; un módulo que
+//    manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la
+//    revisión de código. Los datos viven en `herramientas/regla-acceso-crudo.js`. Única excepción: la carga del padrón de RUC
 //    (`modulos/facturacion/padron/`) importa `pg` para su conexión propia con el rol `restaurante_referencia`.
 //
 // 6. (Historia 001, estado del núcleo) Fuera de `src/nucleo/` solo se importa el índice de `nucleo/base-de-datos`

@@ -6,8 +6,8 @@ import type { Transaction } from 'sequelize';
  * `ContextoEmpresa.ejecutar` (empresa y transacción de la API) o `ConexionPlataforma.ejecutarOperacion`
  * (`plataforma: true`). Nunca hay las dos cosas a la vez.
  *
- * Alcance (la guarda protege contra errores de un módulo y contra opciones ordinarias de Sequelize; el acceso crudo lo prohíbe la
- * regla de lint, ver spec 001): este archivo es del núcleo y no sale por el `index.ts` de la carpeta, así que un módulo no recibe
+ * Alcance (la guarda protege en ejecución contra errores de un módulo y contra opciones ordinarias de Sequelize; la regla de lint
+ * prohíbe el acceso crudo y los patrones nombrados de manipulación, ver spec 001; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la revisión de código): este archivo es del núcleo y no sale por el `index.ts` de la carpeta, así que un módulo no recibe
  * ni el estado ni la `Transaction` que guarda, ni puede crear, correr dentro de otro ni terminar un estado. Una regla de ESLint
  * prohíbe importarlo desde fuera de `src/nucleo/`. Aun así, la guarda no confía en lo que el estado diga de sí mismo: solo acepta
  * estados que `crearEstado` fabricó (un objeto armado a mano no corre en `ejecutarConEstado`), el estado es inmutable y la marca de
@@ -21,6 +21,11 @@ import type { Transaction } from 'sequelize';
  * vivas (una promesa diferida, un temporizador, un efecto secundario posterior a la confirmación)
  * heredan el almacén aunque la operación ya terminó; por eso quien lo crea lo marca con `terminarEstado`
  * al cerrar, y `estadoActual()` trata un estado terminado como ausente (criterio 27b).
+ *
+ * Efectos posteriores a la confirmación (ronda 4, falla F8): `ContextoEmpresa.ejecutar` corre los efectos de `alConfirmar` dentro de
+ * un estado de "efectos de la empresa A" (`ejecutarComoEfectos`). Ese estado cuenta como ausente para todo (`estadoActual()` no lo
+ * ve: ni empresa, ni transacción, ni operación de plataforma), pero `ejecutar` lo reconoce con `empresaDeEfectosActual()` y solo
+ * deja abrir A desde él: un efecto registrado por una operación de A no puede abrir el contexto de B.
  */
 export interface EstadoOperacion {
   /** Empresa del contexto activo (UUID en minúsculas). */
@@ -55,6 +60,9 @@ const iniciados = new WeakSet<EstadoOperacion>();
 /** Estados cuya operación ya cerró su transacción. */
 const terminados = new WeakSet<EstadoOperacion>();
 
+/** Empresa de cada estado de efectos (ver `ejecutarComoEfectos`). */
+const empresaDeEfectos = new WeakMap<EstadoOperacion, string>();
+
 /** Fabrica un estado inmutable (su `efectos` y `acumulados`, si los trae, sí cambian por dentro). */
 export function crearEstado(datos: DatosDeEstado): EstadoOperacion {
   const estado = Object.freeze({ ...datos });
@@ -88,4 +96,23 @@ export function terminarEstado(estado: EstadoOperacion): void {
 export function estadoActual(): EstadoOperacion | undefined {
   const estado = almacen.getStore();
   return estado !== undefined && terminados.has(estado) ? undefined : estado;
+}
+
+/**
+ * Corre `fn` (un efecto posterior a la confirmación de una operación de `empresaId`) en un estado de efectos: sin contexto ni
+ * transacción (`estadoActual()` lo trata como ausente, igual que antes de esta ronda), pero que `empresaDeEfectosActual()` reconoce
+ * para que `ContextoEmpresa.ejecutar` solo deje abrir esa misma empresa desde ahí y desde lo que el efecto lance. El estado se
+ * fabrica y se termina aquí: nadie más lo recibe.
+ */
+export function ejecutarComoEfectos<T>(empresaId: string, fn: () => Promise<T>): Promise<T> {
+  const estado = crearEstado({});
+  terminarEstado(estado);
+  empresaDeEfectos.set(estado, empresaId);
+  return ejecutarConEstado(estado, fn);
+}
+
+/** Empresa de los efectos en curso (el código vigente corre dentro de un efecto de esa empresa), o `undefined` si no es el caso. */
+export function empresaDeEfectosActual(): string | undefined {
+  const estado = almacen.getStore();
+  return estado === undefined ? undefined : empresaDeEfectos.get(estado);
 }

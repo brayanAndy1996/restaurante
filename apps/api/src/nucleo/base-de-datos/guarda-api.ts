@@ -141,16 +141,23 @@ function esDuracionValida(valor: unknown): boolean {
  *      que no queda en `padre.savepoints`, y toda sentencia sobre una transacción con `parent` se rechaza aquí. Las sentencias de
  *      control solo pasan por una transacción con conexión propia: ni hija ni autorizada (salvo el cierre propio).
  *
+ * 11. Transacción abortada (ronda 4, falla F7): un módulo que atrapa un error de la base y sigue deja la transacción abortada; la guarda no
+ *    puede evitarlo (no hay `SAVEPOINT` con el que seguir), pero el cierre propio detecta que PostgreSQL contestó `ROLLBACK` al `COMMIT` y
+ *    `ContextoEmpresa.ejecutar` lanza `TransaccionAbortadaError` sin correr los efectos (ver `cierre-propio.ts`).
+ *
  * `hermanas` son las demás instancias de Sequelize de la API (el pool separado de las transacciones independientes): una
  * transacción abierta en ellas se usa con las sentencias de esta instancia, bajo las mismas reglas. Para que valgan por
  * cualquiera de las dos instancias, el registro de transacciones autorizadas (`autorizadas`) y la cola de sentencias por
  * transacción (`cola`) se crean una sola vez y se pasan a todas las instalaciones (ronda 10): una transacción autorizada por
  * una instancia lo está en las dos, y sus sentencias se encolan en un solo orden sin importar por cuál lleguen.
  *
- * Alcance de la guarda: la guarda protege contra errores de un módulo y contra las opciones ordinarias de Sequelize; el acceso crudo
- * (`.connection`, `connectionManager`, `AsyncLocalStorage`, ganchos, `defineProperty`, escribir en `options`, `finished` o `connection`…)
- * lo prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`). Una falla cuenta si se logra con código de `src/modulos/` que
- * pasa el lint. Lo que el núcleo exporta a los módulos (`index.ts`) no entrega la `Transaction` ni el estado de la operación.
+ * Alcance de la guarda (modelo de amenaza decidido por el usuario): la guarda protege en ejecución contra errores de un módulo y contra
+ * las opciones ordinarias de Sequelize; el acceso crudo (`.connection`, `connectionManager`, `AsyncLocalStorage`, ganchos,
+ * `defineProperty`, escribir en `options`, `finished` o `connection`, en las propiedades de `this.conexion`, `this.contexto` y
+ * `this.operacion`, `.prototype`, `new Sequelize`, `.config`, `.close()`, `getQueryInterface`, `U&"…"`…) y los patrones nombrados de
+ * manipulación los prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`). Una falla cuenta si se logra con código de
+ * `src/modulos/` que pasa el lint; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como
+ * riesgo residual, cubierto por la revisión de código. Lo que el núcleo exporta a los módulos (`index.ts`) no entrega la `Transaction` ni el estado de la operación.
  *
  * Esto sustituye al CLS de Sequelize (`useCLS` es global para toda la clase `Sequelize` y mezclaría
  * la API con la plataforma): la transacción de la petición se toma del `AsyncLocalStorage` aquí,

@@ -24,3 +24,18 @@ export class ConsultaProhibidaError extends Error {
     this.name = 'ConsultaProhibidaError';
   }
 }
+
+/**
+ * La transacción quedó abortada (un módulo atrapó un error de la base y siguió) y el `COMMIT` terminó en `ROLLBACK`: PostgreSQL no
+ * da ningún error en ese caso. Nada se confirmó. Es un error del código de la operación (no un fallo de la base): quien la escribió
+ * debe dejar que el error de la base suba, o evitarlo (por ejemplo, con `ON CONFLICT`), porque dentro de `ContextoEmpresa.ejecutar`
+ * no hay `SAVEPOINT` con el que seguir tras un error.
+ */
+export class TransaccionAbortadaError extends Error {
+  constructor(
+    mensaje = 'La transacción quedó abortada por un error de la base atrapado dentro de fn; no se confirmó nada',
+  ) {
+    super(mensaje);
+    this.name = 'TransaccionAbortadaError';
+  }
+}

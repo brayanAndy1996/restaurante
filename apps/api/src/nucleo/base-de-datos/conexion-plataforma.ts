@@ -28,8 +28,9 @@
  * de otra operación de plataforma que corra a la vez. Las sentencias de control solo pasan para una transacción abierta por esta
  * instancia y todavía sin autorizar (abrirla) o, una vez autorizada, para el cierre propio (`confirmar`/`revertir`).
  *
- * Opciones ordinarias de Sequelize (alcance: la guarda protege contra errores y opciones ordinarias; el acceso crudo lo prohíbe la
- * regla de lint, ver spec 001): la instantánea (`instantanea-consulta.ts`) neutraliza `logging` (el callback solo recibe el mensaje,
+ * Opciones ordinarias de Sequelize (alcance: la guarda protege en ejecución contra errores y opciones ordinarias; la regla de lint
+ * prohíbe el acceso crudo y los patrones nombrados de manipulación, ver spec 001; un módulo que manipula a propósito objetos
+ * compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la revisión de código): la instantánea (`instantanea-consulta.ts`) neutraliza `logging` (el callback solo recibe el mensaje,
  * nunca la transacción ni su conexión), `searchPath`, `includeAliases`, `minifyAliases` y `completesTransaction`, y rechaza toda
  * consulta si la instancia tiene activos `minifyAliases` o `dialectOptions.prependSearchPath`. `completesTransaction` solo la
  * devuelve esta guarda al `COMMIT`/`ROLLBACK` que deja pasar (`confirmar`/`revertir`, o el rollback de una apertura fallida). Una
@@ -45,6 +46,16 @@
  * sin `tx.commit()`/`tx.rollback()` (ver `cierre-propio.ts`): ningún código del módulo corre dentro de la ventana de cierre, aunque
  * haya reemplazado `tx.options` por un objeto con un getter.
  *
+ * Lista blanca (ronda 4, fallas F5 y F6): como la guarda de la API, solo deja pasar sentencias cuya primera palabra sea `SELECT`,
+ * `INSERT`, `UPDATE`, `DELETE`, `WITH`, `VALUES` o `TABLE`, además de las propias del núcleo (abrir la transacción, `SET TRANSACTION
+ * READ ONLY`, `COMMIT`/`ROLLBACK` propios y el actor, que salen antes por su origen). `ALTER ROLE`, `CREATE`, `GRANT`, `COPY`, `DO`,
+ * `LISTEN` y `NOTIFY` cambian el clúster, la base o lo que oyen otras conexiones más allá de la transacción, y un `ROLLBACK` no los
+ * deshace. Las migraciones no pasan por esta guarda: corren con su propio rol y su propia instancia (`restaurante_migrador`).
+ *
+ * `COMMIT` que termina en `ROLLBACK` (ronda 4, falla F7): si `fn` atrapa un error de la base y sigue, la transacción quedó abortada y
+ * PostgreSQL contesta `ROLLBACK` al `COMMIT`; `cerrarTransaccionPropia` lo detecta y lanza `TransaccionAbortadaError`, de modo que
+ * `ejecutarOperacion` no devuelve el resultado como si se hubiera confirmado (ver `cierre-propio.ts`).
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".
@@ -53,7 +64,11 @@ import type { Sequelize, Transaction } from 'sequelize';
 import { ColaPorTransaccion } from './cola-por-transaccion';
 import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
 import { tomarInstantanea } from './instantanea-consulta';
-import { contieneControlDeTransaccion, mencionaContextoDeEmpresa } from './control-transaccion';
+import {
+  contieneControlDeTransaccion,
+  contieneSentenciaNoPermitida,
+  mencionaContextoDeEmpresa,
+} from './control-transaccion';
 import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/actor';
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
@@ -98,6 +113,10 @@ const PROHIBIDO_NOMBRE =
   'o el estado de las transacciones y la base entera (set_config, pg_settings, ts_rewrite, *_to_xml*, ' +
   'pg_stat_activity, pg_stat_ssl, pg_stat_progress_*, pg_cancel_backend, lo_*, txid_*, ' +
   'pg_current_xact_id*, pg_xact_status, pg_stat_database…)';
+
+const PROHIBIDO_SENTENCIA =
+  'Una operación de plataforma solo admite sentencias que empiecen por SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE: ' +
+  'las que cambian el clúster, la base o la sesión (ALTER, CREATE, DROP, GRANT, COPY, LISTEN, NOTIFY, DO…) no pasan por aquí';
 
 /** Pool pequeño: las operaciones de plataforma son raras y manuales. */
 const POOL_PLATAFORMA = 2;
@@ -330,10 +349,15 @@ export class ConexionPlataforma {
       // Criterio 38e: la misma lista de nombres que la guarda de la API (set_config, pg_settings,
       // ts_*, *_to_xml*, app.empresa_id, fijar_contexto_empresa y fijar_contexto_actor sin excepción
       // (el actor lo fija `fijarActor`, que no pasa por aquí), empresa_de_usuario, empresa_de_carta,
-      // empresa_de_codigo_mesa, pg_stat_activity, señales, objetos grandes…) y el rechazo de `U&"…"`. Aquí no hay lista blanca de sentencias,
-      // pero `DO`, `PREPARE` y `SET` (las vías para ejecutar SQL dinámico sin nombrarlo) ya se
-      // rechazaron arriba. Es un `ConsultaProhibidaError`, no un error de la base.
+      // empresa_de_codigo_mesa, pg_stat_activity, señales, objetos grandes…) y el rechazo de `U&"…"`. `DO`, `PREPARE` y `SET`
+      // (las vías para ejecutar SQL dinámico sin nombrarlo) ya se rechazaron arriba. Es un `ConsultaProhibidaError`, no un error de la base.
       if (mencionaContextoDeEmpresa(texto)) throw new ConsultaProhibidaError(PROHIBIDO_NOMBRE);
+      // Lista blanca (criterio 22d, ronda 4 F5 y F6), la misma de la guarda de la API: la primera palabra de cada sentencia debe ser
+      // SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE. Lo demás (`ALTER ROLE`, `CREATE`, `GRANT`, `COPY`, `LISTEN`, `NOTIFY`…)
+      // cambia el clúster, la base o lo que oyen otras conexiones más allá de la transacción, y no se revierte con ella. Las
+      // sentencias propias del núcleo (abrir y cerrar la transacción, solo lectura, el actor) salen antes por su origen.
+      if (contieneSentenciaNoPermitida(texto))
+        throw new ConsultaProhibidaError(PROHIBIDO_SENTENCIA);
       return this.cola.ejecutar(transaccion, () => consultar(sql, opts));
     };
     sequelize.query = guardada as unknown as typeof sequelize.query;

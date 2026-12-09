@@ -11,7 +11,9 @@ import {
 import { confirmarPropia, enviarComoPropio, revertirPropia } from '../base-de-datos/cierre-propio';
 import {
   crearEstado,
+  ejecutarComoEfectos,
   ejecutarConEstado,
+  empresaDeEfectosActual,
   estadoActual,
   terminarEstado,
 } from '../base-de-datos/estado-operacion';
@@ -38,13 +40,19 @@ import {
  * `contexto.sesion_empresa` (la fija `fijar_contexto_empresa`, una sola vez por transacción). Sin
  * contexto, ninguna consulta de la API llega a la base.
  *
- * Alcance (la guarda protege contra errores de un módulo y contra las opciones ordinarias de Sequelize; el acceso crudo lo prohíbe la
- * regla de lint, ver spec 001): el estado de la operación y su `Transaction` son del núcleo. Ninguno de los métodos de esta clase los
+ * Alcance (la guarda protege en ejecución contra errores de un módulo y contra las opciones ordinarias de Sequelize; la regla de lint
+ * prohíbe el acceso crudo y los patrones nombrados de manipulación, ver spec 001; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como riesgo residual, cubierto por la revisión de código): el estado de la operación y su `Transaction` son del núcleo. Ninguno de los métodos de esta clase los
  * entrega a un módulo: solo devuelven la empresa (`empresaActual`) o registran trabajo para después de confirmar (`alConfirmar`,
  * `alConfirmarUnaVez`, `acumularAlConfirmar`). El núcleo registra, al abrir cada transacción, qué estado y qué empresa le
  * pertenecen (`transacciones-abiertas.ts`), y la guarda solo acepta consultas de la transacción cuyo dueño es el estado vigente. Si la
  * transacción terminó lo dice el registro del núcleo, no `tx.finished`; y la confirmación y la reversión de esta clase mandan el
  * `COMMIT`/`ROLLBACK` por la guarda sin leer `tx.options` (ver `cierre-propio.ts`).
+ *
+ * Si un módulo atrapa un error de la base dentro de `fn` y sigue, la transacción queda abortada y PostgreSQL contesta `ROLLBACK` al
+ * `COMMIT` sin lanzar nada (falla F7): `ejecutar` lo detecta (`TransaccionAbortadaError`, ver `cierre-propio.ts`), no resuelve con
+ * éxito y los efectos de `alConfirmar` no corren. Tras un error de la base no se puede seguir (no hay `SAVEPOINT`): se deja subir.
+ * Los efectos posteriores a la confirmación corren en un estado de efectos de la empresa de la operación y solo pueden abrir esa
+ * misma empresa, no otra (falla F8).
  */
 @Injectable()
 export class ContextoEmpresa {
@@ -85,6 +93,13 @@ export class ContextoEmpresa {
     if (estado?.plataforma) {
       throw new ContextoEmpresaConflictoError(
         'No se puede abrir un contexto de empresa dentro de una operación de plataforma',
+      );
+    }
+    // F8: un efecto posterior a la confirmación de la empresa A (o lo que él lance) solo puede abrir A, no otra empresa.
+    const empresaDeEfectos = empresaDeEfectosActual();
+    if (estado === undefined && empresaDeEfectos !== undefined && empresaDeEfectos !== empresa) {
+      throw new ContextoEmpresaConflictoError(
+        'Un efecto posterior a la confirmación solo puede abrir el contexto de la empresa de su operación',
       );
     }
     if (estado?.empresaId !== undefined) {
@@ -135,7 +150,7 @@ export class ContextoEmpresa {
       }
       await confirmarPropia(transaccion);
       confirmada = true;
-      await this.correrEfectos(efectos);
+      await this.correrEfectos(empresa, efectos);
       return resultado;
     } catch (error) {
       // Tras la confirmación `correrEfectos` no lanza; si algo lo hiciera, no hay nada que revertir.
@@ -317,11 +332,17 @@ export class ContextoEmpresa {
     return valor;
   }
 
-  /** Corre los efectos ya confirmados, cada uno en su try/catch; nunca lanza. */
-  private async correrEfectos(efectos: Array<() => void | Promise<void>>): Promise<void> {
+  /**
+   * Corre los efectos ya confirmados, cada uno en su try/catch; nunca lanza. Corren en un estado de efectos de la empresa de la
+   * operación (`estado-operacion.ts`): fuera de todo contexto, y `ejecutar` solo les deja abrir esa misma empresa (falla F8).
+   */
+  private async correrEfectos(
+    empresa: string,
+    efectos: Array<() => void | Promise<void>>,
+  ): Promise<void> {
     for (const efecto of efectos.splice(0)) {
       try {
-        await efecto();
+        await ejecutarComoEfectos(empresa, async () => efecto());
       } catch (error) {
         this.logger.error(
           'Falló un efecto posterior a la confirmación; la transacción ya estaba confirmada',

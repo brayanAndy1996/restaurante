@@ -1,12 +1,18 @@
 // Regla estática contra el acceso crudo a Sequelize y a PostgreSQL (historia 001, aislamiento entre empresas).
 //
-// La guarda de consultas del núcleo (`src/nucleo/base-de-datos/`) protege el aislamiento frente a los
-// ERRORES de los módulos y frente al uso de las opciones ordinarias de Sequelize. Frente a un módulo hostil,
-// por decisión del usuario, se protege con esta regla: todo lo que podría ocultarle una consulta a la guarda
-// (la conexión física, los ganchos, el almacén de la operación, el prototipo de los objetos, las opciones
-// de la instancia o las opciones de llamada que cambian el SQL o la conexión) queda prohibido en todo
-// `src/` salvo `src/nucleo/`. No hay forma de comprobar en estático qué es una instancia de Sequelize, así
-// que se prohíben los nombres, sin mirar el tipo.
+// Modelo de amenaza (decidido por el usuario): la guarda de consultas del núcleo (`src/nucleo/base-de-datos/`) protege en
+// ejecución contra los ERRORES de los módulos y contra las opciones ordinarias de Sequelize. Esta regla prohíbe el acceso crudo y
+// los patrones NOMBRADOS de manipulación: todo lo que podría ocultarle una consulta a la guarda o reemplazar lo que comparte toda la
+// aplicación (la conexión física, los ganchos, el almacén de la operación, el prototipo de los objetos, las opciones de la
+// instancia, las opciones de llamada que cambian el SQL o la conexión, las propiedades de `this.conexion`, `this.contexto` y
+// `this.operacion`, nuevas instancias de Sequelize, su configuración y su cierre, la interfaz de consultas y los escapes
+// Unicode `U&"…"` del SQL) queda prohibido en todo `src/` salvo `src/nucleo/`. No hay forma de comprobar en estático qué es una
+// instancia de Sequelize, así que se prohíben los nombres, sin mirar el tipo.
+//
+// Riesgo residual: un módulo que manipula A PROPÓSITO objetos compartidos de una forma que esta regla no ve (un alias de la
+// instancia en una variable, un nombre armado con datos de ejecución, `import { Sequelize as S }` seguido de `new S(…)`, un objeto
+// compartido pasado por una función auxiliar que lo escribe) no lo detiene ni la guarda ni el lint: lo cubre la revisión de código.
+// La regla busca los patrones que un error o una opción ordinaria producirían, no detiene a un módulo hostil decidido.
 //
 // Este archivo solo arma los datos de las tres reglas de ESLint; `eslint.config.js` los aplica:
 //   · `SELECTORES_ACCESO_CRUDO`   -> `no-restricted-syntax`
@@ -98,9 +104,59 @@ const PROTOTIPOS = [
   'defineProperty',
   'defineProperties',
   'setPrototypeOf',
+  // Leer el prototipo de una instancia (`Object.getPrototypeOf(x).query`) da el método original, sin la guarda.
+  'getPrototypeOf',
   '__proto__',
   '__defineGetter__',
   '__defineSetter__',
+];
+
+/**
+ * Nombres con que los módulos reciben los objetos que comparte toda la aplicación (`@Inject(CONEXION_API) conexion`,
+ * `ContextoEmpresa` como `contexto`, `OperacionPlataforma` como `operacion`, la instancia como `sequelize` y el pool separado como
+ * `aparte`; la lista sale de los constructores de `src/modulos`). Reemplazar, borrar o escribir cualquiera de sus propiedades
+ * cambia el comportamiento de todas las peticiones.
+ */
+const NOMBRES_COMPARTIDOS = [
+  'conexion',
+  'contexto',
+  'operacion',
+  'sequelize',
+  'aparte',
+  'conexionApi',
+  'conexionAparte',
+  'conexionPlataforma',
+];
+
+/** De los anteriores, los que son una conexión (`.close()` la cierra para toda la aplicación). `contexto` no: en `src/crear-worker.ts` es el contexto de Nest. */
+const NOMBRES_DE_CONEXION = [
+  'conexion',
+  'sequelize',
+  'aparte',
+  'conexionApi',
+  'conexionAparte',
+  'conexionPlataforma',
+];
+
+/** Clases cuyo `.prototype` no se toca (además de cualquier otro `.prototype` que no sea de un tipo básico de JavaScript). */
+const TIPOS_BASICOS = [
+  'Object',
+  'Array',
+  'Function',
+  'String',
+  'Number',
+  'Boolean',
+  'Symbol',
+  'BigInt',
+  'Date',
+  'RegExp',
+  'Promise',
+  'Map',
+  'Set',
+  'WeakMap',
+  'WeakSet',
+  'Error',
+  'Buffer',
 ];
 
 const alternativa = (nombres) => `(${nombres.join('|')})`;
@@ -128,6 +184,10 @@ const MENSAJE_MODULOS_INTERNOS = mensaje(
   'getBuiltinModule carga módulos de Node (async_hooks, módulos internos) sin pasar por un import que la regla pueda ver.',
 );
 
+const MENSAJE_QUERY_INTERFACE = mensaje(
+  'La interfaz de consultas de Sequelize (getQueryInterface, queryInterface) arma sentencias de definición de datos y usa su propia ruta de consulta.',
+);
+
 const PROPIEDADES_ACCESO_CRUDO = [
   { property: 'connectionManager', message: MENSAJE_CONNECTION_MANAGER },
   { property: 'connection', message: MENSAJE_CONNECTION },
@@ -136,6 +196,8 @@ const PROPIEDADES_ACCESO_CRUDO = [
   ...PROTOTIPOS.map((property) => ({ property, message: MENSAJE_PROTOTIPOS })),
   ...OPCIONES_DE_LLAMADA.map((property) => ({ property, message: MENSAJE_OPCIONES })),
   { property: 'getBuiltinModule', message: MENSAJE_MODULOS_INTERNOS },
+  { property: 'getQueryInterface', message: MENSAJE_QUERY_INTERFACE },
+  { property: 'queryInterface', message: MENSAJE_QUERY_INTERFACE },
 ];
 
 // --- no-restricted-syntax -------------------------------------------------------------------------------
@@ -258,6 +320,150 @@ const LLAMADA_A_ASSIGN =
   "CallExpression[callee.object.name='Object']:matches([callee.property.name='assign'], [callee.property.value='assign'])";
 const CLAVES_DE_TRANSACCION = alternativa(PROPIEDADES_DE_TRANSACCION);
 
+// --- Objetos compartidos de la aplicación (ronda 4: F1 y F2) ----------------------------------------------
+
+const ER_COMPARTIDOS = `/^${alternativa(NOMBRES_COMPARTIDOS)}$/`;
+const ER_CONEXIONES = `/^${alternativa(NOMBRES_DE_CONEXION)}$/`;
+const ER_TIPOS_BASICOS = `/^${alternativa(TIPOS_BASICOS)}$/`;
+
+/** Un objeto compartido nombrado: `conexion`, `this.conexion`, `x.sequelize`, `this['contexto']`… */
+const nombrado = (er) =>
+  `:matches(Identifier[name=${er}], MemberExpression[computed=false][property.name=${er}], MemberExpression[computed=true][property.value=${er}])`;
+const COMPARTIDO = nombrado(ER_COMPARTIDOS);
+const CONEXION = nombrado(ER_CONEXIONES);
+
+/** Un tramo del camino `a.b.c` (o de uno con `as`, `!` o `?.` en medio): el nodo es el objeto de un acceso o la expresión de un envoltorio. */
+const TRAMO_DE_RUTA = ':matches(.object, .expression)';
+/** Cuántos tramos intermedios se siguen entre el destino y el objeto compartido (`this.conexion.a.b.c.d.e.f.g = x` llega a 8). */
+const TRAMOS_INTERMEDIOS = 8;
+
+/**
+ * Selectores del objeto compartido que está en el camino de un destino de escritura: el destino `T` (cualquiera de `raices`, que
+ * casa el nodo destino) es una propiedad, a cualquier profundidad hasta `TRAMOS_INTERMEDIOS`, de un objeto compartido. Se sigue solo
+ * el camino de objetos (`.object`, `.expression`), no los índices calculados ni los argumentos de llamadas:
+ * `this.cache[this.contexto.empresaActual()] = 1` no cuenta. `this.contexto = contexto` (el propio campo, que un constructor
+ * asigna) tampoco: el objeto compartido tiene que estar por debajo del destino. Una sola alternativa `:matches` reúne todas las
+ * raíces para que cada profundidad sea un único selector (la regla corre sobre todo `src/`).
+ */
+function propiedadDeCompartido(raices) {
+  const destino = `:matches(${raices.join(', ')})`;
+  return Array.from({ length: TRAMOS_INTERMEDIOS + 1 }, (_, k) => {
+    const intermedios = ` > ${TRAMO_DE_RUTA}`.repeat(k);
+    return `${destino}${intermedios} > ${COMPARTIDO}${TRAMO_DE_RUTA}`;
+  });
+}
+
+/** Destinos de escritura: asignación (también compuesta), `++`/`--`, `delete`, `for … in/of`, y desestructuración. */
+const DESTINOS_DE_ESCRITURA = [
+  'AssignmentExpression > .left',
+  'UpdateExpression > .argument',
+  "UnaryExpression[operator='delete'] > .argument",
+  'ForInStatement > .left',
+  'ForOfStatement > .left',
+  // `[this.contexto.x] = […]`, `({ x: this.contexto.x } = o)`, `[...this.contexto.xs] = […]`.
+  ':matches(ArrayPattern, ObjectPattern, RestElement) MemberExpression',
+];
+
+/** Escrituras con una función: el primer argumento es el objeto que se cambia, y él mismo (o algo de su camino) es el compartido. */
+const FUNCIONES_DE_ESCRITURA = [
+  "CallExpression[callee.object.name='Object'][callee.property.name='assign']",
+  "CallExpression[callee.object.name='Reflect'][callee.property.name=/^(set|deleteProperty|defineProperty|setPrototypeOf)$/]",
+];
+const PRIMER_ARGUMENTO = FUNCIONES_DE_ESCRITURA.map(
+  (llamada) => `${llamada} > .arguments:first-child`,
+);
+
+const ESCRITURAS_EN_COMPARTIDOS = [
+  ...propiedadDeCompartido([...DESTINOS_DE_ESCRITURA, ...PRIMER_ARGUMENTO]),
+  // `Object.assign(this.conexion, …)`: el propio primer argumento es el objeto compartido.
+  `:matches(${FUNCIONES_DE_ESCRITURA.join(', ')}) > ${COMPARTIDO}.arguments:first-child`,
+];
+
+const MENSAJE_COMPARTIDOS = mensaje(
+  'Asignar, borrar o desestructurar como destino una propiedad de la conexión, del contexto de empresa o de la operación de plataforma ' +
+    '(this.conexion, this.contexto, this.operacion, sequelize…), o pasarlos a Object.assign o Reflect.set, reemplaza lo que comparte toda la aplicación y puede desactivar la guarda.',
+);
+
+// --- Prototipos, instancias propias y cierre (ronda 4: F3 y F4) ---------------------------------------------
+
+const MENSAJE_PROTOTIPO_DE_CLASE = mensaje(
+  'El .prototype de una clase (Sequelize, Model, Transaction, QueryInterface, ContextoEmpresa…) o de una instancia (x.constructor.prototype) ' +
+    'da los métodos originales, sin la guarda; solo se admite el de los tipos básicos de JavaScript (Object, Array…).',
+);
+const MENSAJE_NUEVA_INSTANCIA = mensaje(
+  'new Sequelize abre una conexión propia con otras credenciales y sin guarda; las consultas van por la conexión inyectada y ContextoEmpresa.',
+);
+const MENSAJE_CONFIG = mensaje(
+  'La configuración de una instancia de Sequelize (.config) trae el usuario, la contraseña y la base de la conexión.',
+);
+const MENSAJE_CIERRE_DE_CONEXION = mensaje(
+  'Cerrar una conexión (close) la cierra para toda la aplicación; solo el núcleo abre y cierra las conexiones (la aplicación de Nest se cierra con app.close()).',
+);
+const MENSAJE_ALIAS_DE_SEQUELIZE = mensaje(
+  'Importar Sequelize con otro nombre esconde sus usos (new, .prototype) a la regla; impórtalo como Sequelize.',
+);
+const MENSAJE_ESCAPE_UNICODE = mensaje(
+  'U&"…" o U&\'…\' escribe un nombre de SQL con escapes Unicode (U&"fijar\\005Fcontexto_empresa"), con el que la guarda no ve el nombre prohibido.',
+);
+
+const SELECTORES_DE_PROTOTIPOS_E_INSTANCIAS = [
+  // Cualquier `.prototype` que no sea el de un tipo básico: `Sequelize.prototype`, `x.constructor.prototype`, `Sequelize['prototype']`.
+  {
+    selector: `MemberExpression[computed=false][property.name='prototype']:not([object.name=${ER_TIPOS_BASICOS}])`,
+    message: MENSAJE_PROTOTIPO_DE_CLASE,
+  },
+  {
+    selector: `MemberExpression[computed=true][property.value='prototype']:not([object.name=${ER_TIPOS_BASICOS}])`,
+    message: MENSAJE_PROTOTIPO_DE_CLASE,
+  },
+  // `const { prototype } = Sequelize`.
+  {
+    selector: ":matches(ObjectPattern > Property)[key.name='prototype']",
+    message: MENSAJE_PROTOTIPO_DE_CLASE,
+  },
+  {
+    selector: ":matches(ObjectPattern > Property)[key.value='prototype']",
+    message: MENSAJE_PROTOTIPO_DE_CLASE,
+  },
+  // `new Sequelize(…)`, también `new sq.Sequelize(…)`, `new (Sequelize as any)(…)`.
+  {
+    selector:
+      "NewExpression:matches([callee.name='Sequelize'], [callee.expression.name='Sequelize'], [callee.property.name='Sequelize'], [callee.property.value='Sequelize'])",
+    message: MENSAJE_NUEVA_INSTANCIA,
+  },
+  // `import { Sequelize as S }` (los usos de `S` ya no se verían).
+  {
+    selector: "ImportSpecifier[imported.name='Sequelize'][local.name!='Sequelize']",
+    message: MENSAJE_ALIAS_DE_SEQUELIZE,
+  },
+  // `.config` de cualquier objeto menos `this` (un campo propio `this.config` es de la clase), y `const { config } = this.conexion`
+  // (desestructurar `config` de un objeto propio, como `{ config, sucursal } = await this.armar()`, es legítimo).
+  {
+    selector:
+      "MemberExpression[computed=false][property.name='config']:not([object.type='ThisExpression'])",
+    message: MENSAJE_CONFIG,
+  },
+  {
+    selector: "MemberExpression[computed=true][property.value='config']",
+    message: MENSAJE_CONFIG,
+  },
+  ...[
+    `VariableDeclarator:matches([init.name=${ER_CONEXIONES}], [init.property.name=${ER_CONEXIONES}]) > ObjectPattern.id > Property[key.name='config']`,
+    `AssignmentExpression:matches([right.name=${ER_CONEXIONES}], [right.property.name=${ER_CONEXIONES}]) > ObjectPattern.left > Property[key.name='config']`,
+  ].map((selector) => ({ selector, message: MENSAJE_CONFIG })),
+  // `.close()` de una conexión por su nombre (no `app.close()` ni el `contexto.close()` de Nest del worker). `ConexionPlataforma.cerrar()`
+  // no se prohíbe: `PlataformaModule` la llama al apagar la aplicación; queda como riesgo residual de la revisión de código.
+  ...['name', 'value'].flatMap((campo) =>
+    [
+      `CallExpression > MemberExpression.callee[property.${campo}='close'][computed=${campo === 'value'}] > ${CONEXION}.object`,
+      `CallExpression > MemberExpression.callee[property.${campo}='close'][computed=${campo === 'value'}] > :matches(TSAsExpression, TSNonNullExpression).object > ${CONEXION}.expression`,
+    ].map((selector) => ({ selector, message: MENSAJE_CIERRE_DE_CONEXION })),
+  ),
+  // `U&"…"` o `U&'…'` en un texto (también armado por concatenación o plantilla: el parser ya lo calculó).
+  { selector: 'Literal[value=/u&[\\x22\\x27]/i]', message: MENSAJE_ESCAPE_UNICODE },
+  { selector: 'TemplateElement[value.cooked=/u&[\\x22\\x27]/i]', message: MENSAJE_ESCAPE_UNICODE },
+];
+
 const SELECTORES_ACCESO_CRUDO = [
   // `AsyncLocalStorage`: el nombre (importado de donde sea) y la carga dinámica de `async_hooks`.
   { selector: "Identifier[name='AsyncLocalStorage']", message: MENSAJE_ALMACEN },
@@ -333,6 +539,10 @@ const SELECTORES_ACCESO_CRUDO = [
     selector,
     message: MENSAJE_PROTOTIPO_GLOBAL,
   })),
+  // Ronda 4: escrituras en las propiedades de los objetos compartidos (`this.conexion.query = f`, `Reflect.set(this.contexto, …)`).
+  ...ESCRITURAS_EN_COMPARTIDOS.map((selector) => ({ selector, message: MENSAJE_COMPARTIDOS })),
+  // Ronda 4: prototipos de clases, `new Sequelize`, `.config`, cierre de conexiones y escapes `U&"…"`.
+  ...SELECTORES_DE_PROTOTIPOS_E_INSTANCIAS,
 ];
 
 // --- no-restricted-imports ------------------------------------------------------------------------------
