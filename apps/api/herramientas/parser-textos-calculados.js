@@ -10,105 +10,8 @@
 // `.join()` sobre un arreglo de literales (separador literal o, sin argumento, la coma), criterio 37c.
 // Lo que depende de una variable o de una llamada distinta no se puede calcular y se deja como está.
 const { parser: parserTypescript } = require('typescript-eslint');
-
-/** Nombre del método de una llamada `objeto.metodo(...)` o `objeto['metodo'](...)`, o `undefined`. */
-function nombreDeMetodo(llamada) {
-  const callee = llamada.callee;
-  if (!callee || callee.type !== 'MemberExpression' || callee.optional) return undefined;
-  if (!callee.computed)
-    return callee.property.type === 'Identifier' ? callee.property.name : undefined;
-  const clave = valorEstatico(callee.property);
-  return typeof clave === 'string' ? clave : undefined;
-}
-
-/** Valor de `'a'.concat('b', 'c')` o de `['a', 'b'].join('.')` formados solo por literales. */
-function valorDeLlamada(llamada) {
-  const metodo = nombreDeMetodo(llamada);
-  const objeto = llamada.callee.object;
-  const argumentos = llamada.arguments;
-  if (metodo === 'concat') {
-    const base = valorEstatico(objeto);
-    if (typeof base !== 'string') return undefined;
-    let texto = base;
-    for (const argumento of argumentos) {
-      const valor = valorEstatico(argumento);
-      if (valor === undefined) return undefined;
-      texto += String(valor);
-    }
-    return texto;
-  }
-  if (metodo === 'join') {
-    const base = valorDeArreglo(objeto);
-    if (base === undefined || argumentos.length > 1) return undefined;
-    let separador = ',';
-    if (argumentos.length === 1) {
-      const valor = valorEstatico(argumentos[0]);
-      if (valor === undefined) return undefined;
-      separador = String(valor);
-    }
-    return base.map(String).join(separador);
-  }
-  return undefined;
-}
-
-/** Elementos de un arreglo formado solo por literales (sin huecos ni `...`), o `undefined`. */
-function valorDeArreglo(nodo) {
-  if (
-    nodo.type === 'TSAsExpression' ||
-    nodo.type === 'TSNonNullExpression' ||
-    nodo.type === 'TSSatisfiesExpression'
-  ) {
-    return valorDeArreglo(nodo.expression);
-  }
-  if (nodo.type !== 'ArrayExpression') return undefined;
-  const valores = [];
-  for (const elemento of nodo.elements) {
-    if (elemento === null) return undefined;
-    const valor = valorEstatico(elemento);
-    if (valor === undefined) return undefined;
-    valores.push(valor);
-  }
-  return valores;
-}
-
-/** Valor `string | number` de una expresión formada solo por literales, o `undefined`. */
-function valorEstatico(nodo) {
-  switch (nodo.type) {
-    case 'Literal':
-      return typeof nodo.value === 'string' || typeof nodo.value === 'number'
-        ? nodo.value
-        : undefined;
-    case 'TSAsExpression':
-    case 'TSNonNullExpression':
-    case 'TSSatisfiesExpression':
-      return valorEstatico(nodo.expression);
-    case 'TemplateLiteral': {
-      let texto = nodo.quasis[0].value.cooked;
-      if (typeof texto !== 'string') return undefined;
-      for (let i = 0; i < nodo.expressions.length; i += 1) {
-        const parte = valorEstatico(nodo.expressions[i]);
-        const cola = nodo.quasis[i + 1].value.cooked;
-        if (parte === undefined || typeof cola !== 'string') return undefined;
-        texto += String(parte) + cola;
-      }
-      return texto;
-    }
-    case 'CallExpression':
-      return nodo.optional ? undefined : valorDeLlamada(nodo);
-    case 'BinaryExpression': {
-      if (nodo.operator !== '+') return undefined;
-      const izquierda = valorEstatico(nodo.left);
-      const derecha = valorEstatico(nodo.right);
-      if (izquierda === undefined || derecha === undefined) return undefined;
-      // Dos números se suman; si alguno es texto, se concatenan.
-      return typeof izquierda === 'number' && typeof derecha === 'number'
-        ? izquierda + derecha
-        : String(izquierda) + String(derecha);
-    }
-    default:
-      return undefined;
-  }
-}
+const { valorEstatico } = require('./acceso-crudo/texto-estatico');
+const { versionPorContenido } = require('./version-por-contenido');
 
 /** Si la expresión es una concatenación, plantilla, `concat` o `join` de literales, la vuelve un solo `Literal`. */
 function plegar(nodo) {
@@ -125,18 +28,34 @@ function plegar(nodo) {
   if (parent) nodo.parent = parent;
 }
 
-function recorrer(nodo, clavesDeVisita) {
-  const claves = clavesDeVisita[nodo.type] ?? [];
-  for (const clave of claves) {
+/** Hijos de un nodo según las claves de visita del parser. */
+function hijosDe(nodo, clavesDeVisita) {
+  const hijos = [];
+  for (const clave of clavesDeVisita[nodo.type] ?? []) {
     const hijo = nodo[clave];
     if (Array.isArray(hijo)) {
       for (const elemento of hijo)
-        if (elemento && typeof elemento.type === 'string') recorrer(elemento, clavesDeVisita);
+        if (elemento && typeof elemento.type === 'string') hijos.push(elemento);
     } else if (hijo && typeof hijo.type === 'string') {
-      recorrer(hijo, clavesDeVisita);
+      hijos.push(hijo);
     }
   }
-  plegar(nodo);
+  return hijos;
+}
+
+/** Recorre el árbol (hijos antes que padres) con una pila propia, sin recursión: un texto muy largo no agota la pila de llamadas. */
+function recorrer(raiz, clavesDeVisita) {
+  const pila = [{ nodo: raiz, hijosVistos: false }];
+  while (pila.length > 0) {
+    const marco = pila.pop();
+    if (marco.hijosVistos) {
+      plegar(marco.nodo);
+      continue;
+    }
+    pila.push({ nodo: marco.nodo, hijosVistos: true });
+    for (const hijo of hijosDe(marco.nodo, clavesDeVisita))
+      pila.push({ nodo: hijo, hijosVistos: false });
+  }
 }
 
 function parseForESLint(codigo, opciones) {
@@ -146,7 +65,15 @@ function parseForESLint(codigo, opciones) {
 }
 
 module.exports = {
-  meta: { name: 'parser-textos-calculados', version: '1.0.0' },
+  // La versión sale del código del parser y de lo que calcula: ESLint la usa para invalidar `--cache` cuando cambia.
+  meta: {
+    name: 'parser-textos-calculados',
+    version: versionPorContenido([
+      __filename,
+      require.resolve('./acceso-crudo/texto-estatico'),
+      require.resolve('./version-por-contenido'),
+    ]),
+  },
   parseForESLint,
   parse: (codigo, opciones) => parseForESLint(codigo, opciones).ast,
 };
