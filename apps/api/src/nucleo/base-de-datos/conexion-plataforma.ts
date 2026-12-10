@@ -276,11 +276,11 @@ export class ConexionPlataforma {
 
   /**
    * Cierra la transacción por la guarda, sin `commit()`/`rollback()` de Sequelize (ver `cierre-propio.ts`). La marca de cierre propio
-   * es la del núcleo (`estaCerrandoPropio`): solo vale mientras se llama a `query`, de forma síncrona, y la guarda la mira ahí mismo.
+   * lleva la vía `'plataforma'` (`estaCerrandoPropio`): la guarda no acepta la de `confirmarPropia`/`revertirPropia`; solo vale mientras se llama a `query`, de forma síncrona, y la guarda la mira ahí mismo.
    * Plataforma no mira la marca de envío propio de la API, así que no la pone.
    */
   private cierre(transaccion: Transaction, como: 'commit' | 'rollback'): Promise<void> {
-    return cerrarTransaccionPropia(transaccion, como, { comoEnvioPropio: false });
+    return cerrarTransaccionPropia(transaccion, como, { via: 'plataforma' });
   }
 
   cerrar(): Promise<void> {
@@ -324,6 +324,7 @@ export class ConexionPlataforma {
           transaccion,
           opciones: opts,
           autorizada: this.autorizadas.has(transaccion),
+          via: 'plataforma',
           mensajeProhibido: PROHIBIDO_CERRAR,
         });
         return this.cola.ejecutar(transaccion, () => consultar(sql, opts));

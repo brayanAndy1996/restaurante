@@ -16,7 +16,7 @@
  * Este archivo no sale por el `index.ts` de la carpeta (el estado del núcleo no se exporta a los módulos).
  */
 import type { Transaction } from 'sequelize';
-import { estaCerrandoPropio } from './cierre-propio';
+import { estaCerrandoPropio, type ViaDeCierre } from './cierre-propio';
 import {
   contieneControlDeTransaccion,
   contieneSentenciaNoPermitida,
@@ -63,7 +63,7 @@ function esCierre(texto: string | undefined): boolean {
 /**
  * Decide sobre una sentencia de control que la guarda ya reconoció como tal (`esControlDeTransaccion`, más lo que sume cada
  * guarda: plataforma suma `SET TRANSACTION READ ONLY`). Pasan solo antes de la autorización (abrir la transacción) y, ya autorizada,
- * el `COMMIT`/`ROLLBACK` que manda el cierre propio (`cierre-propio.ts`); toda otra lanza `ConsultaProhibidaError` con
+ * el `COMMIT`/`ROLLBACK` que manda el cierre propio de la vía de esta guarda (`cierre-propio.ts`; el de la otra vía no pasa); toda otra lanza `ConsultaProhibidaError` con
  * `mensajeProhibido`. Si es un cierre que pasa, devuelve `completesTransaction` a las opciones (el llamador no la pone: la
  * instantánea la quitó) y marca la transacción como terminada de forma síncrona, antes de que la guarda encole la sentencia: la que
  * llegue después ya encuentra la transacción terminada. La guarda envía la sentencia (por la cola) cuando esta función vuelve.
@@ -74,11 +74,13 @@ export function dejarPasarControlDeTransaccion(entrada: {
   readonly opciones: { completesTransaction?: boolean };
   /** `true` si la guarda ya autorizó la transacción (fijó la empresa en la API; se abrió con `abrirTransaccion` en plataforma). */
   readonly autorizada: boolean;
+  /** Vía de cierre propio de esta guarda: solo la marca de esa vía deja pasar el `COMMIT`/`ROLLBACK`. */
+  readonly via: ViaDeCierre;
   readonly mensajeProhibido: string;
 }): void {
-  const { texto, transaccion, opciones, autorizada, mensajeProhibido } = entrada;
+  const { texto, transaccion, opciones, autorizada, via, mensajeProhibido } = entrada;
   const cierra = esCierre(texto);
-  if (autorizada && !(cierra && estaCerrandoPropio(transaccion))) {
+  if (autorizada && !(cierra && estaCerrandoPropio(transaccion, via))) {
     throw new ConsultaProhibidaError(mensajeProhibido);
   }
   if (cierra) {

@@ -7,9 +7,12 @@
  * Cierre (22b): una vez autorizada la transacción (fijada la empresa), el código de `fn` no puede confirmarla ni
  * revertirla por SQL: solo `ContextoEmpresa.ejecutar` lo hace, por `confirmarPropia` y `revertirPropia`. La marca solo
  * vale mientras se manda la sentencia: `query` la recibe de forma síncrona, antes del primer `await`, y la guarda (la de la API,
- * `guarda-api.ts`, o la de plataforma, `conexion-plataforma.ts`, por `guarda-comun.ts`) la mira en ese mismo instante. Es una sola
- * marca para las dos guardas (`estaCerrandoPropio`): una transacción solo llega a la guarda de la instancia que la abrió. Al volver la llamada la marca se retira, así que un `COMMIT` que `fn` mande
- * después no pasa.
+ * `guarda-api.ts`, o la de plataforma, `conexion-plataforma.ts`, por `guarda-comun.ts`) la mira en ese mismo instante. Es un solo
+ * mecanismo para las dos guardas, pero la marca dice de qué vía es el cierre (`ViaDeCierre`: `'api'` para `confirmarPropia` y
+ * `revertirPropia`, `'plataforma'` para el cierre de `ConexionPlataforma`) y cada guarda solo acepta la de su propia vía
+ * (`estaCerrandoPropio(transaccion, via)`): la vía de cierre de una guarda no puede cerrar la transacción de la otra, aunque un
+ * módulo se la pase (la guarda dueña la rechaza con su `ConsultaProhibidaError`, sin que nada llegue a la base). Al volver la
+ * llamada la marca se retira, así que un `COMMIT` que `fn` mande después no pasa.
  *
  * Cierre sin `tx.commit()` ni `tx.rollback()` (ronda 3, fallas F2 y F3): esas dos funciones de Sequelize leen `tx.options`
  * (`commitTransaction(this, this.options)` hace un spread de él) y `tx.finished` dentro de la ventana de cierre, y `Object.assign(tx,
@@ -59,12 +62,19 @@ import {
 } from './transacciones-abiertas';
 
 const logger = new Logger('CierrePropio');
-const cerrando = new WeakSet<Transaction>();
+
+/** Qué vía de cierre manda el `COMMIT`/`ROLLBACK`: la de `ContextoEmpresa` (guarda de la API) o la de `ConexionPlataforma`. */
+export type ViaDeCierre = 'api' | 'plataforma';
+
+const cerrando = new WeakMap<Transaction, ViaDeCierre>();
 let enEnvio: Transaction | undefined;
 
-/** `true` si la transacción está mandando en este instante su propio `COMMIT` o `ROLLBACK`. */
-export function estaCerrandoPropio(transaccion: Transaction): boolean {
-  return cerrando.has(transaccion);
+/**
+ * `true` si la transacción está mandando en este instante su propio `COMMIT` o `ROLLBACK` por la vía `via`. Cada guarda pregunta
+ * por la suya: la marca de otra vía no cuenta.
+ */
+export function estaCerrandoPropio(transaccion: Transaction, via: ViaDeCierre): boolean {
+  return cerrando.get(transaccion) === via;
 }
 
 /** `true` si `ContextoEmpresa` está mandando en este instante una sentencia suya por esta transacción. */
@@ -97,25 +107,27 @@ interface ConexionDeTransaccion {
 /** Cómo manda el cierre su sentencia por la guarda. */
 export interface OpcionesDeCierrePropio {
   /**
-   * `true` si, además de la marca de cierre propio, la transacción debe quedar marcada como envío propio (`enviarComoPropio`)
-   * mientras dura la llamada síncrona a `query`. Lo exige solo la guarda de la API, que acepta una `opciones.transaction` explícita
-   * únicamente si es la del contexto o un envío propio (`ContextoEmpresa`); la de plataforma no mira esa marca.
+   * Vía que cierra: la marca de cierre propio lleva esta vía y solo la guarda de esa vía la acepta. La vía `'api'` marca además la
+   * transacción como envío propio (`enviarComoPropio`) mientras dura la llamada síncrona a `query`: la guarda de la API acepta una
+   * `opciones.transaction` explícita únicamente si es la del contexto o un envío propio (`ContextoEmpresa`); la de plataforma no
+   * mira esa marca.
    */
-  readonly comoEnvioPropio: boolean;
+  readonly via: ViaDeCierre;
 }
 
 /**
  * Corre `enviar` (que debe llamar a `query` de forma síncrona, antes de su primer `await`) con la marca de cierre propio de la
- * transacción puesta; la marca se retira al volver, aunque `enviar` lance. Es la única marca de cierre propio del núcleo.
+ * transacción puesta para la vía `via`; la marca se retira al volver, aunque `enviar` lance. Es el único mecanismo de marca de
+ * cierre propio del núcleo.
  */
 function conMarcaDeCierre(
   transaccion: Transaction,
-  comoEnvioPropio: boolean,
+  via: ViaDeCierre,
   enviar: () => Promise<unknown>,
 ): Promise<unknown> {
-  cerrando.add(transaccion);
+  cerrando.set(transaccion, via);
   try {
-    return comoEnvioPropio ? enviarComoPropio(transaccion, enviar) : enviar();
+    return via === 'api' ? enviarComoPropio(transaccion, enviar) : enviar();
   } finally {
     cerrando.delete(transaccion);
   }
@@ -123,12 +135,12 @@ function conMarcaDeCierre(
 
 /**
  * Cierra una transacción de la guarda sin llamar a `commit()`/`rollback()` de Sequelize. Es el cierre de `ContextoEmpresa`
- * (`confirmarPropia`, `revertirPropia`) y el de `ConexionPlataforma`; la marca de cierre propio es la misma para los dos.
+ * (`confirmarPropia`, `revertirPropia`) y el de `ConexionPlataforma`; el mecanismo es el mismo, la marca lleva la vía.
  */
 export async function cerrarTransaccionPropia(
   transaccion: Transaction,
   como: 'commit' | 'rollback',
-  { comoEnvioPropio }: OpcionesDeCierrePropio,
+  { via }: OpcionesDeCierrePropio,
 ): Promise<void> {
   const origen = origenDeTransaccion(transaccion);
   if (!fueAbiertaPorElNucleo(transaccion) || origen === undefined) {
@@ -147,7 +159,7 @@ export async function cerrarTransaccionPropia(
   ) => Promise<unknown>;
   try {
     // La guarda marca la transacción como terminada al dejar pasar la sentencia (de forma síncrona, en esta misma llamada).
-    resultado = await conMarcaDeCierre(transaccion, comoEnvioPropio, () =>
+    resultado = await conMarcaDeCierre(transaccion, via, () =>
       consultar(SQL_CIERRE[como], {
         transaction: transaccion,
         raw: true,
@@ -155,6 +167,10 @@ export async function cerrarTransaccionPropia(
       }),
     );
   } catch (error) {
+    // La guarda marca la transacción como terminada solo al dejar pasar el cierre. Si no lo hizo, rechazó la sentencia antes de que
+    // saliera (por ejemplo, el cierre de la vía de la otra guarda): no llegó nada a la base, la conexión está sana y la transacción
+    // sigue abierta para su dueño, así que no se destruye ni se da por terminada.
+    if (!estaTerminada(transaccion)) throw error;
     // Como Sequelize: tras un fallo la conexión está en un estado indeterminado y se destruye (PostgreSQL revierte lo pendiente).
     marcarTerminada(transaccion);
     try {
@@ -164,8 +180,9 @@ export async function cerrarTransaccionPropia(
     }
     throw error;
   } finally {
-    // Igual que Sequelize deja `finished` (el cierre de los demás lo lee); la guarda no confía en él.
-    (transaccion as TransaccionInterna).finished = como;
+    // Igual que Sequelize deja `finished` (el cierre de los demás lo lee); la guarda no confía en él. Si el cierre se rechazó antes
+    // de salir, la transacción sigue abierta y `finished` no cambia.
+    if (estaTerminada(transaccion)) (transaccion as TransaccionInterna).finished = como;
   }
   // La conexión está sana (PostgreSQL contestó el cierre): vuelve al pool antes de decidir si el `COMMIT` valió. Si liberarla falla,
   // el cierre ya ocurrió (un `COMMIT` confirmado no se da por fallido): se registra y se sigue.
@@ -220,10 +237,10 @@ async function soltarConexion(
 
 /** Confirma la transacción (única vía autorizada para el `COMMIT` dentro de un contexto). */
 export function confirmarPropia(transaccion: Transaction): Promise<void> {
-  return cerrarTransaccionPropia(transaccion, 'commit', { comoEnvioPropio: true });
+  return cerrarTransaccionPropia(transaccion, 'commit', { via: 'api' });
 }
 
 /** Revierte la transacción (única vía autorizada para el `ROLLBACK` dentro de un contexto). */
 export function revertirPropia(transaccion: Transaction): Promise<void> {
-  return cerrarTransaccionPropia(transaccion, 'rollback', { comoEnvioPropio: true });
+  return cerrarTransaccionPropia(transaccion, 'rollback', { via: 'api' });
 }

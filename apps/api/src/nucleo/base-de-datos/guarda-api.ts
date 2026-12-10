@@ -254,6 +254,7 @@ export function instalarGuardaApi(
         transaccion,
         opciones: opts,
         autorizada: autorizadas.has(transaccion),
+        via: 'api',
         mensajeProhibido: PROHIBIDO_CONTROLAR,
       });
       return cola.ejecutar(transaccion, () => consultar(sql, opts));
