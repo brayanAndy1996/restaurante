@@ -12,7 +12,7 @@ import {
 } from '../fijar-contexto';
 import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
 import { tomarInstantanea } from './instantanea-consulta';
-import { esEnvioPropio, estaCerrandoPropio } from './cierre-propio';
+import { esEnvioPropio } from './cierre-propio';
 import {
   consumirActorPendiente,
   consumirLimitePendiente,
@@ -21,13 +21,16 @@ import {
   marcarLimiteFijado,
   tieneLimiteFijado,
 } from './autorizacion-transaccion';
+import { PROHIBIDO_NOMBRE } from './control-transaccion';
 import {
-  contieneControlDeTransaccion,
-  contieneSentenciaNoPermitida,
-  esTextoAnalizable,
-  mencionaContextoDeEmpresa,
-  PROHIBIDO_NOMBRE,
-} from './control-transaccion';
+  dejarPasarControlDeTransaccion,
+  rechazarControlDeTransaccionEnTexto,
+  rechazarFueraDeListaBlanca,
+  rechazarNombresProhibidos,
+  rechazarTextoNoAnalizable,
+  validarTransaccionDelNucleo,
+  type RechazosDeTransaccion,
+} from './guarda-comun';
 import { ColaPorTransaccion } from './cola-por-transaccion';
 import { ConsultaProhibidaError } from './errores';
 import type { TransaccionInterna } from './transaccion-interna';
@@ -35,10 +38,7 @@ import { estadoActual } from './estado-operacion';
 import {
   duenoDe,
   empresaDeTransaccion,
-  estaTerminada,
-  fueAbiertaPorElNucleo,
   instalarRegistroDeTransacciones,
-  marcarTerminada,
 } from './transacciones-abiertas';
 
 const PROHIBIDO_CONTROLAR =
@@ -49,6 +49,18 @@ const PROHIBIDO_CONTROLAR =
 const PROHIBIDO_SENTENCIA =
   'Dentro de ContextoEmpresa.ejecutar solo se admiten sentencias que empiecen por SELECT, INSERT, ' +
   'UPDATE, DELETE, WITH, VALUES o TABLE';
+
+/**
+ * Cómo rechaza la guarda de la API una transacción que no es una del núcleo o que tiene padre (ver `guarda-comun.ts`). La terminada se
+ * rechaza con el mensaje por defecto de `ContextoEmpresaAusenteError`.
+ */
+const RECHAZOS_DE_TRANSACCION: RechazosDeTransaccion = {
+  crearError: (mensaje) => new ContextoEmpresaAusenteError(mensaje),
+  noEsDelNucleo:
+    'La transacción no es una que haya abierto la conexión de la API: solo se aceptan las abiertas con sequelize.transaction()',
+  conPadre:
+    'Una transacción dentro de otra (savepoint) no está permitida: toda sentencia usa la transacción de su propia operación (causa típica: findOrCreate, que abre una transacción hija)',
+};
 
 /** `true` si el valor es el texto de un entero de `LIMITE_DURACION_MS.minimo` a `LIMITE_DURACION_MS.maximo` (sin signo ni ceros a la izquierda). */
 function esDuracionValida(valor: unknown): boolean {
@@ -152,6 +164,10 @@ function esDuracionValida(valor: unknown): boolean {
  * `src/modulos/` que pasa el lint; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como
  * riesgo residual, cubierto por la revisión de código. Lo que el núcleo exporta a los módulos (`index.ts`) no entrega la `Transaction` ni el estado de la operación.
  *
+ * Las comprobaciones que esta guarda comparte con la de plataforma (transacción del núcleo, sin padre y no terminada; sentencias de
+ * control; nombres prohibidos y lista blanca) viven en `guarda-comun.ts`; aquí quedan la procedencia de la transacción, las fijaciones
+ * de empresa, actor y tope de duración, y el orden de las comprobaciones de texto.
+ *
  * Esto sustituye al CLS de Sequelize (`useCLS` es global para toda la clase `Sequelize` y mezclaría
  * la API con la plataforma): la transacción de la petición se toma del `AsyncLocalStorage` aquí,
  * sin tocar la instancia de plataforma.
@@ -213,21 +229,8 @@ export function instalarGuardaApi(
     ) {
       throw new ContextoEmpresaAusenteError();
     }
-    // F3: solo vale una transacción que abrió una instancia con guarda; un objeto con la `connection` de una real, no.
-    if (!fueAbiertaPorElNucleo(transaccion)) {
-      throw new ContextoEmpresaAusenteError(
-        'La transacción no es una que haya abierto la conexión de la API: solo se aceptan las abiertas con sequelize.transaction()',
-      );
-    }
-    // V2: una transacción hija (savepoint) comparte la conexión de su padre; ni existe (`transacciones-abiertas.ts` no la deja crear)
-    // ni se acepta aquí: por ella pasarían `COMMIT`/`ROLLBACK` sobre la transacción del padre, que puede ser la de otra petición.
-    if (transaccion.parent) {
-      throw new ContextoEmpresaAusenteError(
-        'Una transacción dentro de otra (savepoint) no está permitida: toda sentencia usa la transacción de su propia operación (causa típica: findOrCreate, que abre una transacción hija)',
-      );
-    }
-    // F4: una transacción terminada (el núcleo ya mandó su `COMMIT`/`ROLLBACK`) no admite nada más, diga lo que diga `tx.finished`.
-    if (estaTerminada(transaccion)) throw new ContextoEmpresaAusenteError();
+    // F3, V2 y F4 (la abrió una instancia con guarda, sin padre, no terminada): ver `guarda-comun.ts`.
+    validarTransaccionDelNucleo(transaccion, RECHAZOS_DE_TRANSACCION);
     // F4: una transacción explícita tiene que ser la del contexto actual o un envío propio de `ContextoEmpresa`; si no, solo
     // pasan las sentencias de control sobre una transacción abierta que nadie autorizó (no leen ni escriben datos).
     if (
@@ -246,17 +249,13 @@ export function instalarGuardaApi(
       // Solo pasan por una transacción con conexión propia (sin padre, ver arriba) y, ya autorizada, solo el cierre propio.
       // Abrir la transacción (`START TRANSACTION`) pasa antes de la autorización. Ya autorizada, solo
       // el cierre propio de `ContextoEmpresa.ejecutar` puede mandar `COMMIT` o `ROLLBACK` (22b).
-      const cierra = /^(COMMIT|ROLLBACK);?$/i.test(texto ?? '');
-      if (autorizadas.has(transaccion) && !(cierra && estaCerrandoPropio(transaccion))) {
-        throw new ConsultaProhibidaError(PROHIBIDO_CONTROLAR);
-      }
-      // `completesTransaction` (la opción que deja a Sequelize mandar una sentencia sobre una transacción ya terminada) no la
-      // pone el llamador: la instantánea la quitó y solo se devuelve a este cierre, que la guarda acaba de dejar pasar.
-      if (cierra) {
-        opts.completesTransaction = true;
-        // De forma síncrona, antes de encolar: la sentencia que llegue después ya encuentra la transacción terminada.
-        marcarTerminada(transaccion);
-      }
+      dejarPasarControlDeTransaccion({
+        texto,
+        transaccion,
+        opciones: opts,
+        autorizada: autorizadas.has(transaccion),
+        mensajeProhibido: PROHIBIDO_CONTROLAR,
+      });
       return cola.ejecutar(transaccion, () => consultar(sql, opts));
     }
 
@@ -329,17 +328,15 @@ export function instalarGuardaApi(
     if (!autorizadas.has(transaccion)) throw new ContextoEmpresaAusenteError();
     // Un texto ausente o que no se puede analizar (literal o comentario sin cerrar) se rechaza con el
     // mensaje genérico: no se puede afirmar que nombre algo prohibido.
-    if (texto === undefined || !esTextoAnalizable(texto)) throw new ConsultaProhibidaError();
+    rechazarTextoNoAnalizable(texto);
     // Nombres de la lista del criterio 38e (y `set_config`, `pg_settings`, `ts_*`, `app.empresa_id`,
     // la función que fija el contexto, `U&"…"`).
-    if (mencionaContextoDeEmpresa(texto)) throw new ConsultaProhibidaError(PROHIBIDO_NOMBRE);
+    rechazarNombresProhibidos(texto);
     // Incluye `SET`/`RESET`/`DISCARD`/`DO` como sentencia, además del control de transacción.
-    if (contieneControlDeTransaccion(texto)) throw new ConsultaProhibidaError(PROHIBIDO_CONTROLAR);
+    rechazarControlDeTransaccionEnTexto(texto, PROHIBIDO_CONTROLAR);
     // Lista blanca (22d): solo SELECT, INSERT, UPDATE, DELETE, WITH, VALUES y TABLE. Las sentencias
     // internas (abrir y cerrar la transacción, fijar el contexto) ya salieron más arriba por su origen.
-    if (contieneSentenciaNoPermitida(texto)) {
-      throw new ConsultaProhibidaError(PROHIBIDO_SENTENCIA);
-    }
+    rechazarFueraDeListaBlanca(texto, PROHIBIDO_SENTENCIA);
     return cola.ejecutar(transaccion, () => consultar(sql, opts));
   }
 

@@ -56,6 +56,10 @@
  * PostgreSQL contesta `ROLLBACK` al `COMMIT`; `cerrarTransaccionPropia` lo detecta y lanza `TransaccionAbortadaError`, de modo que
  * `ejecutarOperacion` no devuelve el resultado como si se hubiera confirmado (ver `cierre-propio.ts`).
  *
+ * Comprobaciones comunes con la guarda de la API (transacción del núcleo, sin padre y no terminada; sentencias de control; nombres
+ * prohibidos y lista blanca): `guarda-comun.ts`. Aquí quedan las propias de plataforma (la dueña de la transacción, `SET TRANSACTION
+ * READ ONLY`, el orden de las comprobaciones de texto y sus mensajes).
+ *
  * Aislamiento de la API: es otra instancia de Sequelize con su propio pool y sin CLS. Toda consulta
  * debe llevar una transacción abierta con `abrirTransaccion()` (que usa `OperacionPlataforma`) y
  * correr dentro de una operación de plataforma; no se toma ninguna transacción "implícita".
@@ -65,15 +69,17 @@ import { ColaPorTransaccion } from './cola-por-transaccion';
 import { esConsultaSinEmpresaValida, esControlDeTransaccion } from './consultas-sin-empresa';
 import { tomarInstantanea } from './instantanea-consulta';
 import {
-  contieneControlDeTransaccion,
-  contieneSentenciaNoPermitida,
-  mencionaContextoDeEmpresa,
-  PROHIBIDO_NOMBRE,
-} from './control-transaccion';
+  dejarPasarControlDeTransaccion,
+  rechazarControlDeTransaccionEnTexto,
+  rechazarFueraDeListaBlanca,
+  rechazarNombresProhibidos,
+  validarTransaccionDelNucleo,
+  type RechazosDeTransaccion,
+} from './guarda-comun';
 import { argumentosDeActor, type ActorTransaccion } from '../contexto-empresa/actor';
 import { SQL_FIJAR_ACTOR } from '../fijar-contexto';
 import { crearSequelize } from './crear-sequelize';
-import { ConsultaProhibidaError, comoTransaccionAbortada } from './errores';
+import { comoTransaccionAbortada } from './errores';
 import { cerrarTransaccionPropia } from './cierre-propio';
 import {
   crearEstado,
@@ -85,10 +91,8 @@ import {
 import type { TransaccionInterna } from './transaccion-interna';
 import {
   estaTerminada,
-  fueAbiertaPorElNucleo,
   abrirTransaccionDelNucleo,
   instalarRegistroDeTransacciones,
-  marcarTerminada,
 } from './transacciones-abiertas';
 
 export const CONEXION_PLATAFORMA = Symbol('CONEXION_PLATAFORMA');
@@ -113,13 +117,24 @@ const PROHIBIDO_SENTENCIA =
   'Una operación de plataforma solo admite sentencias que empiecen por SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE: ' +
   'las que cambian el clúster, la base o la sesión (ALTER, CREATE, DROP, GRANT, COPY, LISTEN, NOTIFY, DO…) no pasan por aquí';
 
+/**
+ * Cómo rechaza la guarda de plataforma una transacción que no es una del núcleo o que tiene padre (ver `guarda-comun.ts`). La
+ * terminada se rechaza con el mensaje por defecto de `OperacionPlataformaAusenteError`.
+ */
+const RECHAZOS_DE_TRANSACCION: RechazosDeTransaccion = {
+  crearError: (mensaje) => new OperacionPlataformaAusenteError(mensaje),
+  noEsDelNucleo:
+    'La transacción no es una que haya abierto la conexión de plataforma: solo se aceptan las abiertas con sequelize.transaction()',
+  conPadre:
+    'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma (causa típica: findOrCreate, que abre una transacción hija)',
+};
+
 /** Pool pequeño: las operaciones de plataforma son raras y manuales. */
 const POOL_PLATAFORMA = 2;
 
 export class ConexionPlataforma {
   readonly sequelize: Sequelize;
   private readonly autorizadas = new WeakSet<Transaction>();
-  private readonly cerrando = new WeakSet<Transaction>();
   private readonly conActor = new WeakSet<Transaction>();
   private readonly cola = new ColaPorTransaccion();
   /** Operación (su estado de `AsyncLocalStorage`) dentro de la cual se abrió cada transacción autorizada. */
@@ -261,17 +276,11 @@ export class ConexionPlataforma {
 
   /**
    * Cierra la transacción por la guarda, sin `commit()`/`rollback()` de Sequelize (ver `cierre-propio.ts`). La marca de cierre propio
-   * solo vale mientras se llama a `query`, de forma síncrona, y la guarda la mira ahí mismo.
+   * es la del núcleo (`estaCerrandoPropio`): solo vale mientras se llama a `query`, de forma síncrona, y la guarda la mira ahí mismo.
+   * Plataforma no mira la marca de envío propio de la API, así que no la pone.
    */
   private cierre(transaccion: Transaction, como: 'commit' | 'rollback'): Promise<void> {
-    return cerrarTransaccionPropia(transaccion, como, (enviar) => {
-      this.cerrando.add(transaccion);
-      try {
-        return enviar();
-      } finally {
-        this.cerrando.delete(transaccion);
-      }
-    });
+    return cerrarTransaccionPropia(transaccion, como, { comoEnvioPropio: false });
   }
 
   cerrar(): Promise<void> {
@@ -305,40 +314,21 @@ export class ConexionPlataforma {
       if (!transaccion || transaccion.sequelize !== sequelize) {
         throw new OperacionPlataformaAusenteError();
       }
-      // F3: solo vale una transacción que abrió esta instancia; un objeto con la `connection` de una real, no.
-      if (!fueAbiertaPorElNucleo(transaccion)) {
-        throw new OperacionPlataformaAusenteError(
-          'La transacción no es una que haya abierto la conexión de plataforma: solo se aceptan las abiertas con sequelize.transaction()',
-        );
-      }
-      // V2: una transacción hija (savepoint) comparte la conexión de su padre; no se puede crear (`transacciones-abiertas.ts`) y,
-      // si aun así llegara una, no pasa ninguna sentencia: por ella saldrían `COMMIT`/`ROLLBACK` sobre la transacción del padre.
-      if (transaccion.parent) {
-        throw new OperacionPlataformaAusenteError(
-          'Una transacción dentro de otra (savepoint) no está permitida en la conexión de plataforma (causa típica: findOrCreate, que abre una transacción hija)',
-        );
-      }
-      // F4: una transacción cuyo `COMMIT`/`ROLLBACK` ya pasó (registro del núcleo, no `tx.finished`) no admite nada más.
-      if (estaTerminada(transaccion)) throw new OperacionPlataformaAusenteError();
-      const autorizada = this.autorizadas.has(transaccion);
+      // F3, V2 y F4 (la abrió esta instancia, sin padre, no terminada): ver `guarda-comun.ts`.
+      validarTransaccionDelNucleo(transaccion, RECHAZOS_DE_TRANSACCION);
       if (esControlDeTransaccion(texto) || texto === SQL_SOLO_LECTURA) {
         // `START TRANSACTION` y `SET TRANSACTION …` solo abren la transacción; `COMMIT` y
         // `ROLLBACK` solo los manda `confirmar()`/`revertir()`, o el rollback de una apertura fallida.
-        const cierra = /^(COMMIT|ROLLBACK);?$/i.test(texto ?? '');
-        if (autorizada && !(cierra && this.cerrando.has(transaccion))) {
-          throw new ConsultaProhibidaError(PROHIBIDO_CERRAR);
-        }
-        // `completesTransaction` no la pone el llamador (la instantánea la quitó): solo se devuelve al cierre que se deja pasar.
-        if (cierra) {
-          opts.completesTransaction = true;
-          // De forma síncrona, antes de encolar: la sentencia que llegue después ya encuentra la transacción terminada.
-          marcarTerminada(transaccion);
-        }
+        dejarPasarControlDeTransaccion({
+          texto,
+          transaccion,
+          opciones: opts,
+          autorizada: this.autorizadas.has(transaccion),
+          mensajeProhibido: PROHIBIDO_CERRAR,
+        });
         return this.cola.ejecutar(transaccion, () => consultar(sql, opts));
       }
-      if (texto === undefined || contieneControlDeTransaccion(texto)) {
-        throw new ConsultaProhibidaError(PROHIBIDO_CERRAR);
-      }
+      rechazarControlDeTransaccionEnTexto(texto, PROHIBIDO_CERRAR);
       // F4: la transacción tiene que ser la de la operación en curso, no la de otra que corra a la vez.
       const estado = estadoActual();
       if (
@@ -353,13 +343,12 @@ export class ConexionPlataforma {
       // (el actor lo fija `fijarActor`, que no pasa por aquí), empresa_de_usuario, empresa_de_carta,
       // empresa_de_codigo_mesa, pg_stat_activity, señales, objetos grandes…) y el rechazo de `U&"…"`. `DO`, `PREPARE` y `SET`
       // (las vías para ejecutar SQL dinámico sin nombrarlo) ya se rechazaron arriba. Es un `ConsultaProhibidaError`, no un error de la base.
-      if (mencionaContextoDeEmpresa(texto)) throw new ConsultaProhibidaError(PROHIBIDO_NOMBRE);
+      rechazarNombresProhibidos(texto);
       // Lista blanca (criterio 22d, ronda 4 F5 y F6), la misma de la guarda de la API: la primera palabra de cada sentencia debe ser
       // SELECT, INSERT, UPDATE, DELETE, WITH, VALUES o TABLE. Lo demás (`ALTER ROLE`, `CREATE`, `GRANT`, `COPY`, `LISTEN`, `NOTIFY`…)
       // cambia el clúster, la base o lo que oyen otras conexiones más allá de la transacción, y no se revierte con ella. Las
       // sentencias propias del núcleo (abrir y cerrar la transacción, solo lectura, el actor) salen antes por su origen.
-      if (contieneSentenciaNoPermitida(texto))
-        throw new ConsultaProhibidaError(PROHIBIDO_SENTENCIA);
+      rechazarFueraDeListaBlanca(texto, PROHIBIDO_SENTENCIA);
       return this.cola.ejecutar(transaccion, () => consultar(sql, opts));
     };
     sequelize.query = guardada as unknown as typeof sequelize.query;
