@@ -243,13 +243,19 @@ de la raíz (`guarda-*`, `nucleo-*` y `nucleo/regla-acceso-crudo*`):
   puros, texto final y lo que se envía.
 - `guarda-transaccion-ajena.spec.ts`, `guarda-opciones-ordinarias.spec.ts` y `guarda-estado-del-nucleo.spec.ts` (22g):
   transacción propia, transacciones hijas, `logging`, opciones globales y estado de la operación.
+- `guarda-marca-de-cierre-por-guarda.spec.ts` (22b, 22c y 32b): la marca de cierre propio es de una vía (`'api'` o `'plataforma'`).
+  El cierre de `ContextoEmpresa` (`confirmarPropia` o `revertirPropia`) dentro de una operación de plataforma, y el de
+  `ConexionPlataforma` dentro de `ContextoEmpresa.ejecutar`, se rechazan con `ConsultaProhibidaError` y no llegan a la base;
+  se mide el efecto (el `UPDATE` y su auditoría) y hay controles del cierre propio de cada guarda. Las dos guardas
+  (`guarda-api.ts` y `conexion-plataforma.ts`) comparten las comprobaciones de `apps/api/src/nucleo/base-de-datos/guarda-comun.ts`;
+  esta prueba cubre la marca de cierre que ambas leen (`cierre-propio.ts`).
 - `nucleo-confirmacion-y-plataforma.spec.ts`, `nucleo-efectos-y-lista-blanca.spec.ts` y `nucleo-pool-y-confirmacion.spec.ts`
   (22h, 22i y 22j): transacción abortada, efectos de una sola empresa, lista blanca de plataforma y pool tras los errores.
 - `nucleo-pendientes-22g-22h-22j.spec.ts` (22g, 22h y 22j): `findOrCreate` por nombre sin transacción dentro de `ejecutar` y de `operacion.ejecutar`, respuesta ilegible del `COMMIT` y nombres prohibidos de secuencias y de replicación.
 - `nucleo-find-or-create-pool-1.spec.ts` (22g): con un pool de una conexión, `findOrCreate` y `sequelize.transaction()` dentro de `ejecutar` no bloquean la operación.
 - `nucleo-pool-y-confirmacion.spec.ts` también contiene el canario de Sequelize 6.37.8 (22k).
 - `nucleo/regla-acceso-crudo.spec.ts`, `nucleo/regla-acceso-crudo-ronda3.spec.ts`, `nucleo/regla-acceso-crudo-ronda4.spec.ts`
-  y `nucleo/regla-acceso-crudo-ronda5.spec.ts` (22k): lint por fragmentos con la API de ESLint; no necesitan base de datos.
+  y `nucleo/regla-acceso-crudo-ronda5.spec.ts` (22k): lint por fragmentos con la API de ESLint; no necesitan base de datos. Cuentan solo los errores cuyo `ruleId` empieza por `acceso-crudo/` (el plugin de `apps/api/herramientas/acceso-crudo/`).
 
 ## Formato de los errores HTTP
 

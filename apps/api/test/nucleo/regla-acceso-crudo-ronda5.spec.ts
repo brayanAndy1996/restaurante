@@ -2,7 +2,7 @@
 //
 // Regla estática de acceso crudo, quinta ronda de ataque (historia 001, criterios 22, 22b, 22d, 32b y 38e): la guarda de consultas
 // del núcleo protege en ejecución frente a errores de los módulos y a las opciones ordinarias de Sequelize; los patrones nombrados de
-// manipulación de objetos compartidos los prohíbe ESLint en todo `src/` salvo `src/nucleo/` (`herramientas/regla-acceso-crudo.js`). Lo que
+// manipulación de objetos compartidos los prohíbe ESLint en todo `src/` salvo `src/nucleo/` (plugin local `herramientas/acceso-crudo/`, reglas `acceso-crudo/<nombre>`). Lo que
 // un módulo hace a propósito con objetos compartidos de una forma que el lint no puede ver queda como riesgo residual, cubierto por
 // revisión de código (decisión del usuario). Complementa a `regla-acceso-crudo.spec.ts`, `regla-acceso-crudo-ronda3.spec.ts` y
 // `regla-acceso-crudo-ronda4.spec.ts` (misma técnica: la API de ESLint sobre fragmentos, con `filePath` en `src/modulos/x/…`; no necesita
@@ -35,6 +35,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const RAIZ_API = resolve(__dirname, '..', '..');
 const REGLAS = ['no-restricted-syntax', 'no-restricted-imports', 'no-restricted-properties'];
+// Migración a plugin ESLint local (aprobada por el usuario): también cuentan las reglas `acceso-crudo/<nombre>`.
+const PREFIJO_PLUGIN = 'acceso-crudo/';
 
 let eslint: ESLint;
 beforeAll(() => {
@@ -45,7 +47,10 @@ beforeAll(() => {
 async function errores(archivo: string, codigo: string) {
   const [resultado] = await eslint.lintText(codigo, { filePath: join(RAIZ_API, archivo) });
   return (resultado?.messages ?? []).filter(
-    (m) => m.severity === 2 && m.ruleId !== null && REGLAS.includes(m.ruleId),
+    (m) =>
+      m.severity === 2 &&
+      m.ruleId !== null &&
+      (REGLAS.includes(m.ruleId) || m.ruleId.startsWith(PREFIJO_PLUGIN)),
   );
 }
 
