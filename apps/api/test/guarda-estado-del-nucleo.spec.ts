@@ -7,7 +7,7 @@
 //
 // Modelo de amenaza (decidido por el usuario): la guarda protege contra ERRORES de un módulo y contra opciones ordinarias de Sequelize;
 // el acceso crudo (`.connection`, `connectionManager`, `AsyncLocalStorage`, `addHook`, `Object.defineProperty`, escribir en `options`…) lo
-// prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`). Una falla cuenta si se logra con código de `src/modulos/` que pasa
+// prohíbe la regla de ESLint (plugin local `herramientas/acceso-crudo/`, reglas `acceso-crudo/<nombre>`). Una falla cuenta si se logra con código de `src/modulos/` que pasa
 // el lint. Lo que ESTA prueba reproduce son cuatro vías que el lint no ve, porque no nombran nada prohibido: lo que un módulo puede
 // importar HOY de `src/nucleo/base-de-datos` (`estadoActual`, `ejecutarConEstado`) y objetos de Sequelize que se reciben por la API
 // pública (la `Transaction` de `estadoActual()`, la `tx` que `OperacionPlataforma.ejecutar` entrega a `fn`).

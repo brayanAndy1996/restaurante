@@ -6,7 +6,7 @@
 // `guarda-opciones-ordinarias.spec.ts`, `guarda-transaccion-ajena.spec.ts` y a `nucleo/regla-acceso-crudo*.spec.ts`.
 //
 // Modelo de amenaza (decidido por el usuario): la guarda protege en ejecución contra ERRORES de un módulo y contra opciones ordinarias;
-// el acceso crudo y los patrones nombrados de manipulación los prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`); un
+// el acceso crudo y los patrones nombrados de manipulación los prohíbe la regla de ESLint (plugin local `herramientas/acceso-crudo/`, reglas `acceso-crudo/<nombre>`); un
 // módulo que manipula a propósito objetos compartidos de forma que el lint no ve queda como riesgo residual, cubierto por revisión de
 // código. Esta prueba NO ataca objetos compartidos: reproduce un ERROR común de un módulo (F7) y tres vías que usan solo la API pública
 // (F5, F6, F8), sin nada que el lint prohíba.

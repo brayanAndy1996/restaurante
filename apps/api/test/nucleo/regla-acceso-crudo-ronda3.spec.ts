@@ -2,7 +2,7 @@
 //
 // Regla estática de acceso crudo, tercera ronda de ataque (historia 001, criterios 22, 22b, 22c, 32b y 38e): la guarda de consultas del
 // núcleo protege frente a errores de los módulos y a las opciones ordinarias de Sequelize; el acceso crudo lo prohíbe ESLint en todo
-// `src/` salvo `src/nucleo/` (`herramientas/regla-acceso-crudo.js`). Complementa a `regla-acceso-crudo.spec.ts` (misma técnica: la API de
+// `src/` salvo `src/nucleo/` (plugin local `herramientas/acceso-crudo/`, reglas `acceso-crudo/<nombre>`). Complementa a `regla-acceso-crudo.spec.ts` (misma técnica: la API de
 // ESLint sobre fragmentos, con `filePath` en `src/modulos/x/…`; no necesita base de datos).
 //
 // La tercera ronda reprodujo fallas con código que pasaba el lint, porque no nombraba nada prohibido como propiedad: el nombre iba en un

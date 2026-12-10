@@ -6,7 +6,7 @@
 // `nucleo/regla-acceso-crudo*.spec.ts`.
 //
 // Modelo de amenaza (decidido por el usuario): la guarda protege en ejecución contra ERRORES de un módulo y contra opciones ordinarias; el
-// acceso crudo y los patrones nombrados de manipulación los prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`); lo que el
+// acceso crudo y los patrones nombrados de manipulación los prohíbe la regla de ESLint (plugin local `herramientas/acceso-crudo/`, reglas `acceso-crudo/<nombre>`); lo que el
 // lint no puede ver queda como riesgo residual, cubierto por revisión de código. Esta prueba NO ataca objetos compartidos: usa solo la API
 // pública (`contexto.ejecutar`, `contexto.alConfirmar`, `operacion.ejecutar`, `operacion.consultar`, `ErrorAplicacion`) y SQL ordinario.
 //
