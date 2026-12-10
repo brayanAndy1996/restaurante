@@ -160,7 +160,7 @@ function esDuracionValida(valor: unknown): boolean {
  * las opciones ordinarias de Sequelize; el acceso crudo (`.connection`, `connectionManager`, `AsyncLocalStorage`, ganchos,
  * `defineProperty`, escribir en `options`, `finished` o `connection`, en las propiedades de `this.conexion`, `this.contexto` y
  * `this.operacion`, `.prototype`, `new Sequelize`, `.config`, `.close()`, `getQueryInterface`, `U&"…"`…) y los patrones nombrados de
- * manipulación los prohíbe la regla de ESLint (`herramientas/regla-acceso-crudo.js`). Una falla cuenta si se logra con código de
+ * manipulación los prohíbe el plugin de ESLint `acceso-crudo` (`herramientas/acceso-crudo/`). Una falla cuenta si se logra con código de
  * `src/modulos/` que pasa el lint; un módulo que manipula a propósito objetos compartidos de una forma que el lint no ve queda como
  * riesgo residual, cubierto por la revisión de código. Lo que el núcleo exporta a los módulos (`index.ts`) no entrega la `Transaction` ni el estado de la operación.
  *
